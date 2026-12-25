@@ -6,8 +6,6 @@
  */
 (() => {
   // ===== src/web/client/00-core.js =====
-// Fragment du client SPA — Utilitaires : configuration, i18n, échappement, API, formats, Markdown, graphique SVG.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   'use strict';
 
   const cfgEl = document.getElementById('app-config');
@@ -33,12 +31,10 @@
   const markNode = document.querySelector?.('.c-brand__logo');
   const BRAND_MARK = markNode?.innerHTML ? `<svg viewBox="0 0 64 64" focusable="false">${markNode.innerHTML}</svg>` : '';
   const navLinks = [...document.querySelectorAll('#main-nav a')];
-  // Traduction : locale active -> en -> clé. Les valeurs peuvent contenir du HTML.
   const t = (key, vars) => {
     const dict = I18N[locale] || I18N.en || {};
     let value = dict[key];
     if (value === undefined) value = (I18N.en || {})[key];
-    // Clé absente : renvoyée échappée (une clé dynamique ne doit jamais devenir du HTML brut ; cf. i18n.translate).
     if (value === undefined) value = String(key).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     if (vars && typeof value === 'string') {
       for (const [name, replacement] of Object.entries(vars)) {
@@ -48,20 +44,13 @@
     return value;
   };
 
-  // ---------------------------------------------------------------------------
-  // Utilitaires
-  // ---------------------------------------------------------------------------
-  /** A number in the language of the page. An unknown one is a dash: never "null", and never 0. */
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
     ? t('common.dash')
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
-  /** Amount for one share: two decimals, four when it has more. A payment of 0.0158 pounds is not 0.02. */
   const perShare = (n) => fmt(n, Math.abs(Number(n) * 100 - Math.round(Number(n) * 100)) < 1e-6 ? 2 : 4);
-  // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
   let sentences = null;
-  /** The known sentences that hold names or numbers (`{0}`, `{1}`…) of the page's language, each with what recognises it, and the values that the engine writes in English. */
   function knownSentences() {
     if (sentences?.locale === locale) return sentences;
     const [shown, english] = [I18N[locale] || {}, I18N.en || {}];
@@ -72,7 +61,6 @@
     sentences = { locale, list, values: new Map(known.map((key) => [String(english[key] ?? key.slice(6)).toLowerCase(), shown[key]])) };
     return sentences;
   }
-  /** A name, a number or a date held by a sentence, as the page writes them. */
   function heldValue(value) {
     if (/^-?\d+(\.\d+)?$/.test(value)) return fmt(value, (value.split('.')[1] || '').length);
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dateFr(value);
@@ -80,7 +68,6 @@
     if (!word) return value;
     return /^[A-Z ]{2,}$/.test(value) ? word.toUpperCase() : word;
   }
-  /** A sentence that the engine or the server wrote in English, in the language of the page; one that is not known stays as it is. */
   const storedSentence = (message) => {
     const whole = storedText(message);
     if (locale === 'en' || whole !== message) return whole;
@@ -90,7 +77,6 @@
     }
     return message;
   };
-  /** Name of a macroeconomic indicator: known whole, or made of a known name and a pair of currencies or a country. */
   const indicatorLabel = (name) => {
     const [, pair] = /^([A-Z]{3}\/[A-Z]{3}) rate$/.exec(name) || [];
     const [, base, area] = /^(.+) \(([A-Z]{2,5})\)$/.exec(name) || [];
@@ -98,8 +84,6 @@
     return area && storedText(name) === name ? `${storedLabel(base)} (${area})` : storedLabel(name);
   };
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // The only way to link to another site. An address without credentials, in https (or http on request), and on one of `hosts` when they are known.
-  // `label` is HTML, already escaped. Otherwise `otherwise` is shown: an address that is not usable never becomes a link.
   const externalLink = (url, label, { hosts = null, http = false, otherwise = '' } = {}) => {
     let target;
     try { target = new URL(url); } catch { return otherwise; }
@@ -107,9 +91,6 @@
     return protocol && !target.username && !target.password && (!hosts || hosts.includes(target.hostname))
       ? `<a href="${esc(target.href)}" target="_blank" rel="noopener noreferrer">${label}</a>` : otherwise;
   };
-  // A session, an ex-dividend date or a deadline is a day, not an instant: JavaScript reads it as midnight UTC, which is the day before in America.
-  // It is written in UTC, so that it stays the same day everywhere. An instant is written in the time zone of the reader.
-  /** Today for the market, as the server counts it: neither the day in UTC, late every night in Paris, nor the day of the reader's computer. */
   const marketToday = (now = new Date()) => {
     const part = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: config.timezone || 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((p) => [p.type, p.value]));
     return `${part.year}-${part.month}-${part.day}`;
@@ -135,13 +116,6 @@
     }
   };
 
-  /**
-   * Groupe de choix toujours visibles (remplace les listes déroulantes <select>).
-   * Rend un <fieldset class="c-choice"> de boutons radio natifs : FormData, `form.elements[name].value`
-   * et l'événement `change` (qui remonte au fieldset) fonctionnent comme avec un <select>.
-   * @param {{ name: string, id?: string, label?: string, options: Array<{ value: string, label: string }>,
-   *   selected?: string, required?: boolean, disabled?: boolean, compact?: boolean, attrs?: string }} spec
-   */
   function choiceGroup({ name, id = '', label = '', options = [], selected, required = false, disabled = false, compact = false, attrs = '' }) {
     const current = selected === undefined && options.length ? options[0].value : selected;
     const items = options.map((o, i) => {
@@ -151,18 +125,12 @@
     }).join('');
     return `<fieldset class="c-choice${compact ? ' c-choice--compact' : ''}"${id ? ` id="${esc(id)}"` : ''} data-choice="${esc(name)}"${attrs ? ` ${attrs}` : ''}>${label ? `<legend>${label}</legend>` : ''}<div class="c-choice__opts">${items}</div></fieldset>`;
   }
-  /** Valeur cochée d'un groupe de choix (ou '' si aucune), dans `scope` (formulaire, carte, document). */
   function choiceValue(scope, name) {
     const el = (scope || document).querySelector(`input[type="radio"][name="${CSS.escape(name)}"]:checked`);
     return el ? el.value : '';
   }
 
-  /** Appels API : en-tête anti-CSRF sur toute écriture, erreurs typées. */
   let navigationId = 0;
-  /**
-   * Large answers already received: the server then says "unchanged" (304) instead of sending them again. In memory only, because the answers of
-   * the API must not reach the disk (`no-store`). Any write starts a new memory, signing out included: an answer still on its way goes to the old one.
-   */
   let answers = new Map();
   const ANSWERS_KEPT = 20;
   function keepAnswer(memory, url, res, text) {
@@ -172,15 +140,10 @@
     memory.set(url, { etag, text });
     if (memory.size > ANSWERS_KEPT) memory.delete(memory.keys().next().value);
   }
-  /**
-   * `fetch`, with words for "no answer at all". The browser only says "Failed to fetch", in English, in the middle of a French page. A reading can be
-   * tried again; an action may have been done before the connection was lost, and must be checked first.
-   */
   const send = (url, options) => fetch(url, options).catch((cause) => {
     throw Object.assign(new Error(t(options.method === 'GET' ? 'common.noAnswer' : 'common.noAnswerAction'), { cause }), { noAnswer: true });
   });
 
-  /** `background: true` : appel indépendant de la page affichée (badges, santé). */
   async function api(url, { background = false, ...opts } = {}) {
     const mine = navigationId;
     const method = String(opts.method || 'GET').toUpperCase();
@@ -191,7 +154,6 @@
     const kept = method === 'GET' ? memory.get(url) : undefined;
     if (kept) headers['If-None-Match'] = kept.etag;
     let res = await send(url, { ...opts, method, headers, credentials: 'same-origin' });
-    // Pendant l'initialisation, le serveur refuse une écriture avant tout traitement : la rejouer est sans risque.
     const retries = method === 'GET' ? 0 : 20;
     for (let i = 0; i < retries && res.status === 503 && res.headers.get('retry-after') === '1'; i += 1) {
       if (i === 0) notify(t('health.bootWait'));
@@ -201,7 +163,6 @@
     const unchanged = Boolean(kept) && res.status === 304;
     const text = unchanged ? kept.text : await res.text();
     if (method === 'GET') keepAnswer(memory, url, res, text);
-    // La page a changé pendant la lecture : la réponse ne doit plus rien dessiner. L'attente est abandonnée.
     if (!background && method === 'GET' && mine !== navigationId) return new Promise(() => {});
     let data = {};
     if (text) {
@@ -244,7 +205,6 @@
     return `<div class="c-card"><h2>${t('common.error')}</h2><p>${esc(err?.message || t('common.unknownError'))}</p>${hint}</div>`;
   }
 
-  /** Nom lisible d'une tâche ou d'une source de cours ; l'identifiant technique sert de repli. */
   const jobLabel = (name) => { const key = `job.${name}`; const label = t(key); return label === key ? esc(name) : label; };
   const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage',
     macro_ecb: 'ECB', macro_ecb_fx: 'ECB', macro_frankfurter: 'Frankfurter', macro_us_treasury: 'US Treasury', macro_fred: 'FRED', macro_eurostat: 'Eurostat', macro_eia: 'EIA', news_gdelt: 'GDELT', news_finnhub: 'Finnhub',
@@ -257,7 +217,6 @@
     return name ? `<span title="${esc(code)}">${name}</span>` : esc(code);
   }
 
-  /** État du service en une phrase, avec sa cause : jamais un code brut. */
   function healthLabel(h) {
     if (h.bootstrap && h.bootstrap !== 'ready') return t(h.bootstrap === 'failed' ? 'health.bootFailed' : 'health.booting');
     if (h.status === 'ok') return t('health.allOk');
@@ -278,8 +237,6 @@
         + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
-      // Un service partiel tient dans la barre d'état ; le bandeau est réservé à ce qui change la lecture des chiffres
-      // ou bloque toute modification.
       const bootFailed = h.bootstrap === 'failed';
       if (bootFailed || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
@@ -302,7 +259,6 @@
     }
   }
 
-  /** Rendu Markdown minimal et sûr (échappement systématique avant toute transformation). */
   function renderMarkdown(md) {
     const inline = (raw) => esc(raw)
       .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -419,11 +375,6 @@
   }
 
   // ===== src/web/client/05-preferences.js =====
-// Fragment du client SPA — Préférences d’interface (couleurs, densité, typographie, mouvement, accueil).
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-// Toutes les préférences se règlent depuis la page Paramètres et sont conservées dans ce navigateur
-// (clé `aegis_prefs`). Aucune ne passe par la console. Les couleurs choisies sont corrigées
-// automatiquement pour respecter un contraste WCAG 2.2 AA (≥ 4,5:1) sur le fond du thème actif.
 
   const PREFS_KEY = 'aegis_prefs';
   const ACCENT_PRESETS = [
@@ -436,7 +387,6 @@
     { id: 'coral', dark: '#FF8A73', light: '#B23A22' },
     { id: 'cyan', dark: '#4FD1E0', light: '#0B6E7A' },
   ];
-  // Couleurs de hausse / baisse : classique, adaptée aux daltoniens (bleu/orange), convention asiatique.
   const MARKET_PALETTES = {
     classic: { dark: ['#35B881', '#E8675F'], light: ['#0F6B4B', '#AD2F29'] },
     colorblind: { dark: ['#5AA9FF', '#FF9F43'], light: ['#1F5FB8', '#A65300'] },
@@ -455,7 +405,6 @@
     cardTilt: 'off',          // on | off
     width: 'standard',        // standard | full
     sidebar: 'standard',      // narrow | standard | wide
-    // home : route ouverte au démarrage ; refresh : secondes entre deux rafraîchissements (0 = jamais).
     home: '/',
     refresh: '0',
   });
@@ -475,7 +424,6 @@
   };
   const HEX_RE = /^#[0-9a-f]{6}$/i;
 
-  /** Préférences validées : toute valeur inconnue retombe sur le défaut (stockage corrompu, ancienne version). */
   function sanitizePrefs(raw) {
     const out = { ...PREF_DEFAULTS };
     if (!raw || typeof raw !== 'object') return out;
@@ -489,11 +437,8 @@
   function loadPrefs() {
     let stored = null;
     try { stored = parseJson(localStorage.getItem(PREFS_KEY), null); } catch { stored = null; }
-    // L'accent « or » était l'ancien défaut, enregistré sans avoir été choisi : il cède la place à celui d'AEGIS.
-    // Après cette bascule (identity: 2), « or » redevient un choix explicite et il est respecté.
     if (stored && stored.identity !== 2 && stored.accent === 'gold') stored.accent = PREF_DEFAULTS.accent;
     const prefs = sanitizePrefs(stored);
-    // Compatibilité : l’ancien réglage de thème isolé reste respecté.
     if (!stored || !stored.theme) {
       try {
         const legacy = localStorage.getItem('aegis_theme');
@@ -512,13 +457,11 @@
       localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
       if (prefs.theme !== 'system') localStorage.setItem('aegis_theme', prefs.theme);
     } catch {
-      // Stockage indisponible : préférences valables pour la session seulement.
     }
     applyPreferences();
     return prefs;
   }
 
-  // --- Couleur & contraste (WCAG 2.2) ---------------------------------------
   const hexToRgb = (hex) => {
     const n = parseInt(hex.slice(1), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -535,10 +478,6 @@
     const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
   }
-  /**
-   * Éclaircit (fond sombre) ou assombrit (fond clair) une couleur jusqu’à atteindre `target`:1.
-   * Retourne la couleur d’origine si elle est déjà conforme.
-   */
   function ensureContrast(hex, bg, target = 4.5) {
     if (contrastRatio(hex, bg) >= target) return { color: hex.toUpperCase(), adjusted: false };
     const towards = relativeLuminance(bg) < 0.5 ? [255, 255, 255] : [0, 0, 0];
@@ -560,7 +499,6 @@
     return p.theme === 'light' ? 'light' : 'dark';
   }
 
-  /** Couleur d’accent effective (preset ou personnalisée), corrigée pour le contraste AA du thème. */
   function resolveAccent(p = prefs, theme = effectiveTheme(p)) {
     const preset = ACCENT_PRESETS.find((x) => x.id === p.accent);
     const raw = preset ? preset[theme] : (HEX_RE.test(p.accent) ? p.accent : ACCENT_PRESETS[0][theme]);
@@ -575,7 +513,6 @@
   }
 
   let refreshTimer = null;
-  /** Applique les préférences au document (variables CSS + attributs), sans rechargement. */
   function applyPreferences() {
     const html = document.documentElement;
     const theme = effectiveTheme();
@@ -601,7 +538,6 @@
       style.setProperty('--side-w', { narrow: '208px', standard: '232px', wide: '264px' }[prefs.sidebar]);
       style.setProperty('--font-scale', String(Number(prefs.fontScale) / 100));
     }
-    // Application de bureau : les boutons de la fenêtre prennent les teintes de l'en-tête.
     if (window.aegisDesktop) {
       const css = getComputedStyle(html);
       window.aegisDesktop.update({ chrome: { color: css.getPropertyValue('--bg-void').trim(), symbolColor: css.getPropertyValue('--text-mid').trim() } });
@@ -622,19 +558,11 @@
     }
   }
 
-  // Le thème « système » suit les changements du système d’exploitation en direct.
   if (typeof window.matchMedia === 'function') {
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     if (mq && typeof mq.addEventListener === 'function') mq.addEventListener('change', () => { if (prefs.theme === 'system') applyPreferences(); });
   }
   // ===== src/web/client/10-charts.js =====
-// Fragment du client SPA — Graphique interactif (Lightweight Charts), facteurs Alpha158.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Graphique interactif (TradingView Lightweight Charts™, Apache-2.0, servi en même origine
-  // depuis vendor/ avec SHA-256 vérifié). Amélioration progressive : le SVG ci-dessus reste
-  // affiché si la bibliothèque ou l'historique sont indisponibles.
-  // ---------------------------------------------------------------------------
   let chartLibPromise = null;
   const activeCharts = new Set();
   function loadChartLib() {
@@ -653,7 +581,6 @@
     return chartLibPromise;
   }
   function disposeCharts() {
-    // Un graphique déjà détruit est ignoré.
     for (const dispose of activeCharts) { try { dispose(); } catch { /* ignore */ } }
     activeCharts.clear();
   }
@@ -668,7 +595,6 @@
       info: cssVar('--info', '#5B9BD5'), hi: cssVar('--text-hi', '#F2F5F6'), font: cssVar('--font-mono', 'monospace'),
     };
   }
-  /** Moyenne mobile simple sur `n` clôtures (aucune valeur avant n séances : jamais de 0 inventé). */
   function sma(bars, n) {
     const out = [];
     let sum = 0;
@@ -680,7 +606,6 @@
     return out;
   }
   const CHART_RANGES = ['3m', '6m', '1y', '3y', '5y', 'max'];
-  /** Jours ouvrés (lun.–ven.) strictement après `from` jusqu'à `to` inclus, au format AAAA-MM-JJ. */
   function businessDaysBetween(from, to) {
     const out = [];
     const d = new Date(`${from}T12:00:00Z`);
@@ -747,7 +672,6 @@
       const bars = Array.isArray(data.bars) ? data.bars : [];
       if (!bars.length) { if (status) status.textContent = t('common.noPriceSeries'); return; }
       barsByTime = new Map(bars.map((b) => [b.date, b]));
-      // Chandeliers seulement si l'OHLC est complet ; sinon ligne de clôture (aucune valeur inventée).
       useLine = bars.some((b) => b.open === null || b.high === null || b.low === null);
       candles.applyOptions({ visible: !useLine });
       line.applyOptions({ visible: useLine });
@@ -761,8 +685,6 @@
       ma50.setData(sma(bars, 50));
       const last = bars[bars.length - 1];
       const fcOk = fc && fc.target_date && fc.target_date > last.date && [fc.p10, fc.p50, fc.p90].every((v) => Number.isFinite(Number(v)));
-      // L'axe du graphique est indexé par séance : l'éventail est échantillonné sur chaque jour ouvré
-      // jusqu'à l'échéance (interpolation linéaire affichée, pas une trajectoire prévue).
       const fcDays = fcOk ? businessDaysBetween(last.date, fc.target_date) : [];
       ['p90', 'p50', 'p10'].forEach((k, i) => {
         const target = Number(fc?.[k]);
@@ -775,7 +697,6 @@
           time: d.ex_date, position: 'belowBar', color: theme.accent, shape: 'circle', text: `D ${perShare(d.amount)}`,
         })));
       }
-      // Rendre le conteneur visible AVANT l'ajustement : sur un conteneur masqué la largeur vaut 0.
       if (fallback) fallback.hidden = true;
       panel.hidden = false;
       requestAnimationFrame(() => chart.timeScale().fitContent());
@@ -784,7 +705,6 @@
     }
     host.querySelectorAll('[data-chart-range]').forEach((btn) => btn.addEventListener('click', () => load(btn.dataset.chartRange)));
 
-    // Thème clair/sombre : réappliquer les couleurs sans recréer le graphique.
     const observer = new MutationObserver(() => {
       const th = chartTheme();
       chart.applyOptions({ layout: { textColor: th.text }, grid: { vertLines: { color: th.grid }, horzLines: { color: th.grid } } });
@@ -839,14 +759,8 @@
     </div>`;
   }
 
-  /** Dessin à la largeur réelle de la page : une unité vaut un pixel, les textes gardent leur taille sur grand écran. */
   const candleSize = (opts) => { const W = Math.max(480, Math.round(opts.width || 680)); return { W, tall: W > 900 ? 70 : 0 }; };
 
-  /**
-   * Graphique en chandeliers OHLC + indicateurs (MM20/MM50, RSI 14) — SVG maison,
-   * zéro dépendance. Les indicateurs sont ceux de /api/v1/charts/{ticker}
-   * (null pendant l'amorçage, jamais extrapolé). Usage descriptif, jamais un conseil.
-   */
   function renderCandleChart(payload, opts = {}) {
     const candles = payload?.candles || [];
     if (candles.length < 2) return `<p class="t-micro">${esc(t('company.candlesUnavailable'))}</p>`;
@@ -855,7 +769,6 @@
     const showRsi = opts.rsi === true;
     const ind = payload.indicators || {};
     const n = candles.length;
-    // OHLC défensif : open/high/low peuvent être nuls dans l'historique ancien.
     const bars = candles.map((c) => {
       const close = Number(c.close);
       const open = Number.isFinite(c.open) ? Number(c.open) : close;
@@ -956,7 +869,6 @@
       + '</svg>';
   }
 
-  /** Ligne de lecture OHLC sous le graphique + croix clavier/souris. */
   function wireCandleCrosshair(container, caption, payload, opts = {}) {
     const bars = payload?.candles || [];
     const n = bars.length;
@@ -1008,7 +920,6 @@
   }
 
   const reviewChip = (f) => (f && f.review_flagged === 1 ? ` <span class="c-chip c-chip--warn" title="${t('common.reviewTitle')}">${t('common.review')}</span>` : '');
-  /** Sous-navigation de Stratégies : Discord est une sous-section, pas une entrée principale (§5.1). */
   const strategySubnav = (current) => `<nav aria-label="${t('strategies.subnavLabel')}" style="display:flex;gap:8px;flex-wrap:wrap;">
     ${[['/strategies', t('strategies.subnavOverview')], ['/discord', t('strategies.subnavDiscord')], ['/assistant', t('strategies.subnavAssistant')]].map(([href, label]) => `<a href="${href}" data-link class="c-btn c-btn--sm ${href === current ? 'c-btn--primary' : 'c-btn--ghost'}" ${href === current ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
   </nav>`;
@@ -1019,18 +930,11 @@
     </div>`;
 
   // ===== src/web/client/12-viz.js =====
-// Fragment du client SPA — Graphiques AEGIS (SVG natif) : courbes, matrices, barres de limite, bande de régimes.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // Un graphique est déclaré par `viz(spec)` (renvoie un conteneur) puis dessiné par `mountViz()` à la largeur
-  // réelle du conteneur : les libellés gardent leur taille sur téléphone. Chaque courbe a sa table de valeurs.
 
-  /** Nature de la donnée : real | historical | simulated | estimated | missing. */
   const kindTag = (kind) => `<span class="c-kind c-kind--${kind}">${t(`kind.${kind}`)}</span>`;
-  /** Provenance badge: demo rows are never announced as real data. */
   const isDemoRow = (source) => /^seed:/.test(String(source || ''));
   const sourceTag = (sources, kind = 'real') => (sources.length ? kindTag(sources.some(isDemoRow) ? 'demo' : kind) : '');
   const missingTag = () => `<span class="c-chip c-chip--missing">${t('kind.missing')}</span>`;
-  /** Nombre formaté, ou étiquette « Donnée manquante » : une valeur absente ne devient jamais 0. */
   const val = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${fmt(v, d)}${unit}`);
   const signed = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${Number(v) > 0 ? '+' : ''}${fmt(v, d)}${unit}`);
   const signedClass = (v) => (num(v) === null || Number(v) === 0 ? '' : Number(v) > 0 ? 't-up' : 't-down');
@@ -1039,17 +943,12 @@
   let vizCount = 0;
   let vizObserver = null;
 
-  /**
-   * @param {{ label:string, series:Array<{ name:string, color:string, points:Array<[string, number]>, dash?:boolean, area?:boolean }>,
-   *   height?:number, digits?:number, unit?:string, zero?:boolean }} spec
-   */
   function viz(spec) {
     vizCount += 1;
     const id = `viz-${vizCount}`;
     vizSpecs.set(id, spec);
     const legend = spec.series.length > 1
       ? `<div class="c-viz__legend">${spec.series.map((s) => `<span><i style="color:${s.color};${s.dash ? 'border-top-style:dashed;' : ''}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
-    // Table équivalente : dernière valeur de chaque mois, exportable comme les autres tableaux.
     const last = new Map();
     spec.series.forEach((s, i) => s.points.forEach(([date, v]) => { const m = date.slice(0, 7); const row = last.get(m) || { date, v: [] }; if (date >= row.date) row.date = date; row.v[i] = v; last.set(m, row); }));
     const rows = [...last.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -1057,7 +956,6 @@
       <details class="c-details"><summary>${t('cc.table')}</summary><div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(spec.label)}" style="max-height:300px;overflow:auto;"><table class="c-table"><thead><tr><th scope="col">${t('cc.date')}</th>${spec.series.map((s) => `<th scope="col" class="is-num">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.date)}</td>${spec.series.map((_, i) => `<td class="is-num">${val(r.v[i], spec.digits ?? 1)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></div>`;
   }
 
-  /** Graduations « rondes » : 1, 2 ou 5 × 10^n. */
   function niceTicks(lo, hi, count = 4) {
     const raw = (hi - lo) / count || 1;
     const mag = 10 ** Math.floor(Math.log10(raw));
@@ -1086,7 +984,6 @@
     const x = (i) => pL + (i / (dates.length - 1)) * (W - pL - pR);
     const y = (v) => pT + ((hi - v) / (hi - lo)) * (H - pT - pB);
     const grid = niceTicks(lo, hi).map((v) => `<line x1="${pL}" x2="${W - pR}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--viz-grid)"/><text x="${pL - 8}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${fmt(v, axisDigits)}${spec.unit || ''}</text>`).join('');
-    // Au-delà de trois ans, une graduation par année civile (éclaircie si la place manque) ; sinon des dates réparties.
     const years = (Date.parse(dates.at(-1)) - Date.parse(dates[0])) / 31_557_600_000;
     const slots = Math.max(2, Math.min(7, Math.floor((W - pL) / 110)));
     let at0 = Array.from({ length: slots }, (_, k) => Math.round((k / (slots - 1)) * (dates.length - 1)));
@@ -1136,7 +1033,6 @@
     nodes.forEach((n) => vizObserver.observe(n));
   }
 
-  /** Matrice de corrélation : deux teintes, milieu neutre ; la valeur est écrite dans chaque case. */
   function correlationHeat({ tickers, matrix }, label) {
     if (!matrix.some((row, i) => row.some((v, j) => i !== j && num(v) !== null))) return emptyState(t('market.correlationNone'));
     const cell = (v, i, j) => {
@@ -1148,10 +1044,8 @@
     return `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(label)}" data-export="off"><table class="c-heat" data-export="off"><thead><tr><td></td>${tickers.map((x) => `<th scope="col">${esc(x.split('.')[0])}</th>`).join('')}</tr></thead><tbody>${matrix.map((row, i) => `<tr><th scope="row">${esc(tickers[i].split('.')[0])}</th>${row.map((v, j) => cell(v, i, j)).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
 
-  /** Barre horizontale avec repère de limite. `max` fixe l'échelle commune du groupe. */
   const barRow = ({ label, value, text, max, limit = null, tone = 'var(--cat-1)' }) => `<li><span>${label}</span><span class="c-bars__track" aria-hidden="true"><span class="c-bars__fill" style="width:${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(1)}%;background:${tone};"></span>${limit === null ? '' : `<span class="c-bars__limit" style="left:${Math.min(100, (limit / max) * 100).toFixed(1)}%;"></span>`}</span><span class="t-num">${text}</span></li>`;
 
-  /** Barre centrée sur zéro (signal de −1 à +1, effet d'un scénario). */
   function divergingBar(value, max, { width = 120 } = {}) {
     if (num(value) === null) return ''; // the number beside the bar already says that it is missing
     const half = Math.min(50, (Math.abs(value) / max) * 50);
@@ -1161,22 +1055,17 @@
   const panel = (title, body, { tag = '', link = '', foot = '', flush = false, attrs = '' } = {}) => `<section class="c-panel"${attrs ? ` ${attrs}` : ''}><div class="c-panel__head"><h2>${title}</h2><div class="c-list__row">${tag}${link}</div></div><div class="c-panel__body${flush ? ' c-panel__body--flush' : ''}">${body}</div>${foot ? `<div class="c-panel__foot">${foot}</div>` : ''}</section>`;
   const emptyState = (title, hint = '', action = '') => `<div class="c-empty"><strong>${title}</strong>${hint ? `<p>${hint}</p>` : ''}${action}</div>`;
   const strip = (items) => `<dl class="c-strip" data-n="${items.length}">${items.map(({ k, v, n = '', text = false }) => `<div><dt>${k}</dt><dd${text ? ' class="is-text"' : ''}>${v}</dd>${n ? `<dd class="c-strip__n" style="font-family:var(--font-ui);font-size:12px;font-weight:400;color:var(--text-low);">${n}</dd>` : ''}</div>`).join('')}</dl>`;
-  /** Page réservée : ce n'est pas une panne. On dit ce qu'il faut et on propose de se connecter. */
   const authGate = (title, text) => `<div class="l-stack">${pageHeader('', title)}<section class="c-panel">${emptyState(t('gate.title'), text, `<a href="/admin" data-link class="c-btn c-btn--primary c-btn--sm">${t('research.lockedCta')}</a>`)}</section></div>`;
-  /** Ligne unique d'un tableau vide : l'absence de donnée est dite, jamais laissée en blanc. */
   const emptyRow = (columns, text) => `<tr><td colspan="${columns}" class="t-low">${text}</td></tr>`;
   const seeLink = (href) => `<a href="${href}" data-link>${t('cc.see')}</a>`;
   const skeleton = () => `<div class="c-skel" role="status" aria-label="${t('common.loading')}"><i></i><i></i><i></i></div>`;
 
-  /** Session courante : { authenticated, scopes }. Sert à l'affichage ; l'autorisation reste au serveur. */
   async function sessionScopes() {
     try { const me = await api('/api/v1/auth/me'); return me.authenticated ? (me.principal.scopes || []) : []; } catch { return []; }
   }
   const canDo = (scopes, scope) => scopes.includes(scope) || scopes.includes('admin:jobs');
   const loginHint = (scope) => `<p class="t-micro">${t('cc.loginNeeded', { scope: esc(scope) })} <a href="/admin" data-link>${t('cc.loginToAct')}</a></p>`;
   // ===== src/web/client/14-command.js =====
-// Fragment du client SPA — Centre de commande et conditions de marché.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   const STATE_TONE = { simulation_candidate: 'up', opportunity_rejected: 'down', risk_restriction: 'down', elevated_uncertainty: 'warn', insufficient_information: 'missing', no_actionable_conclusion: 'fait' };
   const stateChip = (state) => `<span class="c-chip c-chip--${STATE_TONE[state] || 'fait'}">${t(`state.${state}`)}</span>`;
   const REGIME_TONE = { bullish: 'up', bearish: 'down', stress: 'down', sideways: 'fait' };
@@ -1214,7 +1103,6 @@
         <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
-  /** Collection under way, or no price at all: on the first day, "missing data" everywhere looks like a failure. */
   function collectionText(system) {
     const { sequence, last_bar: lastBar } = system;
     if (sequence) return `<strong>${t(sequence.first ? 'cc.firstCollection' : sequence.missed ? 'cc.catchingUp' : 'cc.collecting')}</strong><span>${t('cc.collectingStep', { step: sequence.step, total: sequence.total, job: jobLabel(sequence.job) })}</span>${sequence.first ? `<span class="t-micro">${t('cc.firstCollectionHint')}</span>` : ''}`;
@@ -1227,18 +1115,15 @@
     const { system } = cc;
     const text = collectionText(system);
     clearTimeout(collectionTimer);
-    // Followed as long as there is something to wait for, also in the first seconds, before the collection starts.
     if (system.sequence || (!system.last_bar && system.data_mode === 'live')) collectionTimer = setTimeout(() => followCollection(Boolean(system.sequence), text, resultsOf(cc)), 5000);
     return text ? `<div id="collection-notice" class="c-card" role="status">${text}</div>` : '';
   }
-  /** Updates the notice alone, and only when it changes: the page is not redrawn under the user's hands, and a screen reader does not repeat it. Once finished, the page is drawn again with the new figures. */
   async function followCollection(running, shown, results) {
     const notice = document.getElementById('collection-notice');
     if (!notice) return;
     const answer = await api('/api/v1/command-center').catch(() => null); // no answer: tried again in 5 s
     const system = answer?.system;
     if (!notice.isConnected) return;
-    // The first forecasts and decisions are there long before the end: shown at once, unless the user is in the middle of something on this page.
     const arrived = answer && resultsOf(answer) !== results && !root.contains(document.activeElement);
     if (arrived || (running && system && !system.sequence)) { await renderDashboard(); return; }
     const text = system ? collectionText(system) : shown;
@@ -1246,7 +1131,6 @@
     collectionTimer = setTimeout(() => followCollection(running || Boolean(system?.sequence), text, results), 5000);
   }
 
-  /** Synthèse AEGIS affichée en tête de la page d'accueil. */
   function commandSections(cc, regimePayload) {
     const s = cc.system;
     const src = s.sources;
@@ -1276,9 +1160,6 @@
       </div>`;
   }
 
-  // ---------------------------------------------------------------------------
-  // Conditions de marché
-  // ---------------------------------------------------------------------------
   function validityRows(validation) {
     return validation.map((m) => {
       const v = m.validation; const pts = (x) => (num(x) === null ? null : x * 100);
@@ -1317,8 +1198,6 @@
     mountViz();
   }
   // ===== src/web/client/16-decisions.js =====
-// Fragment du client SPA — Centre de décision : liste des conclusions et dossier d'un titre.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderDecisions(state = '') {
     if (!state) root.innerHTML = skeleton();
     const [data, scopes] = await Promise.all([api('/api/v1/decisions'), sessionScopes()]);
@@ -1396,13 +1275,10 @@
     </div>`;
   }
   // ===== src/web/client/17-simulation-risk.js =====
-// Fragment du client SPA — Portefeuille simulé et centre de risque.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   const ORDER_TONE = { filled: 'up', rejected: 'down', error: 'down', cancelled: 'missing', expired: 'missing', accepted: 'accent', partially_filled: 'accent' };
   const orderChip = (s) => `<span class="c-chip c-chip--${ORDER_TONE[s] || 'fait'}">${t(`order.${s}`)}</span>`;
   const ORDER_REASONS = new Set(['not_triggered', 'no_market_bar', 'bar_incomplete', 'no_reported_volume', 'volume_cap', 'capacity', 'time_in_force', 'portfolio_archived', 'stock_split']);
   const RULE_CODES = /^risk:([a-z_,]+)$/;
-  /** Motif d'un ordre : codes du moteur de risque traduits, sinon texte du serveur échappé. */
   const orderReason = (reason) => {
     if (!reason) return '';
     const m = RULE_CODES.exec(reason);
@@ -1413,18 +1289,14 @@
     if (['emergency_shutdown', 'simulation_suspended'].includes(reason)) return t(`rule.${reason}`);
     return ORDER_REASONS.has(reason) ? t(`orderReason.${reason}`) : esc(reason);
   };
-  /** Dividends of the shares held that the portfolio could not count, and why. */
   const heldBackDividends = (list) => (list?.length ? `<div class="c-card" role="note"><strong>${t('sim.heldTitle')}</strong>${list.slice(0, 5).map((d) => `<p class="t-micro" style="margin:0;">${t(`sim.held.${d.reason}`, {
     ticker: esc(d.ticker), date: dateFr(d.ex_date), amounts: d.sources.map((s) => esc(`${perShare(s.amount)} ${s.currency ?? ''}`.trim())).join(' · ') })}</p>`).join('')}</div>` : '');
-  /** Détail d'un événement de risque : « buy 900 AIR.PA — risk:cash » devient lisible, le reste est échappé tel quel. */
   const eventDetail = (detail) => {
     const m = /^(buy|sell) (\d+) (\S+) — (.+)$/.exec(detail || '');
     return m ? `${t(`sim.${m[1]}`)} ${fmt(m[2], 0)} ${esc(m[3])}${t('common.colon')}${orderReason(m[4])}` : esc(detail || '');
   };
-  /** Clé d'idempotence d'un formulaire : un double clic ou une relance réseau ne crée qu'un ordre. */
   const orderKey = () => `ui-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
 
-  /** "4 for 1", or "1 for 10" for a reverse split. A provider ratio such as 1.5 reads "3 for 2". */
   const splitWords = (ratio) => { for (let old = 1; old <= 100; old += 1) if (Math.abs(ratio * old - Math.round(ratio * old)) < 1e-6 && Math.round(ratio * old) > 0) return t('sim.splitRatio', { a: Math.round(ratio * old), b: old }); return `× ${fmt(ratio, 4)}`; };
   const splitNotes = (pf) => (pf.splits || []).map((s) => `<p class="t-micro">${t('sim.splitNote', { ticker: esc(s.ticker), ratio: splitWords(s.ratio), date: dateFr(s.ex_date), before: fmt(s.quantity_before, 0), after: fmt(s.quantity_after, 0) })}${s.cash > 0 ? ` ${t('sim.splitCash', { amount: `${val(s.cash)} ${esc(pf.currency)}` })}` : ''}</p>`).join('');
 
@@ -1433,7 +1305,6 @@
     return panel(title, rows.length ? `<ul class="c-bars">${rows.map((r) => barRow({ label: esc(r.label), value: r.pct, max, text: `${fmt(r.pct, 1)} %` })).join('')}</ul>` : `<p>${t('sim.noPositions')}</p>`, { foot });
   }
 
-  /** Portefeuille (synthèse), exposition et ordres : trois pages sur la même réponse d'API. */
   async function renderPortfolio(view = 'overview') {
     root.innerHTML = skeleton();
     const [{ portfolio: pf }, ordersPayload, scopes] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes()]);
@@ -1528,9 +1399,6 @@
     } catch (err) { notify(err.message, 'error'); }
   }
 
-  // ---------------------------------------------------------------------------
-  // Centre de risque
-  // ---------------------------------------------------------------------------
   function policyPanel(policy, admin) {
     const rows = Object.entries(policy.values);
     const table = `<dl class="c-kv">${rows.map(([k, v]) => `<dt>${t(`policy.${k}`)} <span class="t-micro">${t('risk.bounds', { min: fmt(policy.bounds[k].min, policy.bounds[k].min % 1 ? 1 : 0), max: fmt(policy.bounds[k].max, policy.bounds[k].max % 1 ? 2 : 0) })}</span></dt><dd>${fmt(v, v % 1 ? 2 : 0)}</dd>`).join('')}</dl>`;
@@ -1544,7 +1412,6 @@
       { flush: true, tag: kindTag('estimated'), foot: `${t('risk.sharesNote', { now: `${fmt(x.volatility_pct, 1)} %`, calm: `${fmt(x.calmer_volatility_pct, 1)} %` })}${x.partial ? ` ${t('risk.sharesPartial')}` : ''}` });
   }
 
-  /** Vue du risque, tests de résistance, politique : trois pages sur la même réponse d'API. */
   async function renderRisk(view = 'overview') {
     root.innerHTML = skeleton();
     const [r, scopes] = await Promise.all([api('/api/v1/risk'), sessionScopes()]);
@@ -1597,13 +1464,10 @@
     });
   }
   // ===== src/web/client/18-models.js =====
-// Fragment du client SPA — Registre de modèles, étude de validation et barrières.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   const MODEL_TONE = { validated: 'up', simulation_active: 'accent', rejected: 'down', candidate: 'missing', retired: 'missing' };
   const modelChip = (s) => `<span class="c-chip c-chip--${MODEL_TONE[s] || 'fait'}">${t(`modelStatus.${s}`)}</span>`;
   const criterionText = (v) => (Array.isArray(v) ? v.map((x) => fmt(x, 2)).join(' – ') : val(v, Number.isInteger(v) ? 0 : 3));
 
-  /** The demo shows the measured results of the published study: they must not be read as fictitious, nor as local. */
   const publishedStudyNote = (models) => (models.some((m) => m.validation?.published_report) ? t('models.published') : '');
 
   function modelCard(m, admin) {
@@ -1645,11 +1509,6 @@
     }));
   }
   // ===== src/web/client/20-overview.js =====
-// Fragment du client SPA — Vue globale, liste des analyses, fiche société.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Vue globale & analyses
-  // ---------------------------------------------------------------------------
   async function renderDashboard() {
     const [overview, health, cc, regimePayload] = await Promise.all([api('/api/v1/overview'), refreshHealth(), api('/api/v1/command-center'), api('/api/v1/regime').catch(() => null)]);
     const sc = overview.scorecard;
@@ -1729,14 +1588,12 @@
       </div>`;
   }
 
-  /** Information réglementée AMF (Info-financière) : métadonnées réelles, jamais de ligne fictive. */
   async function mountRegulatoryPublications(ticker) {
     const host = document.getElementById('company-regulatory');
     if (!host) return;
     let payload;
     try { payload = await api(`/api/v1/regulatory-publications?ticker=${encodeURIComponent(ticker)}&limit=12`); }
     catch { host.innerHTML = `<h2 id="company-reg-title">${t('company.regTitle')}</h2><p>${t('company.regError')}</p>`; return; }
-    // Navigation entre-temps : la section n'est plus celle de la page affichée.
     if (document.getElementById('company-regulatory') !== host) return;
     const rows = payload.data || [];
     const label = (r) => (locale === 'en' ? (r.subtype_label_en || r.type_label_en) : null) || r.subtype_label_fr || r.type_label_fr || t('common.missing');
@@ -1751,7 +1608,6 @@
   }
 
   async function renderCompany(ticker) {
-    // Graphique chandeliers : lecture parallèle, repli silencieux (message « indisponible »).
     const [data, candlePayload] = await Promise.all([
       api(`/api/v1/companies/${encodeURIComponent(ticker)}`),
       api(`/api/v1/charts/${encodeURIComponent(ticker)}?sessions=120`).catch(() => null),
@@ -1869,12 +1725,8 @@
       </div>`;
     mountRegulatoryPublications(ticker);
 
-    // Graphique interactif monté après rendu (amélioration progressive, sans bloquer la page).
-    // Facteurs Alpha158 : carte masquée si aucune étude n'existe pour ce titre.
     renderFactorCard(root.querySelector('[data-factors]'), c.ticker).catch(() => {});
-    // En cas d'échec, le repli SVG reste affiché.
     mountPriceChart(root.querySelector('[data-chart]'), { ticker: c.ticker, currency: c.currency, fc }).catch(() => {});
-    // ---- Graphique en chandeliers : peinture initiale + bascules d'indicateurs ----
     const paintCandles = () => {
       const container = document.getElementById('candle-chart');
       if (!container) return;
@@ -1941,12 +1793,6 @@
   }
 
   // ===== src/web/client/30-forecasts-strategies.js =====
-// Fragment du client SPA — Registre public, prévisions, recommandations, stratégies (balayage), calendrier.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Prévisions, recommandations, stratégies, calendrier, Discord, rapports, santé
-  // ---------------------------------------------------------------------------
-  /** Carte de validation walk-forward : qualité mesurée du modèle sur l'historique réel. */
   function walkForwardCard(v) {
     if (!v) return `<section class="c-card" aria-labelledby="wf-title"><h2 id="wf-title">${t('wf.title')}</h2><p>${t('wf.none')}</p></section>`;
     const pct = (x) => (x === null || x === undefined ? t('common.missing') : `${fmt(x * 100, 1)} %`);
@@ -1965,7 +1811,6 @@
     </section>`;
   }
 
-  /** Does the median do better than "the price will not move", and does it stay true month after month? */
   function errorByMonthCard(error) {
     if (!error?.by_month?.length) return '';
     const verdict = (m) => (!m.enough ? `<span class="t-micro">${t('forecasts.tooFew')}</span>` : `<span class="c-chip ${m.better ? 'c-chip--up' : 'c-chip--warn'}">${t(m.better ? 'forecasts.better' : 'forecasts.notBetter')}</span>`);
@@ -2045,7 +1890,6 @@
   }
 
   const CALIBRATION_SCOPES = ['ticker_horizon', 'regime', 'global', 'walk_forward_universe'];
-  /** What a forecast was calibrated on, in words: `ticker_horizon+walk_forward_universe` is the name of the engine. */
   const calibrationText = (scope) => (scope ? String(scope).split('+').map((part) => (CALIBRATION_SCOPES.includes(part) ? t(`forecasts.scope.${part}`) : esc(part))).join(', ') : t('common.dash'));
 
   async function renderPrevisions() {
@@ -2108,7 +1952,6 @@
     </div>`;
   }
 
-  /** What AEGIS was asked for, in the language of the page; the words of a strategy that it did not write stay as they are. */
   function strategySummary(s) {
     if (!String(s.source || '').includes('strategy-engine')) return esc(String(s.thesis || ''));
     const { max_drawdown_pct: drawdown } = JSON.parse(s.constraints_json || '{}');
@@ -2257,8 +2100,6 @@
   }
 
   // ===== src/web/client/35-research-data.js =====
-// Fragment du client SPA — Recherche, déclarations d’élus, movers, données et fournisseurs.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderResearch(offset = 0) {
     let result;
     try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
@@ -2352,10 +2193,8 @@
     filters = { ...filters };
     if (!filters.country) delete filters.country;
     const [result, signals] = await Promise.all([api(`/api/v1/movers?${new URLSearchParams(filters)}`), api(`/api/v1/movers/signals?${new URLSearchParams(filters)}`)]);
-    // The rare case is written out, the usual one is a sign explained above the tables. The export keeps the complete text (`data-value`).
     const unattested = (r) => (r.close_attested ? '' : `<span class="t-low"><span aria-hidden="true"> ○</span><span class="u-sr-only"> ${t('movers.attestationMissing')}</span></span>`);
     const origin = (r) => [r.date, r.source, ...(r.close_attested ? [] : [t('common.closedUnverified')])].join(' · ');
-    // Observations of consecutive sessions: a short range. Further apart, the comparison is unusual and both dates are complete.
     const range = (from, to) => (isDay(from) && isDay(to) && Date.parse(to) - Date.parse(from) <= 7 * 86_400_000
       ? esc(new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(from), new Date(to))) : `${dateFr(from)} → ${dateFr(to)}`);
     const signalTable = (title, rows, value, extra) => `<section class="c-card"><h3 style="margin:0;font-size:15px;">${title}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(title)}"><table class="c-table c-table--tight"><thead><tr><th>${t('signals.colTicker')}</th><th class="is-num">${t('signals.colValue')}</th><th>${t('signals.colDetail')}</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="u-nowrap" data-value="${esc(`${r.ticker}\n${origin(r)}`)}" title="${esc(origin(r))}"><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>${unattested(r)}${r.date === result.as_of ? '' : `<br><span class="t-micro">${dateFr(r.date)}</span>`}</td><td class="is-num">${value(r)}</td><td style="font-size:12px;">${extra(r)}</td></tr>`).join('') || `<tr><td colspan="3">${t('signals.none')}</td></tr>`}</tbody></table></div></section>`;
@@ -2386,7 +2225,6 @@
     });
   }
 
-  /** The whole watchlist, always: a followed stock that is not shown could not be paused. Then a few others. */
   function watchlistStocks({ companies = [], pagination }, isAdmin) {
     const shown = companies.filter((c, i) => c.watchlist || i < 40);
     const hidden = (pagination?.total ?? shown.length) - shown.length;
@@ -2398,7 +2236,6 @@
         ${hidden > 0 ? `<p class="t-micro" style="margin:0;">${t('data.watchlistHidden', { n: fmt(hidden, 0) })}</p>` : ''}`;
   }
 
-  /** Données et intégrations : qualité et provenance par jeu de données, sources d'ingestion, fournisseurs. */
   async function renderData() {
     const [q, me, macro, companiesRes, fabric, featPack, consensusRes, diag, cap] = await Promise.all([
       api('/api/v1/data/quality'),
@@ -2622,13 +2459,7 @@
     }
   }
 
-  /**
-   * Assistant de stratégie (mode déterministe) : idée → compréhension, données vérifiées, configuration,
-   * manques et actions proposées. Rien n'est exécuté sans confirmation explicite.
-   */
   // ===== src/web/client/40-assistant.js =====
-// Fragment du client SPA — Assistant de stratégie.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   let assistantView = 0; // an answer that arrives late does not bring back the conversation that was left meanwhile
   async function renderAssistant(selectedId = null) {
     const view = (assistantView += 1);
@@ -2669,7 +2500,6 @@
         </li>`).join('')}</ul>` : ''}
       </div>`;
     };
-    // Lien vers le message d'origine : uniquement un lien de message Discord https (validé aussi côté serveur).
     const discordHosts = ['', 'ptb.', 'canary.'].flatMap((edition) => [`${edition}discord.com`, `${edition}discordapp.com`]);
     const discordLink = (url) => externalLink(url, `${t('assistant.import.openOriginal')} ↗`, { hosts: discordHosts });
     const listBlock = (title, items, warn = false) => (items.length
@@ -2792,13 +2622,7 @@
     }));
   }
 
-  /**
-   * Alertes de marché : règles propres à la clé connectée, déclenchements sans doublon.
-   * Un déclenchement décrit une observation ; aucune cause n'est attribuée.
-   */
   // ===== src/web/client/45-alerts.js =====
-// Fragment du client SPA — Alertes de marché, moniteurs et webhooks.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderAlerts() {
     let rules, events, me;
     try {
@@ -2853,7 +2677,6 @@
       return [`${t('alerts.exDate')} ${esc(dateFr(d.ex_date) || d.ex_date)}<br><span class="t-micro">${t('alerts.inDays', { n: d.days_until_ex })}${d.pay_date ? ` · ${t('alerts.payDate')} ${esc(dateFr(d.pay_date) || d.pay_date)}` : ''}</span>`,
         `${(Array.isArray(d.sources) && d.sources.length ? d.sources.map((x) => x.source) : [d.source]).map((x) => esc(x)).join('<br>')}<br><span class="t-micro">${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(d.status) ? d.status : 'unknown'}`))}</span>`];
     };
-    // Dividendes : montant consolidé lu dans les détails (null si sources divergentes → montants par source).
     const dividendAmount = (d) => {
       if (d.concordance === 'divergent') {
         return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${esc(x.source)}${t('common.colon')}${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
@@ -2946,7 +2769,6 @@
         <div id="alerts-webhooks-body"></div>
       </section>
     </section>`;
-    // Chargement non bloquant des webhooks sortants chiffrés (scopés à la clé).
     const mountWebhooks = async () => {
       const box = document.getElementById('alerts-webhooks-body');
       if (!box) return;
@@ -2997,7 +2819,6 @@
       } catch { /* non bloquant si lecture restreinte */ }
     };
     mountWebhooks();
-    // Badge de navigation aligné sur l'état affiché (création, évaluation, lecture).
     refreshSessionBadge();
     const kindSelect = document.getElementById('al-kind');
     const syncKind = () => root.querySelectorAll('[data-kind-field]').forEach((el) => { el.hidden = !el.dataset.kindField.split(' ').includes(choiceValue(kindSelect, 'kind')); });
@@ -3051,16 +2872,9 @@
     });
   }
 
-  /**
-   * Dividendes : deux onglets (calendrier, rendements). Aucune date future fabriquée, rendement
-   * recalculé côté serveur avec son calcul affiché ; un rendement élevé est signalé, jamais valorisé.
-   */
   // ===== src/web/client/50-dividends.js =====
-// Fragment du client SPA — Dividendes : calendrier, rendements, mois.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderDividends(state = {}) {
     const tab = ['yields', 'month'].includes(state.tab) ? state.tab : 'calendar';
-    // Mois affiché (AAAA-MM) : mois courant par défaut ; la grille ne montre que des ex-dates stockées, jamais estimées.
     const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(state.month || '') ? state.month : marketToday().slice(0, 7);
     const [monthYear, monthIndex] = month.split('-').map(Number);
     const monthDays = new Date(Date.UTC(monthYear, monthIndex, 0)).getUTCDate();
@@ -3076,8 +2890,6 @@
       api(`/api/v1/dividends/yields?${new URLSearchParams(yieldsQuery)}`),
       api(`/api/v1/dividends?${new URLSearchParams(monthQuery)}`),
     ]);
-    // Vue « à venir » vide : les sources gratuites publient surtout des détachements passés. On l'indique
-    // avec le nombre réel de détachements passés plutôt qu'une page vide sans explication.
     let pastHint = '';
     if (filters.timing === 'upcoming' && !events.data.length) {
       const past = await api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null);
@@ -3117,8 +2929,6 @@
     }).join('') || `<tr><td colspan="6">${t('dividends.noYields')}</td></tr>`;
     const byDay = new Map();
     for (const e of monthEvents.data) if (e.ex_date) byDay.set(e.ex_date, [...(byDay.get(e.ex_date) || []), e]);
-    // Une société par jour : ses lignes sont listées par source. Plusieurs sources aux montants différents ⇒ divergence
-    // signalée (jamais un choix silencieux) ; plusieurs lignes d'une même source = versements distincts.
     const eventChip = (rows) => {
       const first = rows[0];
       const sources = [...new Set(rows.map((r) => r.source))];
@@ -3225,8 +3035,6 @@
   }
 
   // ===== src/web/client/55-intelligence.js =====
-// Fragment du client SPA — Croisements, initiés, Discord, rapports, santé.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderCrossRef(filters = {}) {
     const ticker = filters.ticker || '';
     const result = ticker ? await api(`/api/v1/cross-ref/${encodeURIComponent(ticker)}?${new URLSearchParams({ days: filters.days || '90' })}`) : null;
@@ -3247,7 +3055,6 @@
     });
   }
 
-  /** Notes de bas de page d'un Formulaire 4 (texte de la déclaration, jamais interprété). */
   const insiderNotes = (r) => { try { return r.footnotes_json ? JSON.parse(r.footnotes_json) : []; } catch { return []; } };
   const insiderFootnoted = (r, field) => insiderNotes(r).some((n) => Array.isArray(n.fields) && n.fields.includes(field));
   const insiderFootnotes = (r) => {
@@ -3385,13 +3192,10 @@
   const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
   const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
 
-  /** Names of the sources, each once: the ECB answers at two addresses. */
   const sourceNames = (codes) => [...new Map((codes || []).map((code) => [sourceLabel(code).replace(/<[^>]+>/g, ''), sourceLabel(code)])).values()].join(', ');
 
-  /** The jobs to check come first; the others keep the order of the day. */
   const urgency = (job) => ['degraded', 'failed'].indexOf(job.last_status);
 
-  /** Why a job failed or is incomplete, in plain words. */
   function jobReason(job) {
     if (job.last_error) return t('reason.failed');
     return (job.reasons || []).map(({ code, count, items = [] }) => t(`reason.${code}`, { n: count, items: code === 'sources_down' ? sourceNames(items) : items.map(storedLabel).join(', ') })).join('<br>') || t('common.dash');
@@ -3428,11 +3232,6 @@
   }
 
   // ===== src/web/client/60-journal-method-access.js =====
-// Fragment du client SPA — Journal, méthode, accès, styleguide.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Journal
-  // ---------------------------------------------------------------------------
   async function renderJournal() {
     const data = await api('/api/v1/journal');
     root.innerHTML = `
@@ -3468,9 +3267,6 @@
       </article>`;
   }
 
-  // ---------------------------------------------------------------------------
-  // Méthode, accès, styleguide
-  // ---------------------------------------------------------------------------
   function renderMethode() {
     root.innerHTML = `
       <div style="display:grid;gap:22px;max-width:92ch;">
@@ -3696,19 +3492,6 @@
   }
 
   // ===== src/web/client/70-admin.js =====
-// Fragment du client SPA — Administration (fournisseurs, clés, rôles, files SEC, jobs).
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Administration
-  // ---------------------------------------------------------------------------
-  /**
-   * Registre fournisseurs et coffre de clés (admin). Le secret saisi n'est conservé dans aucune variable
-   * au-delà de la requête : le champ est vidé avant même la réponse et rien n'est relu depuis le serveur.
-   */
-  /**
-   * Sessions de la clé connectée (multi-appareils) : chaque connexion est enregistrée côté serveur, peut être
-   * révoquée individuellement ou en bloc (« autres appareils »). Les adresses IP ne sont jamais affichées.
-   */
   function mountSessions(target) {
     if (!target) return;
     const load = async () => {
@@ -3886,7 +3669,6 @@
     return load();
   }
 
-  /** Diagnostic admin : lecture seule, compteurs limités à la fenêtre de stockage. */
   function mountSecDiagnostics(target) {
     const labels = {
       discovered: t('secDiag.status.discovered'),
@@ -4038,7 +3820,6 @@
     load();
   }
 
-  /** Without an answer, the session may still be open: on a shared computer, it must be said. */
   async function signOut() {
     try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (err) { notify(`${t('admin.stillSignedIn')} ${err.message}`, 'error'); return; }
     notify(t('admin.loggedOut'), 'ok');
@@ -4119,7 +3900,6 @@
       return;
     }
 
-    // Session sans administration (lecteur, analyste, chercheur) : page de session, pas d'appels admin voués au 403.
     const myScopes = me.principal.scopes || [];
     if (!myScopes.includes('admin:jobs')) {
       const canResearch = myScopes.includes('research:run');
@@ -4319,7 +4099,6 @@
       }
     }));
     root.querySelectorAll('[data-revoke]').forEach((btn) => btn.addEventListener('click', async () => {
-      // Action sensible : confirmation explicite (la révocation invalide aussi les sessions de la clé).
       if (!window.confirm(t('admin.confirmRevoke'))) return;
       btn.disabled = true;
       try {
@@ -4393,15 +4172,9 @@
   }
 
   // ===== src/web/client/72-operations.js =====
-// Fragment du client SPA — Opérations d'exploitation (sauvegardes, diagnostics, imports, études) sans console.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Opérations
-  // ---------------------------------------------------------------------------
   const OPS_GROUPS = ['data', 'quality', 'research'];
   const OPS_STATUS_CHIP = { running: 'c-chip--warn', succeeded: 'c-chip--up', failed: 'c-chip--down', interrupted: 'c-chip--missing' };
 
-  /** Libellé traduit d'une clé dynamique, avec repli sur la valeur brute. */
   const opsLabel = (key, fallback) => {
     const value = t(key);
     return value === key ? esc(fallback) : value;
@@ -4523,7 +4296,6 @@
     out.innerHTML = opsRunHtml(run);
   }
 
-  /** Suit une exécution jusqu'à sa fin ; s'arrête si la carte quitte l'écran. */
   async function opsFollow(op, card, run) {
     const button = card.querySelector('[data-ops-launch]');
     let current = run;
@@ -4536,13 +4308,11 @@
       if (!card.isConnected) return;
       try { current = (await api(`/api/v1/admin/operations/runs/${encodeURIComponent(current.id)}`)).run; }
       catch (err) { if (err.status === 401 || err.status === 403) { notify(err.message, 'error'); return; } continue; }
-      // Redessiner la zone de résultat seulement tant qu'elle change : progression ou fin.
       opsPaint(card, current);
     }
     button.disabled = !op.allowed;
     notify(`${opsLabel(op.label_key, op.id)}${t('common.colon')}${opsLabel(`ops.status.${current.status}`, current.status)}`, current.status === 'succeeded' ? 'ok' : 'error');
     if (current.status !== 'succeeded' || current.result?.shutting_down) return;
-    // Une nouvelle sauvegarde ou une restauration préparée modifie les choix et bandeaux de la page.
     if (['backup', 'restore_prepare', 'restore_cancel'].includes(op.id) && card.isConnected) await renderOperations({ keep: { id: op.id, run: current } });
   }
 
@@ -4617,11 +4387,6 @@
     }
   }
   // ===== src/web/client/73-local-ai.js =====
-// Fragment du client SPA — IA locale et index de connaissances (section de la page Opérations).
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Local AI
-  // ---------------------------------------------------------------------------
   const AI_STATE_CHIP = { ready: 'c-chip--up', disabled: 'c-chip--missing', unchecked: 'c-chip--missing' };
   const aiGigabytes = (mb) => (num(mb) === null ? t('common.missing') : `${fmt(mb / 1024, 1)} ${t('ai.unit.gb')}`);
 
@@ -4663,7 +4428,6 @@
       </article>`;
   }
 
-  /** Read apart: a slow or absent model server must not hold back the page. */
   async function fillLocalAi(section) {
     try {
       const html = aiSectionHtml(await api('/api/v1/admin/local-ai'));
@@ -4671,11 +4435,6 @@
     } catch { section.remove(); }
   }
   // ===== src/web/client/75-obsidian.js =====
-// Fragment du client SPA — Carte « Obsidian » des Paramètres : état de la synchronisation, réglages du vault
-// (mode, emplacement, API REST, intervalle, surveillance), test de connexion et synchronisation immédiate,
-// vaults détectés dans Obsidian (obsidian.json) et relocalisation d'un vault déplacé (ex. sorti de OneDrive).
-// Aucune liste déroulante : groupes de choix toujours visibles (choiceGroup). La clé REST est en écriture seule.
-// Appelée par la page Paramètres : renderObsidianSettings(container).
   async function renderObsidianSettings(container) {
     if (!container) return;
     container.innerHTML = `<section class="c-card" aria-busy="true"><div class="c-card__label">${t('obsidian.title')}</div><p class="t-micro">${t('obsidian.loading')}</p></section>`;
@@ -4697,7 +4456,6 @@
     obsidianRender(container, data);
   }
 
-  // Texte d'un instant (ou badge « jamais » / « donnée manquante »).
   function obsidianWhen(iso, neverKey = 'obsidian.never') {
     if (iso === undefined) return t('common.missing');
     if (!iso) return `<span class="c-chip c-chip--missing">${t(neverKey)}</span>`;
@@ -4746,14 +4504,12 @@
       ${s.last_error ? `<p role="alert" style="margin-top:12px;"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(storedSentence(s.last_error))}</p>` : ''}`;
   }
 
-  // État de l'historique Git (ligne mise à jour après une synchronisation).
   function obsidianGitStateHtml(status) {
     return status?.git_repository
       ? `<span class="c-chip c-chip--up">${t('obsidian.git.repoPresent')}</span>`
       : `<span class="c-chip c-chip--missing">${t('obsidian.git.repoAbsent')}</span>`;
   }
 
-  // Bloc « Historique Git du vault » : demande d'accord tant qu'aucun choix n'a été fait, puis choix visible.
   function obsidianGitHtml(settings, status) {
     const s = settings || {};
     const rest = status?.mode === 'rest';
@@ -4796,7 +4552,6 @@
       </div>`;
   }
 
-  // Bandeaux « vault périmé » (ex. resté dans OneDrive) et « relocalisation automatique effectuée ».
   function obsidianRelocationBannerHtml(status) {
     const s = status || {};
     const parts = [];
@@ -4812,7 +4567,6 @@
     const r = s.relocation;
     if (r && r.stale) {
       const candidates = Array.isArray(r.candidates) ? r.candidates : [];
-      // Dossier cloud sans aucun autre vault déclaré : choix délibéré possible, pas d'alerte.
       if (r.reason !== 'cloud_synced' || candidates.length) {
         const known = ['cloud_synced', 'missing', 'not_obsidian', 'not_registered', 'default_with_aegis_vault'];
         const reasonKey = known.includes(r.reason) ? r.reason : 'other';
@@ -4839,7 +4593,6 @@
     return parts.length ? `<div style="display:grid;gap:10px;margin-top:14px;">${parts.join('')}</div>` : '';
   }
 
-  // Bloc « Vaults détectés dans Obsidian » (registre obsidian.json, lecture seule) avec « Utiliser ce vault ».
   function obsidianRegistryHtml(status) {
     const reg = status?.obsidian_registry || {};
     let body;
@@ -4975,7 +4728,6 @@
 
     const syncGroups = () => {
       const mode = choiceValue(form, 'vault_mode') || 'auto';
-      // `display` est aussi posé en style en ligne sur le bloc Git : `hidden` seul ne suffirait pas.
       form.querySelectorAll('[data-obs-group="filesystem"]').forEach((el) => {
         el.hidden = mode === 'rest';
         if (el.style.display) el.style.display = mode === 'rest' ? 'none' : 'grid';
@@ -4985,7 +4737,6 @@
     form.querySelector('#obsidian-mode').addEventListener('change', syncGroups);
     syncGroups();
 
-    // Seuls les champs modifiés sont envoyés : les autres gardent leur origine (application ou serveur).
     const collect = () => {
       const body = {};
       const mode = choiceValue(form, 'vault_mode') || 'auto';
@@ -5005,7 +4756,6 @@
       if (auto !== (s.auto_sync !== false)) body.auto_sync = auto;
       const watch = form.elements.watch_changes.checked;
       if (watch !== (s.watch_changes !== false)) body.watch_changes = watch;
-      // Absent tant que l'accord est demandé (deux boutons dédiés) ou en mode REST.
       const git = choiceValue(form, 'git_backup');
       if (git && git !== (s.git_backup || 'ask')) body.git_backup = git;
       const relocateChoice = choiceValue(form, 'auto_relocate');
@@ -5084,7 +4834,6 @@
       if (!intervalValid()) { showErrors([t('obsidian.intervalInvalid')]); interval.focus(); return; }
       const body = collect();
       if (!Object.keys(body).length) {
-        // The folder is gone and will not come back: chosen again as it is, it is made again, empty.
         if (!data.status?.folder_missing || !window.confirm(t('obsidian.confirmRecreate', { path: s.vault_path }))) { notify(t('obsidian.noChange'), 'info'); return; }
         body.vault_path = s.vault_path;
       }
@@ -5095,7 +4844,6 @@
       button.addEventListener('click', () => busy(button, () => save({ git_backup: button.dataset.obsAction === 'git-on' ? 'on' : 'off' })));
     });
 
-    // « Utiliser ce vault » : rattachement explicite à un vault déclaré dans Obsidian.
     form.querySelectorAll('[data-obs-action="use-vault"]').forEach((button) => {
       button.addEventListener('click', () => busy(button, async () => {
         result.innerHTML = `<p class="t-micro">${t('obsidian.saving')}</p>`;
@@ -5153,8 +4901,6 @@
     }
   }
   // ===== src/web/client/80-settings.js =====
-// Fragment du client SPA — Page introuvable, paramètres.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   function renderNotFound() {
     root.innerHTML = `
       <div style="display:grid;gap:16px;max-width:60ch;">
@@ -5165,9 +4911,6 @@
       </div>`;
   }
 
-  // ---------------------------------------------------------------------------
-  // Paramètres
-  // ---------------------------------------------------------------------------
   function renderSettings() {
     const L = (key) => t(`settings.${key}`);
     const opts = (field, keys) => PREF_CHOICES[field].map((value, i) => ({ value, label: L(`${field}.${keys ? keys[i] : value}`) }));
@@ -5351,8 +5094,6 @@
     notify(t('settings.languageSaved', { lang: t(normalized === 'en' ? 'common.english' : 'common.french') }), 'ok');
   }
 
-  /** Réglages propres à l'application installée ; absents dans un navigateur. */
-  /** Menus et écran de lancement de l'application de bureau dans la langue de l'interface. */
   function syncDesktopLocale() { window.aegisDesktop?.update({ locale: locale === 'en' ? 'en' : 'fr' }); }
 
   async function mountDesktopCard(host) {
@@ -5389,11 +5130,6 @@
   }
 
   // ===== src/web/client/90-routes.js =====
-// Fragment du client SPA — Table des routes du terminal.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
   const ROUTES = [
     [/^\/$/, renderDashboard],
     [/^\/marche$/, renderMarket],
@@ -5440,12 +5176,6 @@
   ];
 
   // ===== src/web/client/92-table-export.js =====
-// Fragment du client SPA — Export CSV / Excel de tous les tableaux.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  // ---- Export CSV / Excel de n'importe quel tableau du terminal ----
-  // Le noyau CSV (anti-injection de formule, profils csv/excel) est partagé avec le serveur et chargé
-  // à la demande depuis /csv-core.js. Un tableau peut fournir une valeur brute par cellule
-  // (`data-value`) ou refuser l'export (`data-export="off"`, ex. grilles de calendrier).
   let csvCorePromise = null;
   const loadCsvCore = () => {
     if (!csvCorePromise) csvCorePromise = import('/csv-core.js').catch((err) => { csvCorePromise = null; throw err; });
@@ -5461,7 +5191,6 @@
     return cellText(copy.textContent);
   }
 
-  /** Tableau HTML → { header, rows } (texte affiché, lignes d'état vide ignorées, colonnes vides retirées). */
   function tableMatrix(table, cellText) {
     const headRows = table.tHead ? [...table.tHead.rows] : [];
     const headerCells = headRows.length ? [...headRows[headRows.length - 1].cells] : [];
@@ -5522,7 +5251,6 @@
 
   function enhanceTables(scope) {
     scope.querySelectorAll('table.c-table:not([data-export-ready]):not([data-export="off"])').forEach((table) => {
-      // Rien à exporter (corps vide ou ligne « aucun résultat ») : pas de boutons.
       if (![...table.tBodies].some((body) => [...body.rows].some((row) => row.cells.length > 1))) return;
       table.setAttribute('data-export-ready', '');
       const anchor = table.closest('.c-table-wrap') || table;
@@ -5536,12 +5264,10 @@
       tools.querySelectorAll('[data-export-profile]').forEach((button) => {
         button.addEventListener('click', () => exportTable(table, button.dataset.exportProfile, button));
       });
-      // Panneau à tableau unique : les exports rejoignent son en-tête au lieu d'occuper une ligne.
       const head = table.closest('details') ? null : table.closest('.c-panel')?.querySelector('.c-panel__head');
       const title2 = anchor.previousElementSibling;
       if (head && !head.querySelector('.c-table-tools')) head.lastElementChild.before(tools);
       else if (title2?.tagName === 'H2') {
-        // Tableau précédé de son titre : les exports se placent sur la même ligne.
         const row = document.createElement('div');
         row.className = 'c-head-row';
         title2.before(row);
@@ -5550,8 +5276,6 @@
     });
   }
 
-  // ---- Small screens: a table that does not fit is read row by row, one card per row ----
-  // Only where a sideways scroll would be needed: a table that fits stays a table, and so does a grid (month, correlations), which is read in both directions.
   const smallScreen = typeof matchMedia === 'function' ? matchMedia('(max-width: 640px)') : null;
   const LONG_TEXT = 34;
   function stackTables(scope) {
@@ -5562,7 +5286,6 @@
       const columns = headings.length || Math.max(0, ...[...table.rows].map((row) => row.cells.length));
       if (columns < 3 || wrap.scrollWidth <= wrap.clientWidth + 1) return;
       table.classList.add('c-table--cards');
-      // A browser forgets that this is a table as soon as its display changes: the roles say it again to screen readers.
       const role = (elements, name) => [...elements].forEach((el) => { if (!el.hasAttribute('role')) el.setAttribute('role', name); });
       role([table], 'table'); role([table.tHead, ...table.tBodies].filter(Boolean), 'rowgroup'); role(table.rows, 'row'); role(table.querySelectorAll('thead th'), 'columnheader');
       for (const body of table.tBodies) for (const row of body.rows) [...row.cells].forEach((cell, i) => {
@@ -5574,7 +5297,6 @@
     });
   }
 
-  // ---- Small screens: a list longer than two screens shows its first rows, and the rest on request ----
   const FIRST_ROWS = 10; const MORE_ROWS = 50;
   const rowsShown = new Map(); // by list: a page that refreshes itself keeps what was unfolded
   const shortened = new WeakMap(); // table -> its last row and its button, to see that the content was replaced
@@ -5587,7 +5309,6 @@
       if (rows.length <= FIRST_ROWS + 2 || table.getBoundingClientRect().height <= 2 * window.innerHeight) return;
       const list = `${location.pathname} ${index}`; const more = document.createElement('button');
       more.type = 'button'; more.className = 'c-btn c-btn--ghost c-table-more'; more.setAttribute('data-more-rows', '');
-      // The rows stay in the page: the exports have them all, and a wider screen shows them.
       const show = (count) => {
         rows.forEach((row, i) => row.toggleAttribute('data-rest', i >= count)); more.hidden = count >= rows.length;
         more.textContent = t('table.more', { n: Math.min(MORE_ROWS, rows.length - count), shown: count, total: rows.length });
@@ -5601,7 +5322,6 @@
     });
   }
 
-  // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
   let enhanceScheduled = false;
   const fitSmallScreen = () => { stackTables(root); shortenTables(root); };
   const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
@@ -5616,8 +5336,6 @@
   }
 
   // ===== src/web/client/95-navigation.js =====
-// Fragment du client SPA — Navigation, badges, démarrage.
-// Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function navigate(pathname, push = true) {
     navigationId += 1;
     const mine = navigationId;
@@ -5625,7 +5343,6 @@
     if (push && window.location.pathname !== clean) {
       window.history.pushState({}, '', clean);
     }
-    // Le lien le plus précis gagne : /risque/resistance n'allume pas aussi /risque.
     const owner = navLinks.map((a) => a.getAttribute('href')).filter((h) => (h === '/' ? clean === '/' : clean === h || clean.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0];
     navLinks.forEach((a) => {
       const href = a.getAttribute('href');
@@ -5642,18 +5359,15 @@
     setDrawer(false);
     disposeCharts();
     const match = ROUTES.map(([re, fn]) => [re.exec(clean), fn]).find(([m]) => m);
-    // Le terminal s'affiche tout de suite : la page de garde ne couvre que le chargement du code, le squelette celui des données.
     root.innerHTML = skeleton();
     hideSplash();
     try {
       if (match) await match[1](match[0]);
       else renderNotFound();
     } catch (err) {
-      // Lectures privées protégées sur cette installation : on propose de se connecter, ce n'est pas une panne.
       const title = navLinks.find((link) => link.getAttribute('href') === owner)?.textContent || '';
       if (mine === navigationId) root.innerHTML = err?.status === 401 ? authGate(esc(title), t('cc.private')) : errorCard(err);
     }
-    // Première page affichée avec ses données : l'application de bureau attend ce signal pour lever l'écran de lancement.
     if (mine === navigationId) document.documentElement.setAttribute('data-ready', '1');
   }
 
@@ -5665,7 +5379,6 @@
     setTimeout(() => { splash.hidden = true; }, 240);
   }
 
-  /** Nombre de déclenchements non lus dans le lien de navigation « Alertes » (session avec read:data). */
   async function refreshAlertsBadge(scopes) {
     const link = document.getElementById('nav-alerts-link');
     if (!link) return;
@@ -5695,7 +5408,6 @@
 
   const navGroups = [...document.querySelectorAll('.c-nav__group')];
 
-  // --- Catégories dépliables : une seule ouverte à la fois, état conservé d'une session à l'autre ---
   const NAV_KEY = 'aegis_nav_open';
   const navToggle = (group) => group.querySelector('.c-nav__toggle');
   function setGroupOpen(group, open) {
@@ -5734,7 +5446,6 @@
     crumb.innerHTML = [group && navToggle(group)?.textContent, link?.textContent, tail].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('');
   }
 
-  // --- Panneau de navigation des fenêtres étroites ---
   const burger = document.getElementById('nav-burger');
   const side = document.getElementById('app-side');
   function setDrawer(open) {
@@ -5748,7 +5459,6 @@
     if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') { e.preventDefault(); openFinder(); }
   });
 
-  // --- Accès direct (Ctrl+K) : toutes les pages, y compris celles des catégories repliées ---
   const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   function openFinder() {
     if (document.querySelector('.c-finder')) return;
@@ -5799,10 +5509,6 @@
   applyPreferences();
   applyStaticLabels();
 
-  // --- Interactions 3D : inclinaison douce des cartes au survol ---
-  // Option des Paramètres (désactivée par défaut, toujours coupée en mouvement réduit), limitée à une
-  // mesure par image (requestAnimationFrame) pour ne pas forcer de recalcul de mise en page à chaque
-  // événement de pointeur.
   if (typeof document.addEventListener === 'function') {
     let tiltedCard = null;
     const resetTilt = (card) => {
@@ -5821,9 +5527,6 @@
         resetTilt(tiltedCard);
         return;
       }
-      // Inclinaison douce des cartes au survol ; les zones qui demandent
-      // du calme (paramètres) restent stables, et une carte quittée est
-      // remise à plat au lieu d'être laissée inclinée.
       const card = e.target && e.target.closest ? e.target.closest('.c-card') : null;
       const staticCard = card && (card.classList.contains('c-login__card') || card.closest('[data-motion="off"]'));
       if (!card || staticCard) {
