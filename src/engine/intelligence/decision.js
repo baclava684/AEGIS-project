@@ -42,11 +42,11 @@ export function roundTripCostPct({ feeBps, slippageBps, spreadBps, taxBps = 0 })
   return { pct: round((2 * (feeBps + slippageBps) + (Number.isFinite(spreadBps) ? spreadBps : 0) + taxBps) / 100), spread_included: Number.isFinite(spreadBps), purchase_tax_pct: round(taxBps / 100) };
 }
 
-/** The forecast behind the scenarios; `split_ratio` only when its prices had to be converted into the shares of today. */
+/** The forecast behind the scenarios; `split_ratio`: when its prices had to be converted into the shares of today, else `null`. */
 function forecastUsed(forecast) {
   if (!forecast) return null;
-  const { id, issued_at, target_date, horizon, split_ratio } = forecast;
-  return { id, issued_at, target_date, horizon, ...(split_ratio ? { split_ratio } : {}) };
+  const { id, issued_at, target_date, horizon, split_ratio = null } = forecast;
+  return { id, issued_at, target_date, horizon, split_ratio };
 }
 
 export function decide({ ticker, asOf, modules, weights, forecast, facts, costs, risk, regimeUncertainty, policy = DECISION_POLICY }) {
