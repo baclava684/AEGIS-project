@@ -242,7 +242,8 @@ async function tryOut(folder) {
       const get = async (route) => { const r = await fetch(`http://127.0.0.1:${m.detail.port}${route}`, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`${route}: ${r.status}`); return r.text(); };
       Promise.all(['/health', '/', '/app.js'].map(get)).then(() => finish(null), finish);
     });
-    child.on('exit', () => {
+    child.on('exit', (code) => {
+      if (verdict?.message === 'no answer') verdict = new Error(`no answer (exit code ${code})`);
       clearTimeout(limit); clearTimeout(closing); try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* dossier temporaire */ }
       if (verdict) reject(verdict); else resolve();
     });

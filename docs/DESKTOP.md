@@ -75,7 +75,7 @@ once all its checks are green, desktop tests on Windows and Linux included. The 
 
 | Situation | What AEGIS does |
 |---|---|
-| The new version does not start during the trial | It is refused; the current one stays; the next version is tried |
+| The new version does not start during the trial | The current one stays. It is tried again at the next checks, three times in all, then refused; the next version is tried. **Check for updates** tries it again |
 | It starts, then never displays its interface | The previous version comes back by itself |
 | A change is merged but one of its checks fails | Nothing: it is not offered. The next green change brings both |
 | Your installer is newer than the checked version | It stays until a newer version is checked. AEGIS never goes back to an older one |

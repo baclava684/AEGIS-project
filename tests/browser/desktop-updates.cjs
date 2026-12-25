@@ -68,9 +68,11 @@ const step = (name) => console.log(`ok - ${name}`);
   step('next start: new service and new window code');
 
   edit('src/server.js', (s) => `throw new Error('broken on purpose');\n${s}`); const broken = commit('Broken service');
-  await a.page.locator('[data-desk="update-check"]').click(); await until(() => state().failed.includes(broken), 'broken service refused', 180_000); assert.equal(state().pending, null); assert.equal((await health()).version, '9.0.0');
+  await a.page.locator('[data-desk="update-check"]').click(); await until(() => state().tries[broken] === 1, 'broken service refused', 180_000); assert.equal(state().pending, null); assert.equal((await health()).version, '9.0.0');
   edit('src/server.js', (s) => s.replace(/^.*\n/, '')); edit('desktop/main.js', (s) => `${s}\nconst = ;\n`); const unreadable = commit('Unreadable window code');
-  await a.page.locator('[data-desk="update-check"]').click(); await until(() => state().failed.includes(unreadable), 'unreadable code refused', 180_000);
+  await a.page.locator('[data-desk="update-check"]').click(); await until(() => state().tries[unreadable] === 1, 'unreadable code refused', 180_000);
+  for (const n of [2, 3]) { await until(async () => /did not start/.test(await a.page.locator('#desk-update').textContent()), 'said in the settings'); await a.page.locator('[data-desk="update-check"]').click(); await until(() => state().tries[unreadable] === n, `check ${n}`, 180_000); }
+  assert.ok(state().failed.includes(unreadable), 'refused for good after three checks');
   step('broken versions: refused before they are used');
 
   edit('desktop/main.js', (s) => `${s.replace('\nconst = ;\n', '')}\nthrow new Error('fails only when it runs');\n`); bump('9.1.0'); const late = commit('Fails when it runs');
