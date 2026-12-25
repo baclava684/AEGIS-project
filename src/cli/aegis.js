@@ -68,7 +68,7 @@ const pct = (share, digits = 1) => (missing(share) ? 'missing data' : `${num(sha
 
 /** Tableau texte aligné (colonnes numériques à droite). */
 export function formatTable(rows, columns) {
-  if (!rows.length) return '(no rows)';
+  if (!rows.length) return '(no rows)'; // the demonstration is left out: `status` says so
   const cells = rows.map((row) => columns.map((c) => String(c.value(row))));
   const widths = columns.map((c, i) => Math.max(c.label.length, ...cells.map((r) => r[i].length)));
   const line = (values) => values.map((v, i) => (columns[i].align === 'right' ? v.padStart(widths[i]) : v.padEnd(widths[i]))).join('  ').trimEnd();
@@ -100,13 +100,13 @@ function commandStatus(db, { options, dbPath, backupDir }) {
     : [];
   const snapshotsDir = path.join(backupDir, 'sqlite');
   const snapshots = snapshotNames(snapshotsDir);
+  const forecasts = db.prepare('SELECT status, source FROM forecasts').all(); const published = forecasts.filter((f) => !isUntrustedSource(f.source)); const inState = (state) => published.filter((f) => f.status === state).length;
   const status = {
     database: { path: path.resolve(dbPath), bytes: fs.statSync(path.resolve(dbPath)).size },
     companies: one('SELECT COUNT(*) AS n FROM companies').n,
     quotes: { real: quotes.n, last_date: quotes.last ?? null },
     forecasts: {
-      open: one("SELECT COUNT(*) AS n FROM forecasts WHERE status = 'open'").n,
-      resolved: one("SELECT COUNT(*) AS n FROM forecasts WHERE status = 'resolved'").n,
+      open: inState('open'), resolved: inState('resolved'), left_out: forecasts.length - published.length,
     },
     jobs: { latest: jobs, with_issues: jobs.filter((j) => ['failed', 'degraded'].includes(j.status)).map((j) => j.job) },
     backups: { directory: snapshotsDir, count: snapshots.length, latest: snapshots[0] ?? null },
@@ -116,11 +116,13 @@ function commandStatus(db, { options, dbPath, backupDir }) {
     `Database     ${status.database.path} (${num(status.database.bytes / 1_048_576, 1)} MB)`,
     `Companies    ${status.companies}`,
     `Real quotes  ${num(status.quotes.real, 0)} · last trading session ${status.quotes.last_date ?? 'missing data'}`,
-    `Forecasts    ${status.forecasts.open} open · ${status.forecasts.resolved} resolved`,
+    `Forecasts    ${status.forecasts.open} open · ${status.forecasts.resolved} resolved${status.forecasts.left_out ? ` · ${status.forecasts.left_out} of the demonstration, left out` : ''}`,
     `Jobs         ${jobs.length} tracked · with issues: ${status.jobs.with_issues.join(', ') || 'none'}`,
     `Backups      ${status.backups.count} snapshot(s) · latest: ${status.backups.latest ?? 'none'}`,
   ].join('\n');
 }
+
+const FORECAST_COLUMNS = ['id', 'ticker', 'horizon', 'issued_at', 'target_date', 'reference_price', 'p10', 'p50', 'p90', 'status', 'outcome_price', 'in_band'];
 
 function commandForecasts(db, { options }) {
   const format = requireFormat(options, ['table', 'json', 'csv', 'excel']);
@@ -134,11 +136,11 @@ function commandForecasts(db, { options }) {
   const limit = options.limit === undefined ? 50 : Number(options.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 5000) throw new UsageError('--limit: integer from 1 to 5000.');
   const rows = db.prepare(`SELECT id, ticker, horizon, issued_at, target_date, reference_price, p10, p50, p90, status, outcome_price, source
-    FROM forecasts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY issued_at DESC, id LIMIT ?`).all(...params, limit)
-    .filter((r) => !isUntrustedSource(r.source))
+    FROM forecasts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY issued_at DESC, id`).all(...params)
+    .filter((r) => !isUntrustedSource(r.source)).slice(0, limit)
     .map(({ source: _source, ...r }) => ({ ...r, in_band: missing(r.outcome_price) ? null : (r.outcome_price >= r.p10 && r.outcome_price <= r.p90 ? 1 : 0) }));
   if (format === 'json') return JSON.stringify(rows, null, 2);
-  if (format === 'csv' || format === 'excel') return toCsv(rows, { profile: format }).replace(/\r\n$/, '');
+  if (format === 'csv' || format === 'excel') return toCsv(rows, { profile: format, columns: FORECAST_COLUMNS }).replace(/\r\n$/, ''); // the header also without a row: a script reads it
   return formatTable(rows, [
     { label: 'Issued', value: (r) => r.issued_at.slice(0, 10) },
     { label: 'Stock', value: (r) => r.ticker },
