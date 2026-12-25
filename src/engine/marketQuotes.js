@@ -96,6 +96,27 @@ const CLOSE_BESIDE_ITS_SESSION = 0.1;
 /** @param {{ close?: any, high?: any, low?: any }} bar */
 export const contradictsItsSession = ({ close, high, low }) => high > 0 && low > 0 && (close < low * (1 - CLOSE_BESIDE_ITS_SESSION) || close > high * (1 + CLOSE_BESIDE_ITS_SESSION));
 
+const isUntraded = ({ open, high, low, close, volume }) => !(volume > 0) && open === close && high === close && low === close;
+const farApart = (a, b) => Math.abs(Math.log(a / b)) > Math.log(5);
+/**
+ * What can be recorded of a series, and what cannot: the closes that their own session contradicts, and the sessions without a trade that repeat them. ALALO, 10 November 2026: 0.0002 between
+ * 2 and 2, then the same 0.0002 for three days without a trade, then 1.999. When the series starts among these copies, they are known by the price that comes back. A price that stays is
+ * kept: ALSAF went from 0.0024 to 2.40 without a trade in July 2025, after a consolidation of its shares.
+ * @template {{ date: string, open?: any, high?: any, low?: any, close: any, volume?: any }} B
+ * @param {B[]} bars @param {number | null} [before] close that comes before them, when it is known
+ * @returns {{ kept: B[], refused: B[] }}
+ */
+export function sortOutImpossible(bars, before = null) {
+  /** @type {{ kept: B[], refused: B[] }} */ const out = { kept: [], refused: [] }; let last = before; let wrong = null;
+  const series = bars.toSorted((a, b) => a.date.localeCompare(b.date));
+  const comesBack = (i) => { const next = series.slice(i).find((bar) => bar.close !== series[i].close); return Boolean(next) && !farApart(next.close, last); };
+  series.forEach((bar, i) => {
+    const copy = isUntraded(bar) && (bar.close === wrong || (last > 0 && farApart(bar.close, last) && comesBack(i)));
+    if (copy || contradictsItsSession(bar)) { out.refused.push(bar); wrong = bar.close; } else { out.kept.push(bar); last = bar.close; wrong = null; }
+  });
+  return out;
+}
+
 /** Une attestation est une déclaration explicite d'un fournisseur ou opérateur de confiance,
  * pas une preuve cryptographique. Elle n'est acceptée qu'une heure après la clôture normale,
  * selon le fuseau de la place identifiée par le ticker. */

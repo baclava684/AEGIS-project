@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
 import { migrateDown, migrateUp } from '../src/db/migrator.js';
-import { createAlertWebhook, deleteAlertWebhook, dispatchAlertWebhooks, formatWebhookPayload, listAlertWebhooks, setAlertWebhookEnabled } from '../src/engine/alertNotify.js';
+import { createAlertWebhook, deleteAlertWebhook, dispatchAlertWebhooks, formatWebhookPayload, guardedPost, listAlertWebhooks, setAlertWebhookEnabled } from '../src/engine/alertNotify.js';
 import { freshDb } from './helpers/market-fixture.js';
 
 /** Alerts sent to Discord, Slack or a program. One refusal, and the alert was lost: of 23 in one morning, Discord accepted five and AEGIS forgot the others. */
@@ -54,8 +56,13 @@ test('An address that was removed is not tried again with the same alerts', asyn
   for (const status of [400, 401, 403, 404, 410]) { const s = setup(t, 'discord', [status]); assert.deepEqual(await s.send(events(3)), { ...nothing, failed: 3, lost: 3 }, String(status)); await s.send([], 60); assert.equal(s.requests(), 1); assert.equal(s.hook().last_error, `HTTP ${status}`); }
 });
 
-test('Two evaluations at the same time do not send the same alert twice', async (t) => {
+test('Several evaluations at the same time do not send the same alert twice', async (t) => {
   const s = setup(t); const [a, b] = await Promise.all([s.send(events(15)), s.send([])]); assert.equal(a.sent + b.sent, 15); assert.equal(new Set(s.received()).size, 15); assert.equal(s.received().length, 15);
+  // A first round is still sending when a second one is asked to slow down, and a third one passes: what the first one holds is not taken again.
+  const slow = setup(t, 'generic'); const accepted = []; const answers = []; const fetchImpl = (_url, { body }) => new Promise((resolve) => { answers.push((status) => { if (status < 300) accepted.push(JSON.parse(body).event.id); resolve({ ok: status < 300, status, headers: new Headers(status === 429 ? { 'Retry-After': '1' } : {}) }); }); });
+  const round = (list, minutes) => dispatchAlertWebhooks({ db: slow.db, config, events: list, fetchImpl, now: after(minutes) }); const tick = () => new Promise((resolve) => { setImmediate(resolve); });
+  const first = round([event(1)], 0); await tick(); const second = round([event(2)], 0.1); await tick(); answers[1](429); await second; const third = round([event(3)], 0.2); await tick(); while (answers.length > 2) { answers.splice(2, 1)[0](204); await tick(); await tick(); }
+  answers[0](204); await tick(); while (answers.length > 2) { answers.splice(2, 1)[0](204); await tick(); await tick(); } await Promise.all([first, third]); assert.deepEqual(accepted.toSorted(), ['e1', 'e2', 'e3']);
 });
 
 test('The time given to one round is limited: the rest goes with the next one', async (t) => {
@@ -65,6 +72,34 @@ test('The time given to one round is limited: the rest goes with the next one', 
 test('A person who asks for an evaluation only sends to their own webhooks', async (t) => {
   const s = setup(t, 'discord', [204], ['k', 'other']); await s.send([event(0), event(1, { owner_id: 'other' })], 0, { budgetMs: 0 });
   assert.deepEqual(await s.send([], 1, { ownerId: 'k' }), { ...nothing, sent: 1 }, 'the count of the others is not told'); assert.deepEqual(s.received(), ['T0.PA']); assert.equal((await s.send([], 2)).sent, 1);
+});
+
+test('A slow service or a long queue does not hold up the others', async (t) => {
+  const s = setup(t, 'generic', [204], ['a', 'b']); const order = []; const asked = async (_url, { body }) => { order.push(JSON.parse(body).event.ticker[0]); return { ok: true, status: 204 }; };
+  const list = [...Array.from({ length: 4 }, (_, i) => event(i, { owner_id: 'a', ticker: `A${i}` })), event(9, { owner_id: 'b', ticker: 'B' })]; await dispatchAlertWebhooks({ db: s.db, config, events: list, fetchImpl: asked, now: NOW }); assert.equal(order.toSorted().join(''), 'AAAAB'); assert.ok(order.indexOf('B') <= 1, order.join(''));
+  // Little time: the next round starts with the one that has waited longest.
+  const tried = []; const dead = async (_url, { body }) => { tried.push(JSON.parse(body).event.ticker[0]); await new Promise((resolve) => { setTimeout(resolve, 15); }); throw new Error('unreachable'); };
+  for (const m of [60, 120, 180, 240]) await dispatchAlertWebhooks({ db: s.db, config, events: [event(m, { owner_id: 'a', ticker: `A${m}` }), event(m + 1, { owner_id: 'b', ticker: `B${m}` })], fetchImpl: dead, now: after(m), budgetMs: 10 }); assert.equal(new Set(tried.slice(0, 2)).size, 2, tried.join('')); assert.equal(new Set(tried.slice(2, 4)).size, 2, tried.join(''));
+});
+
+test('A revoked key receives nothing more, an AEGIS without sign-in does, and nobody is told the count of the others', async (t) => {
+  const s = setup(t, 'discord', [500], ['k', 'other']); await s.send([event(0), event(1, { owner_id: 'other' })]); s.db.exec("UPDATE api_keys SET active = 0 WHERE id = 'k'"); s.answer(204);
+  assert.deepEqual(await s.send([event(2)], 10), { ...nothing, sent: 1, skipped: 1, waiting: 1 }); assert.deepEqual(s.received(), ['T1.PA']); assert.equal((await s.send([], 25 * 60, { ownerId: 'other' })).lost, 0); assert.equal((await s.send([], 25 * 60)).lost, 1);
+  createAlertWebhook(s.db, config, { ownerId: 'local-demo', label: 'here', kind: 'discord', url: URLS.discord }); assert.equal((await s.send([event(3, { owner_id: 'local-demo' })], 26 * 60)).sent, 1);
+});
+
+test('When the waiting line cannot be written, the evaluation goes on', async (t) => {
+  const s = setup(t); s.db.exec("CREATE TRIGGER full BEFORE INSERT ON alert_deliveries WHEN NEW.event_json LIKE '%T2.PA%' BEGIN SELECT RAISE(ABORT, 'full'); END");
+  assert.deepEqual(await s.send(events(3)), { ...nothing, failed: 3, lost: 3 }); assert.equal(s.hook().waiting, 0, 'none of them, not a part'); assert.equal((await s.send(events(1), 5)).sent, 1);
+});
+
+test('A service that answers and never ends, or that answers one byte at a time, is not waited for', async (t) => {
+  const drip = (res, piece) => { const timer = setInterval(() => res.write(piece), 20); res.on('close', () => clearInterval(timer)); };
+  const server = http.createServer((req, res) => { req.resume(); if (req.url === '/body') { res.writeHead(200); drip(res, '.'); } else if (req.url === '/headers') { res.socket.write('HTTP/1.1 200 OK\r\n'); drip(res.socket, 'X: 1\r\n'); } else if (req.url === '/limit') { res.writeHead(429, { 'Retry-After': '7' }); res.end(); } });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); }); const { port } = server.address(); const real = https.request; t.after(() => { https.request = real; server.closeAllConnections(); server.close(); });
+  https.request = (url, options, done) => http.request({ ...options, host: url.hostname, port: url.port, path: url.pathname, protocol: 'http:', agent: false }, done); // without a certificate, for this test only
+  const post = async (path) => { const started = performance.now(); const out = await guardedPost(`https://example.com:${port}${path}`, { body: '{}', timeoutMs: 400, lookup: (_host, options, done) => (options.all ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(null, '127.0.0.1', 4)) }).catch((err) => err.message); assert.ok(performance.now() - started < 1500, path); return out; };
+  assert.equal((await post('/body')).ok, true); assert.equal(await post('/headers'), 'Webhook timed out.'); assert.equal(await post('/silence'), 'Webhook timed out.'); const limited = await post('/limit'); assert.deepEqual([limited.status, limited.headers.get('Retry-After')], [429, '7']);
 });
 
 test('Paused, removed, turned off, or nobody to tell', async (t) => {

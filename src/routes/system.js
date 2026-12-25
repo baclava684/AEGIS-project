@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR } from '../config.js';
+import { driveRoom } from '../db/driveRoom.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 import { sendBody } from '../http/body.js';
 import { sendJson, sendText } from '../http/responses.js';
@@ -62,9 +63,11 @@ export function buildHealthPayload(ctx) {
   const jobsWithIssues = Object.entries(jobs).filter(([, job]) => ['failed', 'degraded'].includes(job.last_status)).map(([name]) => name);
   const scheduler = ctx.scheduler.running ? 'running' : (ctx.config.enableScheduler ? 'stopped' : 'disabled');
 
+  const room = driveRoom({ dbPath: ctx.config.dbPath, vaultPath: vault.mode === 'filesystem' ? _privateVaultPath : null, backupDir: ctx.config.vaultBackupDir });
+
   let status = 'ok';
   if (!dbOk || !vault.available) status = 'down';
-  else if (vault.missing || vault.unreachable || (ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
+  else if (['low', 'full'].includes(room.state) || vault.missing || vault.unreachable || (ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
     (ctx.config.appEnv === 'production' && scheduler !== 'running')) status = 'degraded';
 
   return {
@@ -75,6 +78,7 @@ export function buildHealthPayload(ctx) {
     version: ctx.config.version,
     timestamp: new Date().toISOString(),
     db: dbOk ? 'ok' : 'down',
+    drive: ['low', 'full'].includes(room.state) ? room : { state: room.state },
     demo_data: demoData,
     unverified_legacy_data: unverifiedLegacy,
     vault,

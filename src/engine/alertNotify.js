@@ -3,6 +3,7 @@ import dns from 'node:dns';
 import https from 'node:https';
 import net from 'node:net';
 import { SecretBox } from '../security/secretBox.js';
+import { inTransaction } from '../db/transaction.js';
 import { I18N_CATALOG } from '../web/i18n.js';
 import { alertFacts } from './alertText.js';
 
@@ -88,7 +89,8 @@ export function guardedLookup(hostname, options, callback) {
 }
 
 /**
- * POST HTTPS sans redirection, avec résolution filtrée et corps de réponse ignoré (borné).
+ * POST HTTPS sans redirection, avec résolution filtrée. Only the status and the headers are read: the body is not waited for. `timeoutMs` is the limit of the whole call: a service that
+ * answers, then sends its body one byte at a time, held the evaluation of the alerts for as long as it wanted.
  * Interface minimale compatible avec l'usage de `fetch` dans ce module : `{ ok, status, headers }`.
  */
 export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, lookup = guardedLookup } = {}) {
@@ -99,16 +101,12 @@ export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, l
       method: 'POST',
       headers: { ...headers, 'Content-Length': Buffer.byteLength(body) },
       lookup,
-      timeout: timeoutMs,
     }, (res) => {
-      let received = 0;
-      res.on('data', (chunk) => { received += chunk.length; if (received > 64 * 1024) res.destroy(); });
-      const answer = { ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, headers: { get: (/** @type {string} */ name) => res.headers[name.toLowerCase()] ?? null } };
-      res.on('end', () => resolve(answer));
-      res.on('close', () => resolve(answer));
-      res.on('error', reject);
+      resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, headers: { get: (/** @type {string} */ name) => res.headers[name.toLowerCase()] ?? null } });
+      res.destroy();
     });
-    req.on('timeout', () => req.destroy(new Error('Webhook timed out.')));
+    const limit = setTimeout(() => req.destroy(new Error('Webhook timed out.')), timeoutMs);
+    req.on('close', () => clearTimeout(limit));
     req.on('error', reject);
     req.end(body);
   });
@@ -271,7 +269,7 @@ const KEEP_MS = 86_400_000;
 const RETRY_MINUTES = [5, 15, 60, 180];
 /** Half a minute early: the evaluation five minutes later must not find them a second too young. */
 const retryDelay = (attempts) => RETRY_MINUTES[Math.min(attempts, RETRY_MINUTES.length - 1)] * 60_000 - 30_000;
-/** While a message is being sent, nobody else sends the same alerts. */
+/** While a message is being sent, nobody else sends the same alerts. Much longer than a call can last (`timeoutMs`): only a program that stopped in the middle leaves a mark behind it. */
 const CLAIM_MS = 60_000;
 /** The address was removed or refuses these messages: trying again would only be one more invalid request, which Discord counts. */
 const REFUSED_FOR_GOOD = new Set([400, 401, 403, 404, 410]);
@@ -282,17 +280,21 @@ function secondsToWait(res) {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(3600, Math.max(1, seconds)) : null;
 }
 
+/** The owner of a revoked key receives nothing more. The one of an AEGIS without sign-in (`local-demo`) has no key. */
+const ACTIVE_HOOK = 'w.enabled = 1 AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.id = w.owner_key_id AND k.active = 0)';
 function queueAlerts(db, events, now) {
-  const hooks = db.prepare('SELECT id FROM alert_webhooks WHERE owner_key_id = ? AND enabled = 1');
+  const hooks = db.prepare(`SELECT w.id FROM alert_webhooks w WHERE w.owner_key_id = ? AND ${ACTIVE_HOOK}`);
   const add = db.prepare('INSERT INTO alert_deliveries (webhook_id, event_json, created_at, next_try_at) VALUES (?, ?, ?, ?)');
   // Asked to slow down: a new alert waits with the others.
   const held = db.prepare("SELECT MIN(d.next_try_at) AS until FROM alert_deliveries d JOIN alert_webhooks w ON w.id = d.webhook_id WHERE w.id = ? AND w.last_error = 'HTTP 429' AND d.next_try_at > ?");
   let skipped = 0; const at = now.toISOString();
-  for (const event of events) {
-    const targets = event?.owner_id ? hooks.all(event.owner_id) : [];
-    if (!targets.length) skipped += 1;
-    for (const { id } of targets) add.run(id, JSON.stringify({ triggered_at: at, ...event }), at, held.get(id, at)?.until ?? at);
-  }
+  inTransaction(db, () => {
+    for (const event of events) {
+      const targets = event?.owner_id ? hooks.all(event.owner_id) : [];
+      if (!targets.length) skipped += 1;
+      for (const { id } of targets) add.run(id, JSON.stringify({ triggered_at: at, ...event }), at, held.get(id, at)?.until ?? at);
+    }
+  });
   return skipped;
 }
 
@@ -322,31 +324,40 @@ export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl
   const report = { sent: 0, failed: 0, skipped: events.length, waiting: 0, lost: 0 };
   if (!config?.enableAlertWebhooks || !config?.providerSecretsKey) return report;
   let box; try { box = makeBox(config); } catch { return report; }
-  report.skipped = queueAlerts(db, events, now);
+  try { report.skipped = events.length ? queueAlerts(db, events, now) : 0; }
+  catch { return { ...report, skipped: 0, failed: events.length, lost: events.length }; } // full drive, for example: these alerts stay on the page Alerts
 
   const started = performance.now(); const clock = () => new Date(now.getTime() + (performance.now() - started)); const at = (ms) => new Date(clock().getTime() + ms).toISOString();
-  report.lost = Number(db.prepare('DELETE FROM alert_deliveries WHERE created_at < ?').run(at(-KEEP_MS)).changes);
-  const due = db.prepare('SELECT id, event_json, attempts FROM alert_deliveries WHERE webhook_id = ? AND next_try_at <= ? ORDER BY id LIMIT ?');
-  const later = db.prepare('UPDATE alert_deliveries SET attempts = attempts + ?, next_try_at = ? WHERE id = ?'); const done = db.prepare('DELETE FROM alert_deliveries WHERE id = ?');
-  const release = db.prepare('UPDATE alert_deliveries SET next_try_at = ? WHERE webhook_id = ? AND next_try_at > ?'); // those being sent by somebody else are due within a minute
-  const holdAll = db.prepare('UPDATE alert_deliveries SET next_try_at = MAX(next_try_at, ?) WHERE webhook_id = ?');
+  const inTime = () => performance.now() - started < budgetMs;
+  report.lost = Number(db.prepare('DELETE FROM alert_deliveries WHERE created_at < ? AND (? IS NULL OR webhook_id IN (SELECT id FROM alert_webhooks WHERE owner_key_id = ?))').run(at(-KEEP_MS), ownerId, ownerId).changes);
+  // Taken and marked in one request: two evaluations at the same time, even in two programs, never take the same alert.
+  const claim = db.prepare(`UPDATE alert_deliveries SET claimed_until = ? WHERE id IN (SELECT id FROM alert_deliveries WHERE webhook_id = ? AND next_try_at <= ?
+    AND (claimed_until IS NULL OR claimed_until <= ?) ORDER BY id LIMIT ?) RETURNING id, event_json, attempts`);
+  const later = db.prepare('UPDATE alert_deliveries SET attempts = attempts + ?, next_try_at = ?, claimed_until = NULL WHERE id = ?'); const done = db.prepare('DELETE FROM alert_deliveries WHERE id = ?');
+  const allAt = { hold: db.prepare('UPDATE alert_deliveries SET next_try_at = MAX(next_try_at, ?) WHERE webhook_id = ?'), release: db.prepare('UPDATE alert_deliveries SET next_try_at = MIN(next_try_at, ?) WHERE webhook_id = ?') };
   const state = db.prepare('UPDATE alert_webhooks SET last_sent_at = ?, last_status = ?, last_error = ?, updated_at = ? WHERE id = ?');
   const key = signingSecret || config.sessionSecret || 'aegis';
+  /** One message to one webhook. @returns {Promise<boolean>} whether another one may follow */
+  const sendOne = async (hook) => {
+    const rows = claim.all(at(CLAIM_MS), hook.id, at(0), at(0), BATCH[hook.kind] ?? 1).sort((a, b) => a.id - b.id); if (!rows.length) return false;
+    const { ok, waitMs, final, error } = await sendBatch({ hook, rows, box, key, fetchImpl, timeoutMs });
+    state.run(at(0), ok ? 'ok' : 'failed', error, at(0), hook.id);
+    if (ok) { for (const row of rows) done.run(row.id); report.sent += rows.length; allAt.release.run(at(0), hook.id); return true; }
+    report.failed += rows.length;
+    if (final) { for (const row of rows) done.run(row.id); report.lost += rows.length; return false; }
+    // Asked to slow down: not a failure of the alerts, and it holds for all those of this webhook.
+    for (const row of rows) later.run(waitMs === null ? 1 : 0, at(waitMs ?? retryDelay(row.attempts)), row.id);
+    allAt.hold.run(at(waitMs ?? retryDelay(rows[0].attempts)), hook.id);
+    return false;
+  };
 
-  for (const hook of db.prepare('SELECT * FROM alert_webhooks w WHERE enabled = 1 AND (? IS NULL OR owner_key_id = ?) AND EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.webhook_id = w.id AND d.next_try_at <= ?) ORDER BY id').all(ownerId, ownerId, at(0))) {
-    while (performance.now() - started < budgetMs) {
-      const rows = due.all(hook.id, at(0), BATCH[hook.kind] ?? 1); if (!rows.length) break;
-      for (const row of rows) later.run(0, at(CLAIM_MS), row.id);
-      const { ok, waitMs, final, error } = await sendBatch({ hook, rows, box, key, fetchImpl, timeoutMs });
-      state.run(at(0), ok ? 'ok' : 'failed', error, at(0), hook.id);
-      if (ok) { for (const row of rows) done.run(row.id); report.sent += rows.length; release.run(at(0), hook.id, at(CLAIM_MS)); continue; }
-      report.failed += rows.length;
-      if (final) { for (const row of rows) done.run(row.id); report.lost += rows.length; break; }
-      // Asked to slow down: not a failure of the alerts, and it holds for all those of this webhook.
-      for (const row of rows) later.run(waitMs === null ? 1 : 0, at(waitMs ?? retryDelay(row.attempts)), row.id);
-      holdAll.run(at(waitMs ?? retryDelay(rows[0].attempts)), hook.id);
-      break;
-    }
+  // One message for each webhook in turn, the one that has waited longest first: a slow service, or a long queue, does not hold up the others.
+  let turn = db.prepare(`SELECT w.* FROM alert_webhooks w WHERE ${ACTIVE_HOOK} AND (? IS NULL OR w.owner_key_id = ?)
+    AND EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.webhook_id = w.id AND d.next_try_at <= ?) ORDER BY COALESCE(w.last_sent_at, ''), w.id`).all(ownerId, ownerId, at(0));
+  while (turn.length && inTime()) {
+    const next = [];
+    for (const hook of turn) if (inTime() && await sendOne(hook)) next.push(hook);
+    turn = next;
   }
   report.waiting = db.prepare('SELECT COUNT(*) AS n FROM alert_deliveries d JOIN alert_webhooks w ON w.id = d.webhook_id WHERE ? IS NULL OR w.owner_key_id = ?').get(ownerId, ownerId).n;
   return report;

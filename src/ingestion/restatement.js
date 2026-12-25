@@ -33,7 +33,7 @@ export function measureRestatement(db, ticker, bars) {
 
 /**
  * Replaces the prices, records the splits that explain the change, and applies them to the simulated portfolio and to the price alerts: all of it, or nothing.
- * @param {{ bars: Array<{ date: string, close: number }>, splits?: Array<{ date: string, ratio: number }>, provider?: string }} history whole history
+ * @param {{ bars: Array<{ date: string, close: number }>, refused?: Array<{ date: string }>, splits?: Array<{ date: string, ratio: number }>, provider?: string }} history whole history
  * @param {{ factor: number, on: string }} restatement
  */
 export function persistRestatedHistory(db, ticker, history, { factor, on }, { now = new Date() } = {}) {
@@ -43,6 +43,8 @@ export function persistRestatedHistory(db, ticker, history, { factor, on }, { no
   const result = persistQuoteHistory(db, history.bars, { now, alsoWrite: () => {
     // A history that earlier versions stored in pence. The forecasts made on it stay in pence: this line lets them be judged in their own unit (`priceInSharesOf`).
     if (quotedInSubunit(ticker) && Math.abs(factor * PENCE_IN_A_POUND - 1) < 0.005) recordSplit(db, { ticker, date: at.slice(0, 10), ratio: PENCE_IN_A_POUND, source: 'unit:hundredths', at });
+    // A session that this history does not give any more would keep a price from before the change.
+    for (const { date } of history.refused || []) db.prepare("DELETE FROM quotes_daily WHERE ticker = ? AND date = ? AND source NOT LIKE 'seed:%'").run(ticker, date);
     for (const { date, ratio } of splits) {
       if (!recordSplit(db, { ticker, date, ratio, source: `quotes_history:${history.provider || 'unknown'}`, at })) continue;
       const price = history.bars.find((bar) => bar.date >= date)?.close ?? history.bars.at(-1).close;

@@ -7,7 +7,7 @@ import { matchStoredFilings, persistRegulatoryFilings } from './amfBdif.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { reserveRatio } from '../config.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
-import { contradictsItsSession, hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { contradictsItsSession, hasVerifiedClose, isValidCivilDate, sortOutImpossible, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
 import { persistMacroObservations } from './macroSeries.js';
 import { attestClose, attestConsensusClose, dropContradictedCloses, hasMissingSessions, persistQuoteHistory } from './quoteHistory.js';
@@ -656,7 +656,7 @@ export class IngestionService {
       this.db.exec('RELEASE persist_insider_batch');
       return written;
     } catch (err) {
-      this.db.exec('ROLLBACK TO persist_insider_batch; RELEASE persist_insider_batch');
+      if (this.db.isTransaction) { this.db.exec('ROLLBACK TO persist_insider_batch; RELEASE persist_insider_batch'); }
       throw err;
     }
   }
@@ -906,7 +906,11 @@ export class IngestionService {
       let reason = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? 'first_history' : hasMissingSessions(this.db, ticker, today) ? 'missing_sessions' : null;
       const leftOut = (closes, what) => closes.length && this.logger.warn(`Close far outside the prices of its own session (${ticker}): ${what}`, { job: 'ingest_quote_history', errorClass: 'transient', context: { ticker, closes: closes.map(({ date, close, low, high }) => ({ date, close, low, high })) } });
       leftOut(dropContradictedCloses(this.db, ticker), 'taken out of the history');
-      const read = async (range) => { const answer = await this.adapters[name](ticker, { range }); leftOut(answer.bars.filter(contradictsItsSession), 'not recorded'); return { ...answer, bars: answer.bars.filter((bar) => !contradictsItsSession(bar)) }; };
+      const read = async (range) => {
+        const answer = await this.adapters[name](ticker, { range }); const first = answer.bars.map((bar) => bar.date).sort()[0];
+        const before = first ? this.db.prepare("SELECT close FROM quotes_daily WHERE ticker = ? AND date < ? AND close > 0 AND source NOT LIKE 'seed:%' ORDER BY date DESC LIMIT 1").get(ticker, first)?.close ?? null : null;
+        const { kept, refused } = sortOutImpossible(answer.bars, before); leftOut(refused, 'not recorded'); return { ...answer, bars: kept, refused };
+      };
       let history = await read(reason ? '10y' : '1mo');
       const restatement = measureRestatement(this.db, ticker, history.bars);
       if (restatement && !reason) {
