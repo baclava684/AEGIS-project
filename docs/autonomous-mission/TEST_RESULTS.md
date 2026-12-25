@@ -140,3 +140,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/testing-calibration`, on 206 | `6c1288a` | 1488: 1487 pass, 1 skipped | CI only |
 | `improvement/testing-dividends-alerts` (208), on `main` `ae93947` | `92fe3be` | 1498: 1497 pass, 1 skipped | CI only |
 | `improvement/quant-layers`, on `main` `f092f1e` | `3933dab` | 1524: 1523 pass, 1 skipped | CI only |
+| `improvement/quant-layers` (209), on `main` `f092f1e` | `6206130` | 1525: 1524 pass, 1 skipped | CI only |
