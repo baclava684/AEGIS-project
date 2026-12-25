@@ -7,6 +7,7 @@
  * ensuite, seules les dernières observations sont relues (révisions comprises : upsert par période).
  */
 import { parseCsvLine } from '../engine/csv.js';
+import { rollBack } from '../db/transaction.js';
 
 export const BACKFILL_FROM = '2000-01-01';
 
@@ -218,7 +219,7 @@ export function persistMacroObservations(db, items) {
     }
     db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
+    rollBack(db);
     throw err;
   }
   return written;
