@@ -92,7 +92,8 @@ kept (required by the specification) but without emphasis and under a warning.
   460 days. `eps_basis` says which. The EPS follow the splits recorded since.
   Negative or zero EPS → no ratio; a distribution exceeding earnings is flagged. EPS that the filing declares in
   another currency than the dividends are not compared; a source that declares no currency is assumed to use the
-  quote currency (assumption displayed). Free cash flow coverage and leverage: not computed (share count unavailable).
+  quote currency (assumption displayed). Accounts filed on form 20-F are not compared either: they give the earnings
+  of one ordinary share, and the American price is often that of a certificate worth several. Free cash flow coverage and leverage: not computed (share count unavailable).
 - Monthly view delivered ("Month" tab, 15/12/2026): Monday–Sunday grid on large screens, agenda of only the days
   with events below 980 px, previous/next month navigation (focus kept), shared filters;
   one company per day, sources listed, "N concordant sources" or "Divergent sources". Only stored

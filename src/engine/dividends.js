@@ -150,12 +150,20 @@ export function yearlyEps(rows, asOf) {
   return { value: found ? year.eps : null, reason: found ? null : 'missing_eps', periods: [year.period], published_through: year.date_publication, basis: 'last_financial_year' };
 }
 
-/** `yearlyEps` of a company, in the shares of today; `declared`: the currencies that its filings give, `null` for a source that gives none. */
-export function epsOfTwelveMonths(db, ticker, asOf) {
-  const rows = db.prepare('SELECT period, date_publication, eps, source FROM earnings WHERE ticker = ?').all(ticker)
+/** Form 20-F: a foreign company listed in New York gives its earnings for one ordinary share, while the American price and dividends are often those of a certificate worth several. */
+const PER_ORDINARY_SHARE = /^XBRL (?:20-F|6-K)\b/;
+
+/**
+ * `yearlyEps` of a company, in the shares of today.
+ * `declared`: the currencies that its filings give, `null` for a source that gives none. `ordinary`: earnings for a share that may not be the one that is quoted.
+ * @param {{ only?: string | null }} [options] `only`: one provider
+ */
+export function epsOfTwelveMonths(db, ticker, asOf, { only = null } = {}) {
+  const rows = db.prepare('SELECT period, date_publication, eps, guidance, source FROM earnings WHERE ticker = ?').all(ticker).filter((r) => only === null || provider(r) === only)
     .map((r) => (Number.isFinite(r.eps) ? { ...r, eps: inSharesOf(db, ticker, { value: r.eps, from: r.date_publication }) } : r));
   const eps = yearlyEps(rows, asOf);
-  return { ...eps, declared: [...new Set(rows.filter((r) => eps.periods.includes(r.period)).map((r) => filingCurrency(r.source)))] };
+  const used = rows.filter((r) => eps.periods.includes(r.period));
+  return { ...eps, declared: [...new Set(used.map((r) => filingCurrency(r.source)))], ordinary: used.some((r) => PER_ORDINARY_SHARE.test(r.guidance || '')) };
 }
 
 function validateCommon({ asOf, country, currency, ticker, limit, offset }) {
@@ -262,6 +270,7 @@ function sustainabilityFor(trailingSum, eps, yieldReason, currency) {
   if (yieldReason !== null || trailingSum === null) return { ...base, reason: 'The yield is not computed, so the payout is not either.' };
   if (eps.value === null) return { ...base, reason: eps.reason === 'missing_eps' ? 'The last published accounts give no earnings per share.' : 'No earnings per share published for the last twelve months.' };
   if (other) return { ...base, reason: `Earnings per share published in ${other}, dividends paid in ${currency}: not compared.` };
+  if (eps.ordinary) return { ...base, reason: 'Earnings published for one ordinary share, price of an American certificate: not compared.' };
   if (!(eps.value > 0)) return { ...base, reason: 'Earnings per share negative or zero: a payout ratio would mean nothing.', flags: ['non_positive_earnings'] };
   const payout = trailingSum / eps.value;
   return { ...base, payout_ratio: payout, earnings_cover: 1 / payout, reason: null, flags: payout > 1 ? ['payout_above_earnings'] : [] };

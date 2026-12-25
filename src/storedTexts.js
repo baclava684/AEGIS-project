@@ -144,6 +144,8 @@ const FRENCH = {
   'The last published accounts give no earnings per share.': 'Les derniers comptes publiés ne donnent pas de bénéfice par action.',
   'No earnings per share published for the last twelve months.': 'Aucun bénéfice par action publié sur les douze derniers mois.',
   'Earnings per share published in {0}, dividends paid in {1}: not compared.': 'Bénéfice par action publié en {0}, dividendes versés en {1} : pas de comparaison.',
+  'Earnings published for one ordinary share, price of an American certificate: not compared.':
+    'Bénéfice publié pour une action ordinaire, cours d’un certificat américain : pas de comparaison.',
   'Earnings per share negative or zero: a payout ratio would mean nothing.': 'Bénéfice par action négatif ou nul : un taux de distribution n’aurait pas de sens.',
 
   // What an access key allows

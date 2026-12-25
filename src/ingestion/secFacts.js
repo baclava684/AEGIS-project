@@ -134,6 +134,9 @@ function pickFactsByPeriod(factsRoot, tagList, { unitMatches, ends, instant = fa
   return out;
 }
 
+/** A foreign company can give its figures in two currencies: a line holds only one. */
+const inCurrencyOf = (revenue, eps) => (eps && (!revenue || eps.unit.split('/')[0].toUpperCase() === revenue.unit.toUpperCase()) ? eps : null);
+
 /** The currency of the accounts goes with their source, as for the European filings (`filingCurrency`). */
 const sourceIn = (currency) => ['sec_edgar:companyfacts', ...(currency ? [currency] : [])].join(':');
 
@@ -169,7 +172,7 @@ export function parseSecCompanyFacts(payload, ticker, { maxPeriods = 16 } = {}) 
 
   for (const period of periods) {
     const r = revenues.get(period) || null;
-    const e = eps.get(period) || null;
+    const e = inCurrencyOf(r, eps.get(period));
     const o = ocf.get(period) || null;
     const c = capex.get(period) || null;
     const eb = ebit.get(period) || null;

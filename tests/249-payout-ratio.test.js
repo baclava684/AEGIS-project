@@ -7,7 +7,7 @@ import { addBar, addCompany, freshDb } from './helpers/market-fixture.js';
 
 const AS_OF = '2026-12-24';
 const SEC = 'sec_edgar:companyfacts';
-const published = (period, date, eps, source = SEC) => ({ period, date_publication: date, eps, source });
+const published = (period, date, eps, source = SEC, guidance = null) => ({ period, date_publication: date, eps, source, guidance });
 /** What an American company really files: three quarters, then the year. */
 const AMERICAN = [published('2026-Q3', '2026-10-28', 0.9), published('2026-Q2', '2026-07-28', 0.8), published('2026-Q1', '2026-04-28', 0.7), published('2025-FY', '2026-02-20', 3), published('2025-Q3', '2025-10-28', 0.8)];
 
@@ -16,7 +16,7 @@ function company(t, earnings, { currency = 'USD', splits = [] } = {}) {
   addCompany(db, 'ACME', { currency });
   addBar(db, 'ACME', '2026-12-23', { close: 100, source: 'live:prices' });
   db.prepare("INSERT INTO dividends (id, ticker, fiscal_year, label, amount, ex_date, currency, status, source, created, updated) VALUES ('d', 'ACME', 2026, 'D', 1.5, '2026-06-10', ?, 'paid', 'live:yahoo-dividends', 'x', 'x')").run(currency);
-  for (const [i, row] of earnings.entries()) db.prepare('INSERT INTO earnings (id, ticker, period, date_publication, eps, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(`e${i}`, 'ACME', row.period, row.date_publication, row.eps, row.source, 'x', 'x');
+  for (const [i, row] of earnings.entries()) db.prepare('INSERT INTO earnings (id, ticker, period, date_publication, eps, guidance, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(`e${i}`, 'ACME', row.period, row.date_publication, row.eps, row.guidance, row.source, 'x', 'x');
   for (const [date, ratio, source = 'fixture:split'] of splits) recordSplit(db, { ticker: 'ACME', date, ratio, source, at: `${date}T18:00:00Z` });
   return db;
 }
@@ -68,12 +68,23 @@ test('Earnings of twelve months: those of the last quarter alone never serve, fo
   assert.deepEqual(epsOfTwelveMonths(company(t, AMERICAN), 'ACME', AS_OF).declared, [null]);
 });
 
+test('Payout: a foreign company listed in New York publishes for one ordinary share, not for the certificate that is quoted', (t) => {
+  const foreign = sustainability(t, [published('2025-FY', '2026-03-10', 0.5, `${SEC}:USD`, 'XBRL 20-F (USD)')]);
+  assert.deepEqual([foreign.payout_ratio, foreign.reason], [null, 'Earnings published for one ordinary share, price of an American certificate: not compared.']);
+  assert.equal(sustainability(t, [published('2025-FY', '2026-02-20', 3, `${SEC}:USD`, 'XBRL 10-K (USD)')]).payout_ratio, 0.5);
+});
+
+test('Earnings of twelve months: one provider can be asked for alone', (t) => {
+  const both = company(t, [...[4, 3, 2, 1].map((n, i) => published(`2026-Q${n}`, `2026-${String(11 - i * 3).padStart(2, '0')}-10`, 1, 'alpha_vantage:earnings')), published('FY2025', '2026-03-20', 3, 'live:esef:EUR:a')], { currency: 'EUR' });
+  assert.deepEqual([epsOfTwelveMonths(both, 'ACME', AS_OF).value, epsOfTwelveMonths(both, 'ACME', AS_OF, { only: 'live:esef' }).value], [4, 3]);
+});
+
 test('Payout: every reason has its French', (t) => {
   const reasons = [
     sustainability(t, []).reason, sustainability(t, [published('FY2025', '2026-03-20', null)]).reason, sustainability(t, [published('FY2025', '2026-03-20', -1)]).reason,
-    sustainability(t, AMERICAN, { currency: 'EUR' }).reason, computeDividendYields(freshDb(), {}).method.definition,
+    sustainability(t, [published('2025-FY', '2026-03-10', 1, SEC, 'XBRL 20-F (USD)')]).reason, sustainability(t, AMERICAN, { currency: 'EUR' }).reason, computeDividendYields(freshDb(), {}).method.definition,
   ].filter(Boolean);
-  assert.equal(reasons.length, 4);
+  assert.equal(reasons.length, 5);
   assert.deepEqual(reasons.filter((text) => !Object.hasOwn(STORED_TEXTS, text)), []);
   assert.ok(Object.hasOwn(STORED_TEXTS, 'Earnings per share published in {0}, dividends paid in {1}: not compared.'));
 });
