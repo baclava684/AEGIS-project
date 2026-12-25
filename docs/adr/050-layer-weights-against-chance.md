@@ -1,7 +1,7 @@
 # ADR-050 — A layer gains weight when it does better than chance, and each result counts once
 
 - **Date**: 2026-12-25
-- **Status**: proposed; in force once the pull request that brings it is merged
+- **Status**: accepted, merged from the account of the owner on 2026-12-25 (PR 183)
 
 ## Context
 

@@ -9,7 +9,7 @@ export async function handle(c) {
   const { req, res, method, pathname, urlObj, ip, ctx, db, config, security, authorizeWrite } = c;
   // ---- Strategies ----
   // ---- Balayage de paramètres d'une stratégie vs buy-and-hold et 1/N (TD-008) : calcul lourd, budget dédié ----
-  const sweepMatch = method === 'GET' ? pathname.match(/^\/api\/v1\/strategies\/([a-z0-9-]{1,120})\/sweep$/) : null;
+  const sweepMatch = method === 'GET' ? pathname.match(/^\/api\/v1\/strategies\/([a-z0-9.-]{1,120})\/sweep$/) : null; // `slugify` keeps the dots: the default name ends with “(50% div.)”
   if (sweepMatch) {
     const keys = [...urlObj.searchParams.keys()];
     if (new Set(keys).size !== keys.length || keys.some((k) => !['years', 'costs_bps', 'rebalance', 'risk_free_pct'].includes(k))) {

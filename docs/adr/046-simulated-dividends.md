@@ -1,7 +1,7 @@
 # ADR-046 — In the simulated portfolio, a dividend counts once
 
 - **Date**: 2026-12-24
-- **Status**: proposed; in force once the pull request that brings it is merged
+- **Status**: accepted, by decision of the owner on 2026-12-24 (PR 172)
 
 ## Context
 
