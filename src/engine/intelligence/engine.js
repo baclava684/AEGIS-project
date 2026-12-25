@@ -63,9 +63,9 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
     const bars = loadBars(db, ticker, { asOf, limit: 760 }).filter((b) => !isUntrustedSource(b.source));
     const forecasts = eligible(db.prepare("SELECT id, issued_at, target_date, horizon, p10, p50, p90, source FROM forecasts WHERE ticker = ? AND status = 'open' AND target_date > ? ORDER BY issued_at DESC LIMIT 5").all(ticker, asOf));
     const ctx = {
-      ticker, asOf, bars, returns: returnsOf(bars), regime, crossSection: cross, macro, marketReturns, validation, policy: DECISION_POLICY,
+      ticker, asOf, currency: db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(ticker)?.currency ?? null, bars, returns: returnsOf(bars), regime, crossSection: cross, macro, marketReturns, validation, policy: DECISION_POLICY,
       held: held.filter((h) => h.ticker !== ticker), forecast: forecasts[0] || null,
-      earnings: eligible(db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC LIMIT 2').all(ticker, asOf)),
+      earnings: eligible(db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC LIMIT 12').all(ticker, asOf)), // enough to hold the same period of the year before
       news: eligible(db.prepare('SELECT date, title, source, sentiment, impact, regulation FROM news WHERE date >= ? AND substr(date, 1, 10) <= ? AND EXISTS (SELECT 1 FROM json_each(news.tickers_json) j WHERE j.value = ?) ORDER BY date DESC LIMIT 60').all(monthAgo, asOf, ticker)),
     };
     const modules = registry.list().map((m) => runModule(m, ctx));

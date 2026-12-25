@@ -36,3 +36,9 @@ export function priceInSharesOf(db, ticker, since, price) {
   const rows = db.prepare('SELECT ratio FROM stock_splits WHERE ticker = ? AND ex_date > ?').all(ticker, String(since).slice(0, 10));
   return rows.length ? Number(rows.reduce((value, row) => value * row.ratio, price).toFixed(6)) : price;
 }
+
+/** An amount per share published on a day (`from`), in the shares of a later day (`to`): after a split of 10 for 1, 12 per share is 1.2. */
+export function inSharesOf(db, ticker, { value, from, to }) {
+  return db.prepare('SELECT ratio FROM stock_splits WHERE ticker = ? AND ex_date > ? AND ex_date <= ?').all(ticker, String(from).slice(0, 10), String(to).slice(0, 10))
+    .reduce((amount, row) => amount / row.ratio, value);
+}

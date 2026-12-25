@@ -5,6 +5,8 @@
 import { HIGH_YIELD_THRESHOLD_PCT } from '../dividends.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from '../discord.js';
 import { filingCurrency, marketDate } from '../marketQuotes.js';
+import { inSharesOf } from '../stockSplits.js';
+import { sameYearBefore } from '../yearBefore.js';
 import { addDaysIso, clamp, daysBetween } from './shared.js';
 
 function decayFactor(ageDays, halfLifeDays) {
@@ -31,9 +33,16 @@ function weightedNewsSignal(items, nowMs) {
  * Sans consensus (aucune source gratuite) : croissance annuelle DÉCLARÉE entre deux exercices déposés,
  * connue à la date d'analyse (point-in-time), amortie (×0,4) car moins informative qu'une surprise.
  */
-function reportedGrowth(db, { ticker, today, nowIso }, latestEarn) {
-  const previous = db.prepare(`SELECT revenue, eps FROM earnings WHERE ticker = ? AND period < ? AND period LIKE 'FY%'
-          AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY period DESC LIMIT 1`).get(ticker, latestEarn.period, today, nowIso);
+function reportedGrowth(db, run, latestEarn) {
+  const { ticker, today, nowIso } = run;
+  // European financial years only. American quarters would need the splits that came before AEGIS followed the stock, and a bound on the earnings per share: measured on
+  // eight real companies, half of the comparisons gave the strongest signal, some of them from a split alone.
+  if (!/^FY\d{4}$/.test(latestEarn.period)) return null;
+  const known = db.prepare(`SELECT period, revenue, eps, date_publication, source FROM earnings WHERE ticker = ? AND period LIKE 'FY%'
+          AND date_publication <= ? AND julianday(created) <= julianday(?)`).all(ticker, today, nowIso);
+  const row = sameYearBefore(latestEarn, known, run.company.currency);
+  // The earnings per share follow the splits between the two publications.
+  const previous = row && { revenue: row.revenue, eps: Number.isFinite(row.eps) ? inSharesOf(db, ticker, { value: row.eps, from: row.date_publication, to: latestEarn.date_publication }) : null };
   const growth = (cur, prev) => (Number.isFinite(cur) && Number.isFinite(prev) && prev > 0 ? (cur - prev) / prev : null);
   const revGrowth = growth(latestEarn.revenue, previous?.revenue);
   const epsGrowth = growth(latestEarn.eps, previous?.eps);
