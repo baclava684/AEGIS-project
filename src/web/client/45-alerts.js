@@ -52,12 +52,12 @@
           d.late.map((x) => `${esc(x.who)} · ${t(`alerts.scope.${x.kind}`)} · ${t('alerts.delay', { n: x.delay_days })}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(x.transaction_date)}</span> ${x.url ? safeLink(x.url, t('alerts.document')) : ''}`).join('<br>')];
       }
       return [`${t('alerts.exDate')} ${esc(dateFr(d.ex_date) || d.ex_date)}<br><span class="t-micro">${t('alerts.inDays', { n: d.days_until_ex })}${d.pay_date ? ` · ${t('alerts.payDate')} ${esc(dateFr(d.pay_date) || d.pay_date)}` : ''}</span>`,
-        `${(Array.isArray(d.sources) && d.sources.length ? d.sources.map((x) => x.source) : [d.source]).map((x) => esc(x)).join('<br>')}<br><span class="t-micro">${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(d.status) ? d.status : 'unknown'}`))}</span>`];
+        `${(Array.isArray(d.sources) && d.sources.length ? d.sources.map((x) => x.source) : [d.source]).map((x) => sourceLabel(x)).join('<br>')}<br><span class="t-micro">${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(d.status) ? d.status : 'unknown'}`))}</span>`];
     };
     // Dividendes : montant consolidé lu dans les détails (null si sources divergentes → montants par source).
     const dividendAmount = (d) => {
       if (d.concordance === 'divergent') {
-        return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${esc(x.source)}${t('common.colon')}${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
+        return `<span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span><br><span class="t-micro">${(d.sources || []).map((x) => `${sourceLabel(x.source)}${t('common.colon')}${x.amount === null || x.amount === undefined ? t('common.missing') : `${fmt(x.amount, 4)} ${esc(x.currency || '')}`}`).join('<br>')}</span>`;
       }
       const amount = d.amount === null || d.amount === undefined ? t('common.missing') : `${fmt(d.amount, 4)} ${esc(d.currency || '')}`;
       return d.concordance === 'concordant' ? `${amount}<br><span class="t-micro">${t('alerts.sources.concordantN', { n: d.source_count })}</span>` : amount;
@@ -75,7 +75,7 @@
       : `${esc(dateFr(e.details.previous_date) || e.details.previous_date)} → ${esc(dateFr(e.observation_date) || e.observation_date)}<br><span class="t-micro">${t('alerts.evaluatedAt')} ${esc(dateTimeFr(e.triggered_at) || e.triggered_at)}</span>${e.details.gap_days > 4 ? `<br><span class="c-chip c-chip--warn">${t('alerts.gap', { n: e.details.gap_days })}</span>` : ''}`);
     const sourceCell = (e) => (isInsider(e.kind)
       ? `${e.details.owners.map((o) => `${esc(o.name)}${o.title ? ` (${esc(o.title)})` : ''}`).join('<br>')}<br><span class="t-micro">${t('alerts.codes')} ${esc(e.details.codes.join(', '))}</span><br>${e.details.filing_urls.map(secLink).filter(Boolean).join(' ')}`
-      : `${esc(e.details.source)}<br>${e.details.close_attested ? t('common.closedVerified') : t('common.closedUnverified')}`);
+      : `${sourceLabel(e.details.source)}<br>${e.details.close_attested ? t('common.closedVerified') : t('common.closedUnverified')}`);
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('alerts.title')}</h1>
       <p>${t('alerts.intro')}</p>
