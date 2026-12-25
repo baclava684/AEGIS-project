@@ -151,3 +151,12 @@ A triggered alert is written in `alert_deliveries` (migration 043) for each acti
 - If the waiting line cannot be written (full drive), these alerts are only on the page Alerts.
 
 The page Alerts shows how many alerts wait for each webhook.
+
+The message gives what was measured: the two closes and their dates, the change or the level, the threshold, the persons and the dates of a filing (`src/engine/alertText.js`). In the
+messages for Slack, `&`, `<` and `>` are escaped: a title that comes from a public document cannot call a whole channel. The generic format keeps its `summary` and its `payload` as before.
+
+## A fall that is a dividend
+
+A stock falls by its dividend on the ex-dividend day. The alerts on prices, the largest moves and the largest gaps say so, with the change that is left without it: Bolloré, 23 June 2026,
+26.6 % lower, of which 1.56 EUR of dividend, that is 2.0 % higher without it. The rule and the ranking still use the price, as the person asked. Nothing is said when the sources disagree,
+or when the dividend is in another currency (`detachedDividend`, `src/engine/dividends.js`).

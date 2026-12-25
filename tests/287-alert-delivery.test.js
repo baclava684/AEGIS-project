@@ -11,7 +11,7 @@ import { freshDb } from './helpers/market-fixture.js';
 const config = { enableAlertWebhooks: true, providerSecretsKey: crypto.randomBytes(32).toString('base64'), providerSecretsKeyVersion: 1, sessionSecret: 's'.repeat(40) };
 const URLS = { discord: 'https://discord.com/api/webhooks/1/x', slack: 'https://hooks.slack.com/services/x', generic: 'https://example.com/hook' };
 const NOW = new Date('2026-12-01T09:00:00Z'); const after = (minutes) => new Date(NOW.getTime() + minutes * 60_000);
-const event = (i, more = {}) => ({ id: `e${i}`, alert_id: 'r', owner_id: 'k', kind: 'price_cross', ticker: `T${i}.PA`, date: '2026-12-01', summary: `price_cross (T${i}.PA: 193.5400001 / threshold 190)`, payload: { measured: 193.5400001, threshold: 190 }, ...more });
+const event = (i, more = {}) => ({ id: `e${i}`, alert_id: 'r', owner_id: 'k', kind: 'price_cross', ticker: `T${i}.PA`, date: '2026-12-01', summary: 'Market observation, not an explanation: no cause is attributed.', payload: { measured: 193.5400001, threshold: 190, close: 193.5400001, previous_close: 188.2, previous_date: '2026-11-30' }, ...more });
 const events = (n) => Array.from({ length: n }, (_, i) => event(i));
 
 /** `answers`: one status for each request, the last one repeated; `[429, 2]` asks to wait two seconds; `null`: nobody answers. */
@@ -31,7 +31,7 @@ const nothing = { sent: 0, failed: 0, skipped: 0, waiting: 0, lost: 0 };
 test('23 alerts in one morning: three messages, each alert once and readable', async (t) => {
   const s = setup(t); assert.deepEqual(await s.send(events(23)), { ...nothing, sent: 23 }); assert.equal(s.requests(), 3);
   assert.deepEqual(s.messages.map((m) => m.embeds.length), [10, 10, 3]); assert.equal(new Set(s.received()).size, 23);
-  const [first] = s.messages[0].embeds; assert.deepEqual([first.title, first.description, first.timestamp], ['T0.PA — Price cross', 'Measured 193.54, threshold 190.', NOW.toISOString()]);
+  const [first] = s.messages[0].embeds; assert.deepEqual([first.title, first.description, first.timestamp], ['T0.PA — Price cross', '193.54 on 2026-12-01, after 188.2 on 2026-11-30. Level: 190.', NOW.toISOString()]);
   assert.deepEqual(await s.send([], 5), nothing); assert.equal(s.hook().waiting, 0);
 });
 
@@ -110,9 +110,9 @@ test('Paused, removed, turned off, or nobody to tell', async (t) => {
 });
 
 test('Messages: the limits of Discord, Slack, and one signed event for each request to a program', async (t) => {
-  const long = Array.from({ length: 12 }, (_, i) => event(i, { ticker: 'T'.repeat(300), summary: 'word '.repeat(900) })); const { embeds } = formatWebhookPayload('discord', long);
+  const long = Array.from({ length: 12 }, (_, i) => event(i, { ticker: 'T'.repeat(300), kind: 'job_health', summary: 'word '.repeat(900) })); const { embeds } = formatWebhookPayload('discord', long);
   assert.equal(embeds.length, 10); assert.ok(embeds.reduce((sum, e) => sum + e.title.length + e.description.length, 0) <= 6000); assert.ok(embeds.every((e) => e.title.length <= 256 && e.description.length <= 4096));
-  assert.equal(formatWebhookPayload('slack', events(2)).text, '*[AEGIS] T0.PA — Price cross*\nMeasured 193.54, threshold 190. (2026-12-01)\n\n*[AEGIS] T1.PA — Price cross*\nMeasured 193.54, threshold 190. (2026-12-01)');
+  assert.equal(formatWebhookPayload('slack', events(2)).text, '*[AEGIS] T0.PA — Price cross*\n193.54 on 2026-12-01, after 188.2 on 2026-11-30. Level: 190.\n\n*[AEGIS] T1.PA — Price cross*\n193.54 on 2026-12-01, after 188.2 on 2026-11-30. Level: 190.');
   assert.deepEqual(formatWebhookPayload('discord', { kind: 'job_health', ticker: 'job:vault_sync', summary: 'Job vault_sync: failed' }).embeds.map((e) => [e.title, e.description]), [['job:vault_sync — Job health', 'Job vault_sync: failed']]);
   const s = setup(t, 'generic'); await s.send(events(3)); assert.equal(s.requests(), 3); assert.deepEqual(s.received(), ['T0.PA', 'T1.PA', 'T2.PA']); const [m] = s.messages; assert.equal(m.event.payload.measured, 193.5400001, 'figures as they are');
   assert.equal(m.headers['X-Aegis-Signature'], `sha256=${crypto.createHmac('sha256', config.sessionSecret).update(m.raw).digest('hex')}`);

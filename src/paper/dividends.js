@@ -2,7 +2,7 @@
 /**
  * Dividends of the simulated portfolio (ADR-046): one payment counts once, whatever the number of sources that report it, with the rules of the Dividends page.
  */
-import { COUNTED_STATUSES, consolidatePayments } from '../engine/dividends.js';
+import { COUNTED_STATUSES, RESTATED_SOURCE, consolidatePayments } from '../engine/dividends.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { appliedSplits, sharesFrom } from './splits.js';
 
@@ -14,9 +14,6 @@ import { appliedSplits, sharesFrom } from './splits.js';
  * @typedef {'sources_disagree' | 'other_currency'} HeldReason
  * @typedef {{ ticker: string, ex_date: string, quantity: number, payments: Payment[], reason: HeldReason | null, sources: Array<{ source: string, amount: number, currency: string | null }> }} DueDividend
  */
-
-/** Yahoo divides the past dividends by the ratio of each split, as it does for the prices (NVIDIA, March 2024: 0.04 paid, 0.004 shown since the split of June). */
-const RESTATED_SOURCE = /^live:yahoo/;
 
 /**
  * Amount for one share of the ex-dividend day. @param {Database} db @param {Payment} row

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
-import { consolidatePayments } from './dividends.js';
+import { consolidatePayments, withoutDividend } from './dividends.js';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
 import { priceInSharesOfForecast } from './stockSplits.js';
 
@@ -543,6 +543,8 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
         params,
         note: 'Market observation, not an explanation: no cause is attributed.',
       };
+      const paid = rule.kind === 'volume_ratio' ? null : withoutDividend(db, ticker, previous.date, current.date, { close: current.close, previous_close: previous.close });
+      if (paid) details.dividend = paid;
       if (bandContext) {
         details.forecast = bandContext;
         details.note = 'Exit from the P10–P90 interval of an open forecast. A forecast is judged at maturity: '
