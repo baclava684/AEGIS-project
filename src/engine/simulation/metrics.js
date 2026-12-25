@@ -34,6 +34,7 @@ const returnsAlong = (path) => path.slice(1).map((value, index) => (path[index] 
  * @param {number[]} input.positionsValue
  * @param {number[]} input.turnover
  * @param {number[]} input.fees
+ * @param {number[]} input.taxes paid by the buyer, apart from the fees
  * @param {number[]} input.slippage
  * @param {Object[]} input.orders
  * @param {Object[]} input.fills
@@ -49,6 +50,7 @@ export function summarizeSimulation({
   positionsValue,
   turnover,
   fees,
+  taxes,
   slippage,
   orders,
   fills,
@@ -100,6 +102,7 @@ export function summarizeSimulation({
     total_turnover_pct: round(turnover.reduce((sum, value) => sum + value, 0) * 100, 2),
     average_daily_turnover_pct: turnover.length ? round(mean(turnover) * 100, 4) : null,
     total_fees: round(fees.reduce((sum, value) => sum + value, 0), 2),
+    total_taxes: round(taxes.reduce((sum, value) => sum + value, 0), 2),
     total_slippage: round(slippage.reduce((sum, value) => sum + value, 0), 2),
     orders: orders.length,
     filled_orders: orders.filter((order) => order.status === 'filled').length,
