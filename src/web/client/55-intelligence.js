@@ -123,6 +123,7 @@
   }
 
   async function renderReports(week = null) {
+    const again = drawAgain(renderReports);
     const data = await api('/api/v1/reports');
     const latest = data.reports.find((r) => r.week_iso === week) || data.reports[0] || null;
     const sections = latest ? [...latest.markdown.matchAll(/^## (.+)$/gm)].map((x) => x[1].trim()) : [];
@@ -147,7 +148,7 @@
       try {
         await api('/api/v1/reports/generate', { method: 'POST', body: '{}' });
         notify(t('reports.saved'), 'ok');
-        await renderReports();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;

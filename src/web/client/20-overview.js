@@ -104,6 +104,7 @@
   }
 
   async function renderCompany(ticker) {
+    const again = drawAgain(renderCompany);
     // Graphique chandeliers : lecture parallèle, repli silencieux (message « indisponible »).
     const [data, candlePayload] = await Promise.all([
       api(`/api/v1/companies/${encodeURIComponent(ticker)}`),
@@ -269,7 +270,7 @@
       try {
         await api(`/api/v1/companies/${encodeURIComponent(ticker)}/analyze`, { method: 'POST', body: JSON.stringify({ horizon: '3M' }) });
         notify(t('company.restartDone'), 'ok');
-        await renderCompany(ticker);
+        await again(ticker);
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
@@ -287,7 +288,7 @@
             body: JSON.stringify({ flagged: fc.review_flagged !== 1, reason: t('company.reviewReason') }),
           });
           notify(fc.review_flagged === 1 ? t('company.reviewFlagCleared') : t('company.reviewRequested'), 'ok');
-          await renderCompany(ticker);
+          await again(ticker);
         } catch (err) {
           notify(err.message, 'error');
           reviewBtn.disabled = false;

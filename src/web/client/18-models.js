@@ -24,6 +24,7 @@
   }
 
   async function renderModels() {
+    const again = drawAgain(renderModels);
     root.innerHTML = skeleton();
     const [{ models }, scopes] = await Promise.all([api('/api/v1/models?detail=full'), sessionScopes()]);
     const detailed = [...models].sort((a, b) => (a.status === 'retired') - (b.status === 'retired'));
@@ -42,6 +43,6 @@
     </div>`;
     mountViz();
     root.querySelectorAll('[data-model]').forEach((b) => b.addEventListener('click', async () => {
-      try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await renderModels(); } catch (err) { notify(err.message, 'error'); }
+      try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await again(); } catch (err) { notify(err.message, 'error'); }
     }));
   }

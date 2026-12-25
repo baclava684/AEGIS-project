@@ -173,6 +173,7 @@
   }
 
   async function renderStrategies() {
+    const again = drawAgain(renderStrategies);
     const data = await api('/api/v1/strategies');
     root.innerHTML = `
       <div style="display:grid;gap:22px;">
@@ -272,7 +273,7 @@
           }),
         });
         notify(t('strategies.saved'), 'ok');
-        await renderStrategies();
+        await again();
       } catch (err) {
         notify(err.message, 'error');
       }

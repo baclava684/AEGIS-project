@@ -1,6 +1,7 @@
 // Fragment du client SPA — Alertes de marché, moniteurs et webhooks.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
   async function renderAlerts() {
+    const again = drawAgain(renderAlerts);
     let rules, events, me;
     try {
       [rules, events, me] = await Promise.all([api('/api/v1/alerts/rules'), api('/api/v1/alerts/events?limit=100'), api('/api/v1/auth/me').catch(() => ({ authenticated: false }))]);
@@ -205,7 +206,7 @@
     kindSelect.addEventListener('change', syncKind);
     const status = document.getElementById('alerts-status');
     const act = async (fn, okMessage) => {
-      try { await fn(); await renderAlerts(); if (okMessage) notify(okMessage, 'ok'); }
+      try { await fn(); await again(); if (okMessage) notify(okMessage, 'ok'); }
       catch (err) { notify(err.message, 'error'); if (status) status.textContent = err.message; }
     };
     document.getElementById('alert-form').addEventListener('submit', (e) => {
@@ -243,7 +244,7 @@
     document.getElementById('alerts-evaluate').addEventListener('click', async () => {
       try {
         const out = await api('/api/v1/alerts/evaluate', { method: 'POST', body: '{}' });
-        await renderAlerts();
+        await again();
         const msg = t('alerts.evaluated', { triggered: out.report.triggered, checked: out.report.checked, insufficient: out.report.skipped.insufficient_data, stale: out.report.skipped.stale_observation, open: out.report.skipped.session_not_closed });
         const st = document.getElementById('alerts-status');
         if (st) st.textContent = msg;
