@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { summarizeAnalysis } from '../src/engine/pipeline/analysis.js';
 import { referenceLabel } from '../src/engine/pipeline/forecast.js';
 import { ingestPrices } from '../src/engine/pipeline/ingest.js';
 import { marketDate } from '../src/engine/marketQuotes.js';
-import { addBar, addCompany, freshDb, sessions } from './helpers/market-fixture.js';
+import { addBar, addCompany, addSeries, freshDb, sessions } from './helpers/market-fixture.js';
 
 /**
  * Seen on a new installation on 25 December 2026: the page of Airbus said "verified close" and, beside it, "recorded but unattested", of the same price. The price had been attested a few
@@ -21,4 +22,16 @@ test('A close attested just after the start of the analysis is attested, and cou
   assert.equal(market.marketFeatures.sample_size ?? market.marketFeatures.returns.length + 1, 61, 'the 60 sessions before, and this one');
   // An analysis of the past still refuses what was attested after it.
   const past = new Date(now.getTime() - 3_600_000); const replay = await ingestPrices({ db, ingestion: { fetchQuote: async () => quote(new Date().toISOString()) }, logger: null }, run(past)); assert.equal(replay.referenceVerified, false); assert.equal(referenceLabel(replay, 'Recorded but unattested'), 'Recorded but unattested');
+});
+
+/** On a new installation where Stooq did not answer, the eight forecasts asked for a review of a "price not verified", beside a verified close given by Yahoo. */
+test('A first source out of reach is not a doubt about the price that another one gives', async (t) => {
+  const db = freshDb(); t.after(() => db.close()); const now = new Date('2026-12-17T18:00:00Z'); addCompany(db, 'AIR.PA'); addSeries(db, 'AIR.PA', sessions(300, '2026-12-17'), { price: 180, seed: 5 });
+  db.prepare("UPDATE quotes_daily SET source = 'quotes_history:yahoo-chart', close_verified_at = date || 'T19:00:00.000Z', close_verification = 'Daily bar'").run(); const stored = db.prepare("SELECT ticker, date, close, volume, source, close_verified_at, close_verification FROM quotes_daily WHERE date = '2026-12-17'").get();
+  const reasons = async (answer) => {
+    const market = await ingestPrices({ db, ingestion: { fetchQuote: async () => ({ data: { ...stored }, degraded: false, sourcesDown: [], ...answer }) }, logger: null }, { ticker: 'AIR.PA', now, nowMs: now.getTime(), quoteToday: '2026-12-17', timezone: 'Europe/Paris' });
+    return summarizeAnalysis(db, { ticker: 'AIR.PA', now, timezone: 'Europe/Paris', nowMs: now.getTime() }, { market, inputs: { weightRows: [{ weight: 1 }], allMacros: [], earningsHistory: [] }, drivers: [{ weight: 1, contribution: 0 }], missingLayers: ['actualites', 'secteur'], lessons: [] }).reviewReasons;
+  };
+  assert.deepEqual(await reasons({}), []); assert.deepEqual(await reasons({ degraded: true, sourcesDown: ['quotes_primary'] }), []);
+  assert.deepEqual(await reasons({ degraded: true, consensus: { status: 'disputed' } }), ['data']); db.exec("DELETE FROM quotes_daily WHERE date > '2026-12-04'"); const old = { ...stored, date: '2026-12-04' }; assert.deepEqual(await reasons({ data: old }), ['data'], 'more than a week old');
 });

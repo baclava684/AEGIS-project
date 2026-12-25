@@ -14,13 +14,16 @@ A forecast is flagged for one of four reasons, and says which one:
 
 | Reason | When |
 |---|---|
-| `data` | The price is not verified, does not come from a live source or is more than a week old; the history is too short or its volatility cannot be measured; demo data, or a source to be checked (`UNRELIABLE_DATA`) |
+| `data` | The price is not verified, is more than a week old, or the sources disagree on it; the history is too short or its volatility cannot be measured; demo data, or a source to be checked (`UNRELIABLE_DATA`) |
 | `coverage` | Less than half of the weight of the layers is available, the limit below which no decision is given either |
 | `confidence` | Below 0.45, as before |
 | `discord` | The safeguard on the share of Discord was set off, as before |
 
 The page of a company shows the reasons in words, and the layers that are missing ("Made without: fundamentals, news") in place of "Degraded". The field `degraded` keeps its meaning in the database, in the
 API and in the notes.
+
+A source of prices that does not answer is not a reason, when another one gives a verified close: the first version of this decision took it for one, and every forecast was flagged wherever Stooq
+is out of reach.
 
 ## Why not drop the flag
 
