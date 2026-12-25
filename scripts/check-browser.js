@@ -32,6 +32,7 @@ const CHECKS = [
   ...COMBINATIONS.map((c) => ({ name: `journeys ${named(c)}`, file: 'main-journeys.cjs', env: ({ base }) => ({ ...c, UI_BASE_URL: base, UI_OWNER_KEY: owner }) })),
   { name: 'answer fields', file: 'answer-fields.cjs', env: ({ base }) => ({ FIELDS_BASE_URL: base, FIELDS_OWNER_KEY: owner }) },
   { name: 'strategies', file: 'strategies-nav.cjs', env: ({ base }) => ({ NAV_UI_BASE_URL: base }) },
+  { name: 'paper', file: 'print.cjs', env: ({ base }) => ({ PRINT_UI_BASE_URL: base }) },
   { name: 'exports', file: 'table-export.cjs', env: ({ base }) => ({ TABLE_EXPORT_BASE_URL: base }) },
   { name: 'assistant', file: 'assistant.cjs', env: ({ base, keys }) => ({ ASSISTANT_UI_BASE_URL: base, ASSISTANT_UI_KEY: keys.analyst }) },
   { name: 'discord import', file: 'discord-import.cjs', env: ({ base }) => ({ DISCORD_IMPORT_UI_BASE_URL: base }), args: ({ file }) => [file('analyst')] },
