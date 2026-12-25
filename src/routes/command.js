@@ -10,6 +10,7 @@ import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { isDemoSnapshot } from '../db/demoData.js';
 import { snapshotBeforeLoss } from '../db/pendingRestore.js';
 import { webAddress } from '../ingestion/webAddress.js';
+import { marketHours } from '../engine/marketHours.js';
 import { stoppedFollowed } from '../engine/stoppedStocks.js';
 
 /**
@@ -58,7 +59,7 @@ export function commandCenter(ctx, now = new Date(), { portfolio: readable = tru
     generated_at: now.toISOString(), mode: 'simulation', live_trading: false, portfolio_locked: !readable,
     system: {
       engine: ctx.config.enableScheduler === false ? 'manual' : 'automatic', data_mode: health.mode, sources: { total: statuses.length, ok: count('ok'), degraded: count('degraded'), down: count('down'), never_run: count('never_run'), disabled: count('disabled') },
-      last_sync: lastSync, last_bar: freshness.last_bar, tickers_with_quotes: freshness.tickers,
+      last_sync: lastSync, last_bar: freshness.last_bar, tickers_with_quotes: freshness.tickers, exchanges: marketHours(db, now),
       modules: (first?.modules || []).map((m) => ({ id: m.id, role: m.role, version: m.version, coverage: { ok: 0, total: 0 } })),
       running: ctx.intelligence.running,
       sequence: ctx.scheduler.sequence ?? null, // collection under way, step by step

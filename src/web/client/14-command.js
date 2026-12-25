@@ -37,6 +37,13 @@
         <td style="min-width:150px;">${d.reasons[0] ? reasonText(d.reasons[0]) : t('common.dash')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
+  /** Exchanges in the same state on one line: "Closed: Paris, Amsterdam (Christmas). Opens 28 Dec 2026, 09:00", in the time of the person. */
+  function exchangeHours(exchanges) {
+    const same = Map.groupBy(exchanges, (e) => [e.open, e.closed_for, e.holiday, e.changes_at].join('|'));
+    return [...same.values()].slice(0, 3).map((list) => { const [e] = list; const names = list.map((x) => t(`exchange.${x.exchange}`)).join(', '); const at = esc(new Intl.DateTimeFormat(locale, { ...(e.open ? {} : { weekday: 'short', day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' }).format(new Date(e.changes_at)));
+      return e.open ? t('cc.exchangeOpen', { names, at }) : t('cc.exchangeClosed', { names: e.holiday ? `${names} (${storedLabel(e.holiday)})` : names, at }); });
+  }
+
   /** Collection under way, or no price at all: on the first day, "missing data" everywhere looks like a failure. */
   function collectionText(system) {
     const { sequence, last_bar: lastBar } = system;
@@ -85,7 +92,7 @@
         s.data_mode === 'live' ? { k: t('cc.sources'), v: `${src.ok} / ${src.total}`, n: src.ok === src.total ? t('cc.sourcesOk') : t('cc.sourcesNote', { degraded: src.degraded, down: src.down, never: src.never_run }) }
           : { k: t('cc.sources'), v: t('cc.sourcesOff'), n: t('cc.sourcesOffNote', { n: src.total }), text: true },
         { k: t('cc.lastSync'), v: s.last_sync ? dateTimeFr(s.last_sync.ended_at) : s.data_mode === 'live' ? missingTag() : t('cc.lastSyncOff'), n: s.last_sync ? jobLabel(s.last_sync.job) : '', text: true },
-        { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: t('cc.lastBarNote', { n: s.tickers_with_quotes }), text: true },
+        { k: t('cc.lastBar'), v: s.last_bar ? dateFr(s.last_bar) : missingTag(), n: [t('cc.lastBarNote', { n: s.tickers_with_quotes }), ...exchangeHours(s.exchanges)].join('<br>'), text: true },
         { k: t('cc.simulation'), v: locked ? t('cc.privateShort') : protectionLabel(cc.risk.protection), n: pf ? storedLabel(pf.name) : '', text: true },
         { k: t('cc.modelsValidated'), v: `${cc.models.validated} / ${cc.models.total}`, n: t('cc.modelsNote', { rejected: cc.models.rejected, active: cc.models.active }) },
       ])}

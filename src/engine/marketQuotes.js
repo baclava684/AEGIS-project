@@ -133,15 +133,21 @@ export function hasVerifiedClose(quote, { now = new Date() } = {}) {
   return Number.isFinite(timestamp) && timestamp >= attestableFrom(quote.ticker, date).getTime() && timestamp <= now.getTime();
 }
 
-/** From when the close of a session can be attested: an hour after it, in the time of the exchange. `null` for an exchange whose hours are not known. */
-export function attestableFrom(ticker, date) {
+/** When a session closes, in the time of the exchange, short days included. `null` for an exchange whose hours are not known. */
+export function sessionClosing(ticker, date) {
   const market = marketSchedule(ticker);
   if (!market || !isValidCivilDate(date)) return null;
   const [year, month, day] = date.split('-').map(Number);
   // Séance écourtée (24 et 31 décembre, lendemain de Thanksgiving, selon la place) : la clôture réelle est plus tôt.
   const exchange = exchangeOf(ticker);
   const early = exchange ? earlyCloseTime(exchange, date) : null;
-  return new Date(zonedTimeToUtc({ year, month, day, hour: early?.hour ?? market.closeHour, minute: early?.minute ?? market.closeMinute }, market.timezone).getTime() + 3600000);
+  return new Date(zonedTimeToUtc({ year, month, day, hour: early?.hour ?? market.closeHour, minute: early?.minute ?? market.closeMinute }, market.timezone).getTime());
+}
+
+/** From when the close of a session can be attested: an hour after it. `null` for an exchange whose hours are not known. */
+export function attestableFrom(ticker, date) {
+  const closing = sessionClosing(ticker, date);
+  return closing && new Date(closing.getTime() + 3600000);
 }
 
 /** When a session opens, in the time of the exchange; Paris for an exchange whose hours are not known. @param {string} ticker @param {string} date */
