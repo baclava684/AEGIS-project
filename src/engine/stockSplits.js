@@ -23,9 +23,14 @@ export function splitsBehind(factor, announced, measuredOn) {
   return null;
 }
 
-/** Records a split. `false` when it is already known. */
+/**
+ * Records a split. `false` when it is already known. A split measured on the prices replaces the same one taken for an earlier one (`earlier:`): a provider can announce it
+ * on its day, and restate its prices only the day after.
+ */
 export function recordSplit(db, { ticker, date, ratio, source, at }) {
-  return db.prepare('INSERT OR IGNORE INTO stock_splits (ticker, ex_date, ratio, source, detected_at) VALUES (?, ?, ?, ?, ?)').run(ticker, date, ratio, source, at).changes === 1;
+  return db.prepare(`INSERT INTO stock_splits (ticker, ex_date, ratio, source, detected_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(ticker, ex_date) DO UPDATE SET ratio = excluded.ratio, source = excluded.source, detected_at = excluded.detected_at
+    WHERE stock_splits.source LIKE 'earlier:%' AND excluded.source NOT LIKE 'earlier:%'`).run(ticker, date, ratio, source, at).changes === 1;
 }
 
 /**
