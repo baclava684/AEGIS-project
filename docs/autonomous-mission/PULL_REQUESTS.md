@@ -121,4 +121,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [186](https://github.com/baclava684/AEGIS-project/pull/186) | Strategies and Models: every text in the language of the page | Merged `a40117b`, approved by the owner |
 | [187](https://github.com/baclava684/AEGIS-project/pull/187) | What the server refuses is said in the language of the page | Merged `27b0272`, approved by the owner |
 | [188](https://github.com/baclava684/AEGIS-project/pull/188) | The reasons of a forecast are given in the language of the page | Merged `204ec50`, approved by the owner |
-| [189](https://github.com/baclava684/AEGIS-project/pull/189) | The calendar fits on a phone | Open, waits for the owner |
+| [189](https://github.com/baclava684/AEGIS-project/pull/189) | The calendar fits on a phone | Merged `b4398ad` by this session, on the general agreement of the owner |
+| [190](https://github.com/baclava684/AEGIS-project/pull/190) | The browser checks of the alerts, the dividends and the SEC queue run again | Merged `62d2072` by this session |
+| [191](https://github.com/baclava684/AEGIS-project/pull/191) | AEGIS waits for Obsidian instead of writing the notes in another folder | Open, merged as soon as its checks are green |

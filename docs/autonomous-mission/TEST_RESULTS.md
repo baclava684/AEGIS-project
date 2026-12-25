@@ -116,3 +116,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-error-language` (187), on `main` `a40117b` | `09d2291` | 1389: 1388 pass, 1 skipped | 24/24 |
 | `improvement/frontend-forecast-reasons` (188), on top of 187 | `44c04b4` | 1391: 1390 pass, 1 skipped | 24/24 |
 | `improvement/frontend-calendar-narrow` (189), on `main` `204ec50` | `e6481b7` | 1391: 1390 pass, 1 skipped | 8/8 of the pages, the rest in CI |
+| `improvement/testing-browser-checks` (190), on `main` `b4398ad` | `fe13c8f` | 1392: 1391 pass, 1 skipped | 30/30 |
+| `improvement/reliability-wait-for-obsidian` (191), on `main` `b4398ad` | `3e0e181` | 1391: 1390 pass, 1 skipped | CI only |

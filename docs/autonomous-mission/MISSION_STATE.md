@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Twenty-seventh cycle. `main` is at `204ec50` (PR 179 to 188). Open, waiting for the owner: PR 189. Next free numbers: test 244, ADR-051.
+Twenty-eighth cycle. `main` is at `62d2072` (PR 179 to 190). PR 191 merges by itself. Two branches wait for an independent review (see NEXT_ACTIONS). Next free numbers: test 247 (243 to 246 are taken), ADR-052.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

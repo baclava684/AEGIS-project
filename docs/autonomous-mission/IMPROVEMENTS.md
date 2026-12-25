@@ -111,4 +111,6 @@
 | Interface | Strategies and Models in the language of the page | 16 sentences left in English in French, internal codes in the names → none on these pages | 186 |
 | Interface | What the server refuses is said in the language of the page | About 100 sentences shown in English in French → none of those a person can meet, watched by a test | 187 |
 | Interface | The reasons, risks and limits of a forecast in the language of the page; no raw code left as a name | Read on 30 pages in both languages: English clean; in French, only the reports (by decision), names and addresses stay in English | 188 |
-| Interface | The calendar fits on a phone; a check refuses a page wider than the screen with a real source, and a raw code as a name | 406 px for a screen of 390 → fits at 320 | 189, open |
+| Interface | The calendar fits on a phone; a check refuses a page wider than the screen with a real source, and a raw code as a name | 406 px for a screen of 390 → fits at 320 | 189 |
+| Tests | Six browser checks that nothing ran are run on each pull request; a test refuses one that nothing runs | 24 → 30 checks; four of them no longer passed, the application was right | 190 |
+| Notes | AEGIS waits for Obsidian instead of taking another folder for the whole session | Reproduced: Obsidian closed at startup, then opened; the notes arrive there and nowhere else | 191 |

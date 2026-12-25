@@ -173,3 +173,12 @@
 - 00:51 PR 188, built on 187, base `main`. The test that asks the engine for new forecasts found one more sentence while it was being written.
 - 00:51 The owner approves the merge of 187 and 188: merged at 00:51 (`27b0272`) and 00:55 (`204ec50`), each with every check green. The files of `main` are exactly those tested here.
 - 00:58 Thirty pages read at 320, 390 and 1024 px: only the calendar was wider than the screen. PR 189. The first check that I had completed (`site-pages.cjs`) is not run by CI: the new one is in `aegis-pages.cjs`, which is.
+- 01:04 The owner lets this session merge on its own (see MISSION_STATE). 189 merged at 01:24, delivered.
+- 01:39 PR 190 merged: the browser checks that nothing ran. The new data was tried as if on six other days; the 5th of a month would have failed, seen by reading.
+- 01:45 PR 191 opened: AEGIS waits for Obsidian.
+- Proposals that waited for the owner, now decided here:
+  - cancelling a simulated order once its session has opened: refused (branch `improvement/quant-paper-order-rules`, ADR-051), under independent review;
+  - waiting purchases in the limit of liquidity: counted (same branch);
+  - growth of the accounts: the same period a year before, American quarters too (branch `improvement/quant-growth-one-year`). A real defect appeared on the way: the growth of two or three years counted as that of one when a year was missing;
+  - a forecast "degraded" as soon as one layer is missing: kept as it is. It is careful, and its only effect is to advise to watch;
+  - collection of the worldwide sources on a schedule: not done. It would change the forecasts of every stock, and no measure says that it would make them better.
