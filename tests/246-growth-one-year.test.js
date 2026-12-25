@@ -56,6 +56,8 @@ test('One year: the same period, the same provider, the same currency, and publi
   const euros = publication('FY2025', '2026-03-20', 10, { source: 'live:esef:EUR:b' });
   const before = (source) => sameYearBefore(euros, [publication('FY2024', '2025-03-20', 9, { source })], 'EUR')?.revenue ?? null;
   assert.deepEqual([before('live:esef:EUR:a'), before('live:esef:USD:a')], [9, null]);
+  const indexedLate = publication('FY2024', '2025-08-08', 9, { source: 'live:esef:EUR:a' });
+  assert.equal(sameYearBefore(euros, [indexedLate], 'EUR')?.revenue, 9, 'the year comes from the closing date, the filing was only indexed late');
 });
 
 test('Decision center: a quarter is not compared with the full year published just before it', () => {

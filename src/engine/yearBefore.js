@@ -2,12 +2,12 @@ import { filingCurrency } from './marketQuotes.js';
 
 /**
  * Accounts compared over one year. Two publications in a row are often a quarter and a full year, and a missing year makes the growth of two or three look like that of one:
- * only the same period a year before is compared, given by the same provider, in the same currency, and published about a year earlier. The last condition is needed because
- * some American filings carry a wrong year in their label.
+ * only the same period a year before is compared, given by the same provider and in the same currency. An American filing can carry a wrong year in its label, so its two
+ * publications must also be about a year apart. A European year (`FY2025`) comes from the closing date: its filing may be indexed late, and is compared all the same.
  */
 const FORMS = [/^(FY)(\d{4})()$/, /^()(\d{4})(-FY|-Q[1-4])$/];
 const DAY_MS = 86_400_000;
-const [SHORTEST, LONGEST] = [270, 460];
+const [SHORTEST, LONGEST] = [300, 460];
 
 /** `FY2025` → `FY2024`, `2026-Q3` → `2025-Q3`; `null` for a form that is not known. */
 export function periodYearBefore(period) {
@@ -31,7 +31,8 @@ export function sameYearBefore(latest, publications, stockCurrency = null) {
   const period = periodYearBefore(latest.period);
   const currency = (/** @type {T} */ row) => filingCurrency(row.source) || stockCurrency;
   return publications.find((row) => {
+    if (row.period !== period || provider(row) !== provider(latest) || currency(row) !== currency(latest)) return false;
     const days = (Date.parse(latest.date_publication) - Date.parse(row.date_publication)) / DAY_MS;
-    return row.period === period && provider(row) === provider(latest) && currency(row) === currency(latest) && days >= SHORTEST && days <= LONGEST;
+    return period.startsWith('FY') || (days >= SHORTEST && days <= LONGEST);
   }) || null;
 }
