@@ -28,7 +28,10 @@ The modules concerned are:
    new forecast.
 3. **No silent imputation.** A missing value stays `null`; it is never replaced
    by zero, by the mean or by a fictitious performance. It reduces coverage or
-   quality, never the candor of the result.
+   quality, never the candor of the result. Example: the growth of the accounts
+   compares a period with the same one a year before (FY2025 and FY2024, 2026-Q3
+   and 2025-Q3), in one currency and in the same shares. When that year is
+   missing, there is no growth, rather than that of two or three years.
 4. **Explicit bounds.** Every calibrated quantity is bounded and its impact is
    recorded (`model.calibration_weight`, `interval_scale_applied`, constraint
    residuals, etc.).

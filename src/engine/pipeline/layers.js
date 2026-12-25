@@ -5,6 +5,7 @@
 import { HIGH_YIELD_THRESHOLD_PCT } from '../dividends.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from '../discord.js';
 import { filingCurrency, marketDate } from '../marketQuotes.js';
+import { inSharesOf } from '../stockSplits.js';
 import { addDaysIso, clamp, daysBetween } from './shared.js';
 
 function decayFactor(ageDays, halfLifeDays) {
@@ -31,9 +32,18 @@ function weightedNewsSignal(items, nowMs) {
  * Sans consensus (aucune source gratuite) : croissance annuelle DÉCLARÉE entre deux exercices déposés,
  * connue à la date d'analyse (point-in-time), amortie (×0,4) car moins informative qu'une surprise.
  */
-function reportedGrowth(db, { ticker, today, nowIso }, latestEarn) {
-  const previous = db.prepare(`SELECT revenue, eps FROM earnings WHERE ticker = ? AND period < ? AND period LIKE 'FY%'
-          AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY period DESC LIMIT 1`).get(ticker, latestEarn.period, today, nowIso);
+/** Currency of the accounts: the one that the source declares, or that of the stock. */
+const accountsCurrency = (run, row) => filingCurrency(row.source) || run.company.currency;
+
+function reportedGrowth(db, run, latestEarn) {
+  const { ticker, today, nowIso } = run;
+  // The same period one year before (FY2025 and FY2024, 2026-Q3 and 2025-Q3), and no other: a year that is missing would make two years of growth look like one.
+  const yearBefore = String(latestEarn.period).replace(/\d{4}/, (year) => String(Number(year) - 1));
+  const row = yearBefore === latestEarn.period ? null : db.prepare(`SELECT revenue, eps, date_publication, source FROM earnings WHERE ticker = ? AND period = ?
+          AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1`).get(ticker, yearBefore, today, nowIso);
+  // Two currencies are not compared; earnings per share follow the splits between the two publications.
+  const comparable = row && accountsCurrency(run, row) === accountsCurrency(run, latestEarn);
+  const previous = comparable ? { revenue: row.revenue, eps: Number.isFinite(row.eps) ? inSharesOf(db, ticker, { value: row.eps, from: row.date_publication, to: latestEarn.date_publication }) : null } : null;
   const growth = (cur, prev) => (Number.isFinite(cur) && Number.isFinite(prev) && prev > 0 ? (cur - prev) / prev : null);
   const revGrowth = growth(latestEarn.revenue, previous?.revenue);
   const epsGrowth = growth(latestEarn.eps, previous?.eps);
@@ -61,7 +71,7 @@ function earningsSurprise(db, run, latestEarn) {
 function fundamentals({ db, run, inputs: { latestEarn } }) {
   if (!latestEarn) return null;
   const { revSurprise, epsSurprise, basis } = earningsSurprise(db, run, latestEarn);
-  const earningsCurrency = filingCurrency(latestEarn.source) || run.company.currency;
+  const earningsCurrency = accountsCurrency(run, latestEarn);
   const marginBonus = Number.isFinite(latestEarn.ebit_margin_pct) ? (latestEarn.ebit_margin_pct >= 15 ? 0.25 : 0.05) : 0;
   return {
     direction: clamp(revSurprise * 8 + epsSurprise * 4 + marginBonus, -1, 1),
