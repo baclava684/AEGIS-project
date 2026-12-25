@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { assertOutcomePrice, httpError } from '../errors.js';
-import { addCalendarDays, expectedClosingDate, hasVerifiedOutcome, isValidCivilDate } from './marketQuotes.js';
+import { addCalendarDays, expectedClosingDate, hasVerifiedOutcome, isDemoSource, isValidCivilDate } from './marketQuotes.js';
 import { AMOUNT, amountValue, isAmbiguous, isTime } from './amounts.js';
 import { priceInSharesOf } from './stockSplits.js';
 
@@ -37,7 +37,7 @@ function writtenReferencePrice(rawText) {
     // « objectif d'entrée à 200 » reste un objectif ; une entrée explicite après
     // un objectif déjà chiffré peut en revanche être reconnue.
     if (targetAt >= 0 && entryAt < targetAt && !(entryLabel && /\d/.test(clause.slice(targetAt)))) continue;
-    if (/^(?:à|@)/i.test(match[0]) && !/(?:\$?[A-Z]{2,5}\.(?:PA|AS|DE|MI|L)\b|\$[A-Z]{2,5}\b|achat|acheter|long|short|vente|vendre|cours|entr[ée]e|zone)/i.test(clause)) continue;
+    if (/^(?:à|@)/i.test(match[0]) && !/(?:\b\d*[A-Z][A-Z0-9]{0,5}\.(?:PA|AS|DE|MI|L)\b|\$[A-Z]{2,5}\b|achat|acheter|long|short|vente|vendre|cours|entr[ée]e|zone)/i.test(clause)) continue;
     const value = amountValue(match[1]);
     if (Number.isFinite(value) && value > 0) return match[1];
   }
@@ -57,6 +57,41 @@ const MAX_CONTRIBUTOR_SHARE = 0.4;
 /** Blancs horizontaux répétés → un espace ; lignes vides répétées → un saut de ligne (analyse linéaire). */
 export function normalizeWhitespace(value) {
   return String(value || '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n');
+}
+
+const LISTED_RE = /(?<![A-Z0-9.])[A-Z0-9]{1,6}\.(?:PA|AS|DE|MI|L)\b/g;
+const CASHTAG_RE = /\$([A-Z0-9]{1,6}(?:-[A-Z]{1,2})?)\b/g;
+
+/**
+ * First stock a message names: `AIR.PA`, else `$AIR`. It is read whole, digits included: `74SW.PA` (74Software) is not `SW.PA` (Sodexo). An unusual form, with one letter or with
+ * `$` before digits (`G.MI`, `$S30`), only counts for a followed stock: "S.L" is a kind of company and "$5B" an amount.
+ */
+function tickerOf(scan, knownTickers) {
+  const listed = (scan.match(LISTED_RE) || []).find((symbol) => /[A-Z].*\./.test(symbol) && (symbol.indexOf('.') > 1 || knownTickers.includes(symbol)));
+  if (listed) return listed;
+  for (const tag of new Set(Array.from(scan.matchAll(CASHTAG_RE), (match) => match[1]))) {
+    const known = knownTickers.find((symbol) => symbol === tag || symbol.startsWith(`${tag}.`));
+    if (known || /^[A-Z]{2,5}$/.test(tag)) return known || tag;
+  }
+  return null;
+}
+
+/** What was stored is what the message says: its price, and no other stock. Before the tickers were read whole, a message on `74SW.PA` was attached to `SW.PA`: it no longer counts. */
+export function matchesItsMessage(row) {
+  if (!hasExplicitReferencePrice(row)) return false;
+  const named = tickerOf(normalizeWhitespace(row.raw_text), row.ticker ? [row.ticker] : []);
+  return named === null || named === row.ticker;
+}
+
+/** Why a stored message counts neither for its author nor for a forecast, to be said beside it; `null` when it counts. */
+export function whyNotCounted(row, { outcomeVerified = false } = {}) {
+  if (isDemoSource(row.source)) return 'demo';
+  if (!['bull', 'bear'].includes(row.direction)) return 'no_direction';
+  if (!row.deadline) return 'no_deadline';
+  if (!hasExplicitReferencePrice(row)) return 'price_not_in_message';
+  if (!matchesItsMessage(row)) return 'other_stock';
+  if (row.needs_human_review !== 0) return 'price_to_check';
+  return row.status === 'open' || outcomeVerified ? null : 'result_not_attested';
 }
 
 /** Sense of the operation, from the words of a normalised message. */
@@ -95,14 +130,7 @@ export function extractDiscordForecast(rawText, { author, sourceSlug, postedAt, 
   // un seul saut de ligne. Sans cela, `\s*` répétés rendaient l'analyse quadratique (16,7 s pour 200 000 espaces).
   // Le texte original reste celui qui est stocké (`raw_text`).
   const scan = normalizeWhitespace(text);
-  // Détection ticker ($AIR.PA ou AIR.PA)
-  const tickerMatch = scan.match(/\$?([A-Z]{2,5}\.(?:PA|AS|DE|MI|L))\b/) || scan.match(/\$([A-Z]{2,5})\b/);
-  let ticker = tickerMatch ? tickerMatch[1] : null;
-  if (ticker && !ticker.includes('.')) {
-    const matched = knownTickers.find((t) => t.startsWith(`${ticker}.`));
-    if (matched) ticker = matched;
-  }
-
+  const ticker = tickerOf(scan, knownTickers);
   const direction = directionOf(scan);
 
   // Détection prix de référence & cible
@@ -278,7 +306,7 @@ export function computeContributorScore({ nResolved, nCorrect, brier = null, bia
 export function getVerifiedContributorScore(db, handle, { now = new Date(), timezone = 'Europe/Paris' } = {}) {
   const closed = db.prepare("SELECT * FROM discord_forecasts WHERE author = ? AND status NOT IN ('open', 'non vérifiable', 'rejected')").all(handle);
   const verified = closed.filter((row) => hasVerifiedOutcome(row, { now, timezone }));
-  const valid = verified.filter((row) => row.needs_human_review === 0 && ['bull', 'bear'].includes(row.direction) && hasExplicitReferencePrice(row));
+  const valid = verified.filter((row) => row.needs_human_review === 0 && ['bull', 'bear'].includes(row.direction) && matchesItsMessage(row));
   const correct = valid.filter((row) => (row.direction === 'bull' && row.resolved_price > row.reference_price) ||
     (row.direction === 'bear' && row.resolved_price < row.reference_price)).length;
   // extraction_confidence mesure la qualité de l'extraction, pas la probabilité de réussite.
@@ -308,7 +336,7 @@ export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedA
   { now: resolvedTime, timezone });
   if ((quoteVerifiedAt !== null || quoteVerification !== null) && !verified) throw httpError(400, 'Close attestation incompatible with the maturity or resolution date.');
   const priceMove = price - row.reference_price;
-  const directional = ['bull', 'bear'].includes(row.direction) && hasExplicitReferencePrice(row);
+  const directional = ['bull', 'bear'].includes(row.direction) && matchesItsMessage(row);
   const dirCorrect = directional ? ((row.direction === 'bull' && priceMove > 0) || (row.direction === 'bear' && priceMove < 0)) : null;
   const targetHit = row.target_price !== null && (
     (row.direction === 'bull' && price >= row.target_price) ||

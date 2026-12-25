@@ -32,6 +32,7 @@ import {
   predRankAutocorr,
   turnover,
 } from '../src/engine/research/factorAnalytics.js';
+import { cpuMs } from './helpers/cpu-time.js';
 
 function near(actual, expected, tolerance = 1e-6, label = '') {
   assert.ok(
@@ -384,11 +385,10 @@ describe('computeAlpha158', () => {
 
   it('performance : 2 500 barres × 157 facteurs en moins d’une seconde', () => {
     const big = makeBars(2500, 99);
-    const t0 = performance.now();
-    const r = computeAlpha158(big);
-    const elapsed = performance.now() - t0;
+    let r;
+    const spent = cpuMs(() => { r = computeAlpha158(big); });
     assert.equal(r.names.length, 157);
-    assert.ok(elapsed < 1000, `trop lent : ${elapsed.toFixed(0)} ms`);
+    assert.ok(spent < 1000, `trop lent : ${spent.toFixed(0)} ms`);
     // déterminisme : deux exécutions identiques
     const again = computeAlpha158(big);
     assert.deepEqual(Array.from(again.columns.RSQR60), Array.from(r.columns.RSQR60));
