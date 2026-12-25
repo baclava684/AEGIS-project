@@ -210,3 +210,5 @@
 - 03:01 PR 199 delivered.
 - 03:51 The owner asked for the merge of PR 198. Joined with `main` without a conflict, checks under way.
 - 03:56 PR 198 merged.
+- 04:01 PR 198 delivered.
+- 04:41 to 04:45 Every MCP tool that only reads called on the simulated year, as an assistant would (tool `mcp.mjs`). `list_open_forecasts` answered 6.3 million characters, and the dividends started in 2022. Branch `improvement/data-mcp-answers` (`f7c4e4f`): 2,829 characters, reasons only for the stock asked for.
