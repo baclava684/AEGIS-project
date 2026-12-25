@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. 206 is merged as soon as its checks are green. `improvement/testing-calibration` (test 262): wait for the review and the full run, then open and merge after 206. Then complete the tests of `src/engine/dividends.js` after its measure (`mp-dividends.txt` in the scratchpad), and measure `src/engine/alerts.js` and `src/engine/forecasting.js`.
+1. 206, then the pull request of `improvement/testing-calibration` (opened by itself after 206, text `pr120.md` in the scratchpad), are merged as soon as their checks are green. Then read the measures of `forecasting.js` and `alerts.js` (`mp-*.txt`), compare the formula of the forecast with a calculation made apart, and complete `improvement/testing-dividends-alerts` (test 263).
    Known limits, not corrected: a message posted before the opening on the day of a split is read in the new shares; a forecast made during that session starts from a history that is not yet restated, until 19:05; a history taken from Stooq gives no splits.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.

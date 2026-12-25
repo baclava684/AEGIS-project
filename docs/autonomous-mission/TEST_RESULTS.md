@@ -137,3 +137,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/reliability-long-history` (204), on `main` `aeb5a76` | `0ed8de6` | 1476: 1475 pass, 1 skipped | CI only |
 | `improvement/testing-temporary-files` (205), on `main` `aeb5a76` | `f9881ad` | 1472: 1471 pass, 1 skipped | CI only |
 | `improvement/testing-judgement`, on `main` `aeb5a76` | `357cedd` | 1479: 1478 pass, 1 skipped | CI only |
+| `improvement/testing-calibration`, on 206 | `6c1288a` | 1488: 1487 pass, 1 skipped | CI only |
