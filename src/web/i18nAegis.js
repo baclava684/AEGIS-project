@@ -346,6 +346,7 @@ const ROWS = [
   ['market.driftNote', 'Test de Kolmogorov-Smirnov : {recent} dernières séances contre {reference} de référence, p = {p}.', 'Kolmogorov-Smirnov test: last {recent} sessions against {reference} reference sessions, p = {p}.'],
   ['market.correlation', 'Corrélations entre titres suivis', 'Correlations between tracked securities'],
   ['market.correlationNote', 'Rendements quotidiens sur {n} séances.', 'Daily returns over {n} sessions.'],
+  ['market.correlationNone', 'Pas encore assez de séances communes pour mesurer une corrélation.', 'Not enough common sessions yet to measure a correlation.'],
   ['market.macro', 'Taux et inflation', 'Rates and inflation'],
   ['market.macroSource', 'BCE et sources officielles. La période est celle de l’observation publiée.', 'ECB and official sources. The period is that of the published observation.'],
   ['market.indicator', 'Indicateur', 'Indicator'],
