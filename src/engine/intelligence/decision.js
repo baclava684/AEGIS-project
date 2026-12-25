@@ -42,6 +42,13 @@ export function roundTripCostPct({ feeBps, slippageBps, spreadBps, taxBps = 0 })
   return { pct: round((2 * (feeBps + slippageBps) + (Number.isFinite(spreadBps) ? spreadBps : 0) + taxBps) / 100), spread_included: Number.isFinite(spreadBps), purchase_tax_pct: round(taxBps / 100) };
 }
 
+/** The forecast behind the scenarios; `split_ratio` only when its prices had to be converted into the shares of today. */
+function forecastUsed(forecast) {
+  if (!forecast) return null;
+  const { id, issued_at, target_date, horizon, split_ratio } = forecast;
+  return { id, issued_at, target_date, horizon, ...(split_ratio ? { split_ratio } : {}) };
+}
+
 export function decide({ ticker, asOf, modules, weights, forecast, facts, costs, risk, regimeUncertainty, policy = DECISION_POLICY }) {
   const agg = aggregate(modules, weights);
   const byId = new Map(modules.map((m) => [m.id, m]));
@@ -84,7 +91,7 @@ export function decide({ ticker, asOf, modules, weights, forecast, facts, costs,
     score: agg.score, confidence: round((agg.confidence ?? 0) * agg.coverage * (1 - agg.contradiction)), uncertainty, uncertainty_parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, round(v)])),
     coverage: agg.coverage, contradiction: agg.contradiction, supporting: agg.supporting, contradicting: agg.contradicting,
     reasons, scenarios, costs: cost, net_edge_pct: netEdge,
-    forecast: forecast ? { id: forecast.id, issued_at: forecast.issued_at, target_date: forecast.target_date, horizon: forecast.horizon } : null,
+    forecast: forecastUsed(forecast),
     facts, risk: risk ? { protection: risk.protection, policy_version: risk.policy_version, breaches: risk.breaches } : null, modules,
   };
   return { ...record, input_hash: crypto.createHash('sha256').update(JSON.stringify(record)).digest('hex') };

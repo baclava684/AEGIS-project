@@ -186,7 +186,7 @@ export function corwinSchultzSpread(bars) {
 }
 
 const liquidity = {
-  id: 'liquidity', version: VERSION, role: 'context',
+  id: 'liquidity', version: '1.1.0', role: 'context',
   analyse(ctx) {
     const missing = barsReady(ctx, 60); if (missing) return missing;
     const recent = ctx.bars.slice(-60);

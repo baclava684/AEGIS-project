@@ -3,7 +3,7 @@ import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePoli
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 import { consolidatePayments } from './dividends.js';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
-import { priceInSharesOf } from './stockSplits.js';
+import { priceInSharesOfForecast } from './stockSplits.js';
 
 /**
  * Alertes de marché (cahier des charges §5.5).
@@ -504,7 +504,7 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
         // Bande P10–P90 de la dernière prévision ouverte émise au plus tard à la séance observée et non échue.
         const forecast = bandForecastStmt.get(ticker, current.date, current.date, params.horizon, params.horizon);
         if (!forecast) { report.skipped.no_open_forecast += 1; continue; }
-        const inShares = (close) => priceInSharesOf(db, ticker, forecast.issued_at, close); // a forecast made before a split
+        const inShares = (close) => priceInSharesOfForecast(db, { ticker, issued_at: forecast.issued_at }, close);
         const observed = inShares(current.close);
         const inBand = (close) => inShares(close) >= forecast.p10 && inShares(close) <= forecast.p90;
         // Changement d'état : la séance précédente était dans la bande (ou antérieure à l'émission, la bande

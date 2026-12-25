@@ -29,12 +29,27 @@ export function recordSplit(db, { ticker, date, ratio, source, at }) {
 }
 
 /**
- * A price of today in the shares of an earlier day. A published forecast is never rewritten: the price that judges it is brought back to its shares.
- * @param {string} since day on which the forecast was made
+ * A price of today in the shares of an earlier day, for a price that someone read on the market that day (a message).
+ * @param {string} since day on which the price was read
  */
 export function priceInSharesOf(db, ticker, since, price) {
   const rows = db.prepare('SELECT ratio FROM stock_splits WHERE ticker = ? AND ex_date > ?').all(ticker, String(since).slice(0, 10));
   return rows.length ? Number(rows.reduce((value, row) => value * row.ratio, price).toFixed(6)) : price;
+}
+
+/**
+ * How many shares of today one share was, when AEGIS computed something from its stored prices (a forecast). Recording a split rewrites all of these prices at once: what counts
+ * is the moment of the record, not the day on which the split takes effect, which may be later than the last price or earlier than a forecast made before the provider said so.
+ * @param {string} computedAt moment of the computation
+ */
+export function sharesSince(db, ticker, computedAt) {
+  return db.prepare('SELECT ratio FROM stock_splits WHERE ticker = ? AND julianday(detected_at) > julianday(?)').all(ticker, computedAt).reduce((product, row) => product * row.ratio, 1);
+}
+
+/** A price of today in the shares of a published forecast, which is never rewritten. */
+export function priceInSharesOfForecast(db, forecast, price) {
+  const shares = sharesSince(db, forecast.ticker, forecast.issued_at);
+  return shares === 1 ? price : Number((price * shares).toFixed(6));
 }
 
 /** An amount per share published on a day (`from`), in the shares of a later day (`to`): after a split of 10 for 1, 12 per share is 1.2. */
