@@ -1,7 +1,7 @@
 import { displayValue } from '../../valueLabels.js';
 import { buildCalibrationProfile, empiricalIntervalCalibration } from '../calibration.js';
 import { detectMarketRegime, modelExplanation, projectForecastDistribution } from '../forecasting.js';
-import { hasVerifiedClose, isDemoSource } from '../marketQuotes.js';
+import { isDemoSource } from '../marketQuotes.js';
 import { attestedForecasts } from '../resolvedForecasts.js';
 import { MIN_REPLAYS_FOR_CALIBRATION, replayCalibrationRows } from '../walkForward.js';
 import { addDaysIso } from './shared.js';
@@ -57,16 +57,16 @@ export function projectForecast(db, run, market, analysis) {
 }
 
 /** Qualité du cours de référence, écrite dans la prévision et dans la note. */
-export function referenceLabel(reference, { ticker, now }, unattested) {
+export function referenceLabel({ reference, referenceVerified }, unattested) {
   if (isDemoSource(reference.source)) return 'Demo (fictitious)';
-  return hasVerifiedClose({ ...reference, ticker }, { now }) ? 'Attested close' : unattested;
+  return referenceVerified ? 'Attested close' : unattested;
 }
 
 /** [FAIT] : ce qui est enregistré, avec sa source et sa date. */
-function statedFacts(run, { reference, refPrice }, { latestEarn, latestDiv }, { latestConsensus, macroFeatures }) {
-  const { currency, sector } = run.company; const demo = (row) => (isDemoSource(row.source) ? ' (demo, fictitious)' : '');
+function statedFacts(run, market, { latestEarn, latestDiv }, { latestConsensus, macroFeatures }) {
+  const { currency, sector } = run.company; const { reference, refPrice } = market; const demo = (row) => (isDemoSource(row.source) ? ' (demo, fictitious)' : '');
   const facts = [
-    `${referenceLabel(reference, run, 'Recorded but unattested')} reference price on ${reference.date}: ${readable(refPrice)} ${currency} (source: ${reference.source || 'SQLite'}).`,
+    `${referenceLabel(market, 'Recorded but unattested')} reference price on ${reference.date}: ${readable(refPrice)} ${currency} (source: ${reference.source || 'SQLite'}).`,
     latestEarn ? `Latest publication in the database${demo(latestEarn)} ${latestEarn.period} (${latestEarn.date_publication}): ${latestEarn.guidance || 'no guidance provided'}.` : `Company classified in the ${displayValue(sector)} sector.`,
     latestDiv ? `Recorded dividend${demo(latestDiv)} FY${latestDiv.fiscal_year}: ${latestDiv.amount} ${latestDiv.currency} (yield ${latestDiv.yield_pct === null ? 'missing data' : `${latestDiv.yield_pct}%`}), status ${latestDiv.status}, ex-dividend ${latestDiv.ex_date || 'N/A'}.` : 'No dividend paid or announced is recorded.',
   ];

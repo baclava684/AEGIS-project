@@ -378,6 +378,8 @@
   }
 
   const reviewChip = (f) => (f && f.review_flagged === 1 ? ` <span class="c-chip c-chip--warn" title="${t('common.reviewTitle')}">${t('common.review')}</span>` : '');
+  /** Why a person should look at a forecast: said in words, on the page of the company. A mark set by hand, or by an earlier version, has no reason. */
+  const reviewReasons = (f) => (f?.review_flagged === 1 ? (parseJson(f.model_json, {}).review_reasons || []).map((reason) => t(`review.${reason}`)) : []);
   /** Sous-navigation de Stratégies : Discord est une sous-section, pas une entrée principale (§5.1). */
   const strategySubnav = (current) => `<nav aria-label="${t('strategies.subnavLabel')}" style="display:flex;gap:8px;flex-wrap:wrap;">
     ${[['/strategies', t('strategies.subnavOverview')], ['/discord', t('strategies.subnavDiscord')], ['/assistant', t('strategies.subnavAssistant')]].map(([href, label]) => `<a href="${href}" data-link class="c-btn c-btn--sm ${href === current ? 'c-btn--primary' : 'c-btn--ghost'}" ${href === current ? 'aria-current="page"' : ''}>${label}</a>`).join('')}

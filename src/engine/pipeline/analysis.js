@@ -1,7 +1,9 @@
+import { DECISION_POLICY } from '../intelligence/decision.js';
 import { diagnosticFlags, runDiagnostics } from '../diagnostics.js';
 import { detectMarketRegime } from '../forecasting.js';
 import { buildMacroFeatures } from '../macroFeatures.js';
 import { hasVerifiedOutcome } from '../marketQuotes.js';
+import { UNRELIABLE_DATA } from './inputs.js';
 import { clamp } from './shared.js';
 
 /** Leçons apprises lues dans le vault, limitées à celles d'une prévision au résultat attesté. */
@@ -40,6 +42,9 @@ export function summarizeAnalysis(db, run, { market, inputs, drivers, missingLay
   // pour la transparence, mais ne marque pas à elle seule la prévision comme dégradée.
   const STRUCTURALLY_UNAVAILABLE = new Set(['secteur']);
   const degraded = quoteRes.degraded || missingLayers.some((layer) => !STRUCTURALLY_UNAVAILABLE.has(layer)) || marketFeatures.quality.status === 'insufficient';
+  const unreliable = quoteRes.degraded || missingLayers.some((layer) => UNRELIABLE_DATA.has(layer));
+  // A layer is always missing with free sources: this alone does not ask a person to look (ADR-053). Less than half of the information does, as for a decision.
+  const reviewReasons = [unreliable && 'data', signalCoverage < DECISION_POLICY.min_coverage && 'coverage'].filter(Boolean);
 
   // Diagnostics descriptifs (ADR-010) : jamais pondérés, jamais décisionnels.
   const diagnostics = runDiagnostics({
@@ -53,7 +58,7 @@ export function summarizeAnalysis(db, run, { market, inputs, drivers, missingLay
     yieldPct: inputs.latestDiv?.yield_pct ?? null,
   });
   return {
-    drivers, missingLayers, compositeScore, signalCoverage, verifiedLessons, lessonPenalty, degraded, diagnostics,
+    drivers, missingLayers, compositeScore, signalCoverage, verifiedLessons, lessonPenalty, degraded, reviewReasons, diagnostics,
     diagnosticFlagList: diagnosticFlags(diagnostics),
     macroFeatures: buildMacroFeatures(db, { asOf: run.nowIso }),
     latestConsensus: latestConsensusOf(db, run.ticker),

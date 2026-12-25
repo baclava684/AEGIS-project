@@ -112,6 +112,7 @@
     const candleOpts = { sma20: true, sma50: false, rsi: false };
     const c = data.company;
     const fc = data.forecasts[0] || null;
+    const missingLayers = parseJson(fc?.missing_layers_json, []).filter((layer) => layer !== 'secteur'); // withdrawn for every stock (ADR-013)
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
     const earn = data.earnings[0] || null;
@@ -149,13 +150,15 @@
 
           <div style="display:grid;gap:14px;">
             <div class="c-card">
-              <div class="c-card__label">${t('company.forecastTitle')} ${fc?.degraded ? `<span class="c-chip c-chip--warn">${t('company.degraded')}</span>` : ''}${reviewChip(fc)}</div>
+              <div class="c-card__label">${t('company.forecastTitle')} ${reviewChip(fc)}</div>
               ${fc ? `
                 <div class="c-grid-3">
                   <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} ${esc(c.currency)}</div></div>
                   <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
                   <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
+                ${reviewReasons(fc).length ? `<div class="t-micro">${t('company.reviewWhy', { list: reviewReasons(fc).join(', ') })}</div>` : ''}
+                ${missingLayers.length ? `<div class="t-micro">${t('company.withoutLayers', { list: missingLayers.map((layer) => storedLabel(layer)).join(', ') })}</div>` : ''}
                 <div style="font-size:13px;color:var(--text-mid);">${invs.map((i) => `<div>• <strong>${t('company.invalidation')}</strong> ${esc(storedSentence(i.condition))}</div>`).join('')}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="review-toggle-btn">${fc.review_flagged === 1 ? t('company.reviewClear') : t('company.reviewRequest')}</button>

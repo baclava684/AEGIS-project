@@ -5,12 +5,15 @@ import { readable } from '../readable.js';
 import { rollBack } from '../../db/transaction.js';
 
 /**
- * Revue humaine : une prévision dégradée (couche manquante), peu confiante, ou dont la part Discord
- * a déclenché le garde-fou §9.6 est marquée `review_flagged` jusqu'à validation explicite.
+ * Why a person should look at a forecast (`review_flagged`, until somebody has): prices that cannot be relied on, less than half of the information, a low confidence, or the share of Discord
+ * that set the safeguard of §9.6 off. A missing layer alone is not a reason any more (ADR-053): with free sources one is always missing, and every forecast was marked.
+ * @returns {Array<'data' | 'coverage' | 'confidence' | 'discord'>}
  */
-export const needsReview = ({ degraded, confidence }, { downgraded, discordShare }) => degraded || confidence < 0.45 || downgraded || discordShare > 0.35;
+export const reviewReasons = (known, { confidence }, { downgraded, discordShare }) => [
+  ...known, ...(confidence < 0.45 ? ['confidence'] : []), ...(downgraded || discordShare > 0.35 ? ['discord'] : [])];
 
-function storeForecast(db, forecast, { nowIso }, { projection, guardrail, diagnosticFlagList }) {
+function storeForecast(db, forecast, { nowIso }, { projection, guardrail, analysis }) {
+  const reasons = reviewReasons(analysis.reviewReasons, forecast, guardrail);
   const { changes } = db.prepare(`
     INSERT INTO forecasts
     (id, ticker, issued_at, horizon, target_date, reference_price, p10, p50, p90, expected_return_pct, confidence, scenarios_json, drivers_json, invalidation_json, epistemic_json, sources_json, regime, degraded, missing_layers_json, status, review_flagged, correlation_id, source, schema_version, created, updated, model_json)
@@ -30,8 +33,8 @@ function storeForecast(db, forecast, { nowIso }, { projection, guardrail, diagno
     forecast.confidence, JSON.stringify(forecast.scenarios), JSON.stringify(forecast.drivers),
     JSON.stringify(forecast.invalidation), JSON.stringify(forecast.epistemic), JSON.stringify(forecast.sources),
     forecast.regime, forecast.degraded ? 1 : 0, JSON.stringify(forecast.missing_layers),
-    needsReview(forecast, guardrail) ? 1 : 0, forecast.correlation_id, forecast.source, nowIso, nowIso,
-    JSON.stringify({ ...projection.model, mean_return_pct: projection.mean_return_pct, market_regime: forecast.market_regime, calibration_scope: forecast.calibration_scope, diagnostic_flags: diagnosticFlagList }),
+    reasons.length ? 1 : 0, forecast.correlation_id, forecast.source, nowIso, nowIso,
+    JSON.stringify({ ...projection.model, mean_return_pct: projection.mean_return_pct, market_regime: forecast.market_regime, calibration_scope: forecast.calibration_scope, diagnostic_flags: analysis.diagnosticFlagList, review_reasons: reasons }),
   );
   if (changes === 0) throw httpError(409, 'The forecast was resolved during the analysis; rerun the pipeline.');
 }
@@ -60,10 +63,10 @@ function storeRecommendation(db, recommendation, { nowIso }) {
 }
 
 /** PERSIST, base de données : la prévision et sa recommandation sont enregistrées ensemble, ou pas du tout. */
-export function storeDecision(db, run, { forecast, recommendation, projection, diagnosticFlagList }) {
+export function storeDecision(db, run, { forecast, recommendation, projection, analysis }) {
   db.exec('BEGIN IMMEDIATE;');
   try {
-    storeForecast(db, forecast, run, { projection, guardrail: recommendation.guardrail, diagnosticFlagList });
+    storeForecast(db, forecast, run, { projection, guardrail: recommendation.guardrail, analysis });
     storeRecommendation(db, recommendation, run);
     db.exec('COMMIT;');
   } catch (err) {
@@ -92,7 +95,7 @@ export function forecastNote(filename, run, { forecast, recommendation, vaultCon
 
 ## Context (vault consulted at ${vaultContext.read_at})
 - Linked notes read before analysis: **${vaultContext.total_related_notes}** (including ${vaultContext.lessons.length} lesson(s)).
-- ${referenceLabel(reference, run, 'Unattested')} ref. price on ${reference.date} (source ${reference.source || 'unknown'}): **${readable(refPrice)} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
+- ${referenceLabel(market, 'Unattested')} ref. price on ${reference.date} (source ${reference.source || 'unknown'}): **${readable(refPrice)} ${company.currency}** → P10 **${p10}** · P50 **${p50}** (${forecast.expected_return_pct}%) · P90 **${p90}**.
 - Confidence: **${forecast.confidence}** · Degraded mode: ${forecast.degraded ? `YES (${[...forecast.missing_layers, ...quoteRes.sourcesDown].join(', ')})` : 'no'}.
 - Model: **${FORECAST_MODEL.name} v${FORECAST_MODEL.version}** · Student-t ${projection.model.degrees_of_freedom} df · data quality ${(marketFeatures.quality.score * 100).toFixed(0)}% · layer coverage ${(analysis.signalCoverage * 100).toFixed(0)}%.
 - Calibration: ${calibration.scope} (${calibration.n} attested outcome(s), weight ${(projection.model.calibration_weight * 100).toFixed(0)}%) · interval scale ${projection.model.interval_scale_applied}.
