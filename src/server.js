@@ -43,6 +43,12 @@ export { buildHealthPayload } from './routes/system.js';
 const API_ROUTES = [auth, command, companies, forecasts, strategies, discord, political, assistant, alerts, data,
   intelligence, reportsJournal, access, admin, research, vaultRoutes, ops, operations, knowledge];
 
+/** What an error answers: nothing of an internal one; for a refusal, its sentence and the name that AEGIS gives it (`PAPER_SESSION_OPENED`), so that a program does not read the sentence. */
+function errorBody(err, status) {
+  if (status >= 500) return { error: 'Internal server error.' };
+  return /^(?!ERR_|SQLITE)[A-Z]+(?:_[A-Z]+)+$/.test(err.code) ? { error: err.message, code: err.code } : { error: err.message };
+}
+
 export function createHttpServer(ctx) {
   const { db, security, config } = ctx;
   const authorizers = createAuthorizers({ security, config });
@@ -112,7 +118,7 @@ export function createHttpServer(ctx) {
     } catch (err) {
       const code = err.statusCode || 500;
       ctx.logger?.error(`HTTP ${method} error`, { job: 'http', context: { code, error: code >= 500 ? 'Internal error (details hidden).' : 'Request refused.' } });
-      return sendJson(res, code, { error: code >= 500 ? 'Internal server error.' : err.message }, code === 413 ? { Connection: 'close' } : {});
+      return sendJson(res, code, errorBody(err, code), code === 413 ? { Connection: 'close' } : {});
     }
   };
   const server = http.createServer((req, res) => {

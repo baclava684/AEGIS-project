@@ -103,7 +103,7 @@ test('Limite non atteinte : ordre du jour expiré ; annulation impossible ensuit
   assert.equal(get(db, o.id).status, 'expired');
   assert.throws(() => cancelOrder(db, o.id), { statusCode: 409 });
   const c = send(db, {}, NEXT[0]);
-  assert.equal(cancelOrder(db, c.id).status, 'cancelled');
+  assert.equal(cancelOrder(db, c.id, { now: at(NEXT[0]) }).status, 'cancelled');
   assert.equal(cancelOrder(db, c.id).status, 'cancelled', 'annuler deux fois est sans effet');
   assert.throws(() => cancelOrder(db, 'absent'), { statusCode: 404 });
   db.close();

@@ -199,6 +199,7 @@ const FRENCH = {
   'Unknown provider: {0}': 'Source inconnue : {0}',
   'Strategy not found.': 'Stratégie introuvable.',
   'Order not found.': 'Ordre introuvable.',
+  'Session already open, the order can no longer be cancelled: {0}': 'La séance du {0} est ouverte : l’ordre ne peut plus être annulé.',
   'Model not found.': 'Modèle introuvable.',
   'Conversation not found.': 'Conversation introuvable.',
   'Experiment not found.': 'Expérience introuvable.',
