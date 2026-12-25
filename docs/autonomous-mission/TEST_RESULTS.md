@@ -121,3 +121,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-paper-order-rules` (192), on `main` `b4398ad` | `a5ead1f` | 1397: 1396 pass, 1 skipped | CI only |
 | `improvement/frontend-first-minutes` (193), on `main` `62d2072` | `6f5c71f` | 1393: 1392 pass, 1 skipped | CI only |
 | `improvement/quant-growth-one-year`, first version, on `main` `62d2072` | `874c34b` | 1395: 1394 pass, 1 skipped (refused by the review) | — |
+| `improvement/quant-growth-one-year` (194), joined with `main` `8c924be` | `5eaa5a4` | 1403: 1402 pass, 1 skipped | CI only |

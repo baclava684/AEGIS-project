@@ -188,3 +188,6 @@
   - Growth over one year: refused. Opening it to American quarters gave false strong signals, for example Walmart, Alphabet and Apple after their splits. Taken back: the seven layers stay on European years.
   - It also found, outside the change, that the decision center compared the two latest publications whatever they were: +338 % of revenue for Apple and −72 % for Microsoft on the accounts really filed. Corrected in the same branch, under a last review.
 - Lesson: a change of the inputs of the model, even one that looks like a correction, must be tried on real files before it is written.
+- 01:59 PR 192 merged. 02:04 PR 193 merged.
+- 02:00 Third round of the review of the accounts: approved, two remarks, both applied as proposed. PR 194.
+- 02:01 to 02:06 The whole decision center read, then its figures computed again with pandas and statsmodels on 48 stocks (28 measures, 2 rankings): no gap. Two faults of unit found by reading: a volume always given in euros, and a forecast made before a split compared with a price in new shares. Branch `improvement/quant-decision-units` (`f1e1612`), under independent review.

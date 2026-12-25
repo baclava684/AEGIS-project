@@ -116,3 +116,4 @@
 | Notes | AEGIS waits for Obsidian instead of taking another folder for the whole session | Reproduced: Obsidian closed at startup, then opened; the notes arrive there and nowhere else | 191 |
 | Simulation | An order can no longer be cancelled once its session has opened; waiting purchases of a stock share the limit of liquidity (ADR-051) | Three orders of 36 shares went through where one of 60 was refused: refused now | 192 |
 | Interface | A stock without price, or with a single real one, is no longer "in demonstration" | Seen on an empty installation, 22 pages read | 193 |
+| Quantitative | Accounts are compared with the same period a year before, or not at all | Before, on accounts really filed: +338 % for Apple, −72 % for Microsoft in the decision center. After: 480 of 484 real pairs kept, the 4 refused carry a wrong year | 194 |

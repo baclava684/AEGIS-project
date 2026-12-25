@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Twenty-ninth cycle. `main` is at `33f0a6b` (PR 179 to 191). PR 192 and 193 merge by themselves; `improvement/quant-growth-one-year` waits for its last review. Next free numbers: test 248, ADR-052.
+Thirtieth cycle. `main` is at `5ce674c` (PR 179 to 193). PR 194 merges by itself; `improvement/quant-decision-units` waits for its review. Next free numbers: test 249, ADR-052.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

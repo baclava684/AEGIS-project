@@ -124,5 +124,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [189](https://github.com/baclava684/AEGIS-project/pull/189) | The calendar fits on a phone | Merged `b4398ad` by this session, on the general agreement of the owner |
 | [190](https://github.com/baclava684/AEGIS-project/pull/190) | The browser checks of the alerts, the dividends and the SEC queue run again | Merged `62d2072` by this session |
 | [191](https://github.com/baclava684/AEGIS-project/pull/191) | AEGIS waits for Obsidian instead of writing the notes in another folder | Merged `33f0a6b` by this session |
-| [192](https://github.com/baclava684/AEGIS-project/pull/192) | Simulated portfolio: an order belongs to its session once it has opened; waiting purchases share the liquidity limit | Open, approved by an independent review, merges by itself |
-| [193](https://github.com/baclava684/AEGIS-project/pull/193) | A new installation does not speak of demonstration prices when there are none | Open, merges by itself after 192 |
+| [192](https://github.com/baclava684/AEGIS-project/pull/192) | Simulated portfolio: an order belongs to its session once it has opened; waiting purchases share the liquidity limit | Merged `8c924be` by this session, after an independent review |
+| [193](https://github.com/baclava684/AEGIS-project/pull/193) | A new installation does not speak of demonstration prices when there are none | Merged `5ce674c` by this session |
+| [194](https://github.com/baclava684/AEGIS-project/pull/194) | Accounts are compared with the same period a year before, in the forecast and in the decision center | Open, approved by an independent review, merges by itself |
