@@ -43,6 +43,8 @@ function baseConfig(tmp, extra = {}) {
   };
 }
 
+const notesIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).map(String).filter((name) => name.endsWith('.md')).sort() : []);
+
 async function startApp(tmp, { configOverrides = {}, ...options } = {}) {
   const ctx = await createAppContext({
     startScheduler: false,
@@ -400,8 +402,8 @@ test('Réglages vault au démarrage : réglage enregistré prioritaire sur .env,
   } finally {
     await app2.close();
   }
-  // Clé lisible mais Obsidian fermé au démarrage : l'application démarre sur la configuration serveur
-  // (sinon le réglage ne pourrait plus être corrigé depuis l'interface) ; intervalle enregistré conservé.
+  // Clé lisible mais Obsidian fermé au démarrage : l'application démarre sans les notes et garde ses réglages, sans rien écrire
+  // ailleurs ; quand Obsidian s'ouvre, la synchronisation suivante les écrit au bon endroit.
   const gone = await startFakeObsidianRest(path.join(tmp, 'gone'), { apiKey: 'cle-rest-test-123' });
   const goneUrl = gone.baseUrl;
   await gone.stop();
@@ -412,11 +414,19 @@ test('Réglages vault au démarrage : réglage enregistré prioritaire sur .env,
   } finally { closeDatabase(db3); }
   const app3 = await startApp(tmp);
   try {
-    assert.equal(app3.ctx.vault.mode, 'filesystem');
+    assert.equal(app3.ctx.vault.mode, 'rest');
     const status = app3.ctx.vaultSync.status();
-    assert.equal(status.fallback_to_server_config, true);
-    assert.match(status.last_error, /unreachable at startup/);
+    assert.equal(status.fallback_to_server_config, false);
+    assert.match(status.last_error, /^Obsidian does not answer: open it/);
     assert.equal(status.auto_sync.interval_minutes, 42);
+    const elsewhere = notesIn(path.join(tmp, 'vault'));
+    assert.equal((await app3.ctx.scheduler.runJob('vault_sync')).status, 'failed');
+    const opened = await startFakeObsidianRest(path.join(tmp, 'gone'), { apiKey: 'cle-rest-test-123', port: Number(new URL(goneUrl).port) });
+    try {
+      assert.equal((await app3.ctx.scheduler.runJob('vault_sync')).status, 'ok');
+      assert.ok(notesIn(path.join(tmp, 'gone')).some((name) => name.includes('01_Entreprises')), 'the notes are in Obsidian');
+      assert.deepEqual(notesIn(path.join(tmp, 'vault')), elsewhere, 'and nowhere else');
+    } finally { await opened.stop(); }
   } finally {
     await app3.close();
   }
