@@ -118,3 +118,6 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-calendar-narrow` (189), on `main` `204ec50` | `e6481b7` | 1391: 1390 pass, 1 skipped | 8/8 of the pages, the rest in CI |
 | `improvement/testing-browser-checks` (190), on `main` `b4398ad` | `fe13c8f` | 1392: 1391 pass, 1 skipped | 30/30 |
 | `improvement/reliability-wait-for-obsidian` (191), on `main` `b4398ad` | `3e0e181` | 1391: 1390 pass, 1 skipped | CI only |
+| `improvement/quant-paper-order-rules` (192), on `main` `b4398ad` | `a5ead1f` | 1397: 1396 pass, 1 skipped | CI only |
+| `improvement/frontend-first-minutes` (193), on `main` `62d2072` | `6f5c71f` | 1393: 1392 pass, 1 skipped | CI only |
+| `improvement/quant-growth-one-year`, first version, on `main` `62d2072` | `874c34b` | 1395: 1394 pass, 1 skipped (refused by the review) | — |

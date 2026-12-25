@@ -1,6 +1,7 @@
 # Next actions of the mission
 
-1. After the independent review: `improvement/quant-paper-order-rules` (test 165 to complete with the opening hours) and `improvement/quant-growth-one-year`.
+1. `improvement/quant-growth-one-year` (`ff40287`): open the pull request once the last review approves it. 192 and 193 merge by themselves.
+   Then: record the splits announced at the first loading of a history (`src/ingestion/connectors.js`), dropped today; the earnings per share of a European company are compared across an older split.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
 4. (done) The proposals to the owner are decided: see WORK_LOG, 25 December, 01:45. Left to them, because it needs an account or an address: a Tiingo key ever used?

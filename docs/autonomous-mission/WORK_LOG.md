@@ -182,3 +182,9 @@
   - growth of the accounts: the same period a year before, American quarters too (branch `improvement/quant-growth-one-year`). A real defect appeared on the way: the growth of two or three years counted as that of one when a year was missing;
   - a forecast "degraded" as soon as one layer is missing: kept as it is. It is careful, and its only effect is to advise to watch;
   - collection of the worldwide sources on a schedule: not done. It would change the forecasts of every stock, and no measure says that it would make them better.
+- 01:51 PR 191 merged and delivered.
+- 01:46 to 01:54 Independent review by an agent that did not write the code (Opus, high), by running it. Two rounds.
+  - Order rules: four faults found (orders of the demonstration never cancellable, code of the API not sent, two sessions counted together, a test left behind). Corrected, then approved. PR 192.
+  - Growth over one year: refused. Opening it to American quarters gave false strong signals, for example Walmart, Alphabet and Apple after their splits. Taken back: the seven layers stay on European years.
+  - It also found, outside the change, that the decision center compared the two latest publications whatever they were: +338 % of revenue for Apple and −72 % for Microsoft on the accounts really filed. Corrected in the same branch, under a last review.
+- Lesson: a change of the inputs of the model, even one that looks like a correction, must be tried on real files before it is written.

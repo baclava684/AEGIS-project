@@ -114,3 +114,5 @@
 | Interface | The calendar fits on a phone; a check refuses a page wider than the screen with a real source, and a raw code as a name | 406 px for a screen of 390 → fits at 320 | 189 |
 | Tests | Six browser checks that nothing ran are run on each pull request; a test refuses one that nothing runs | 24 → 30 checks; four of them no longer passed, the application was right | 190 |
 | Notes | AEGIS waits for Obsidian instead of taking another folder for the whole session | Reproduced: Obsidian closed at startup, then opened; the notes arrive there and nowhere else | 191 |
+| Simulation | An order can no longer be cancelled once its session has opened; waiting purchases of a stock share the limit of liquidity (ADR-051) | Three orders of 36 shares went through where one of 60 was refused: refused now | 192 |
+| Interface | A stock without price, or with a single real one, is no longer "in demonstration" | Seen on an empty installation, 22 pages read | 193 |
