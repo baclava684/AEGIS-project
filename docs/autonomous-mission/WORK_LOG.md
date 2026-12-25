@@ -229,3 +229,4 @@
 - 09:27 PR 204 opened.
 - 09:28 Full run of the temporary files green, PR 205 opened. The folders left by the earlier runs of this session (5,078 older than an hour, whose names come from the tests) are removed after the measures; the others are left.
 - 09:31 PR 204 merged. Full run of the calibration error green; it is read by an independent reviewer before its pull request (statistical calculation). Read `projectForecastDistribution` and `empiricalIntervalCalibration`: nothing beyond TD-020, already known.
+- 09:33 Independent review of the calibration error: merge, no defect on the range used; 3,000 samples match an exact calculation. It corrected the description: the figure is also recorded with each forecast and report, though nothing reads it back. PR 206 opened. Measures started on `recalibration.js`, `calibration.js` and `dividends.js`.

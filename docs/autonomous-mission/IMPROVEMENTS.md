@@ -128,3 +128,4 @@
 | Simulation | Orders sent at the same instant are served in the order of arrival, no longer at random | The same test failed 2 times out of 6 before, never after. Errors noticed by the tests: engine 285 → 362 of 446, execution 91 → 143 of 170 | 203 |
 | Forecasts, research | A register of more than 125,000 judged forecasts, and folds of 300 stocks over ten years, are read to the end | Failure reproduced, then passes. Check of a fold: 214 → 13 ms for 48 stocks over ten years | 204 |
 | Developer experience | A run of the tests has a temporary folder of its own and removes it | Folders left by a full run: 39 → 0 | 205 |
+| Quantitative | The calibration error counts the forecasts at exactly 60 %, and uses the weights of the samples | 200 random samples against an exact calculation: 154 off by more than 0.001 → 0. Errors noticed by the tests of `learning.js`: 91 → 300 of 356 | 206 |
