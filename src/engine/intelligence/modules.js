@@ -9,6 +9,7 @@ import { macd, rsi, sma } from '../indicators.js';
 import { adfTest } from '../quant/timeseries.js';
 import { historicalCvar, historicalVar } from '../quant/risk.js';
 import { arithmeticMean, autocorrelation, ewmaVariance, median } from '../statistics.js';
+import { sameYearBefore } from '../yearBefore.js';
 import { annualVolatilityPct, correlation } from '../../risk/marketFacts.js';
 
 export const UNVALIDATED_CONFIDENCE = 0.4;
@@ -58,13 +59,14 @@ const quantitative = {
 const fundamental = {
   id: 'fundamental', version: VERSION, role: 'directional', weight: 0.25,
   analyse(ctx) {
-    const [latest, previous] = ctx.earnings;
+    const [latest] = ctx.earnings;
     if (!latest) return unavailable('no_fundamentals');
+    const previous = sameYearBefore(latest, ctx.earnings, ctx.currency);
     const age = daysBetween(latest.date_publication, ctx.asOf);
     const parts = [];
     const ev = [];
     const src = { source: latest.source, observed_at: latest.date_publication };
-    if (previous && latest.revenue > 0 && previous.revenue > 0 && latest.period !== previous.period) {
+    if (previous && latest.revenue > 0 && previous.revenue > 0) {
       const growth = latest.revenue / previous.revenue - 1;
       parts.push(clamp(growth / 0.15)); ev.push(evidence('revenue_growth', growth * 100, { ...src, unit: '%' }));
     }
