@@ -17,8 +17,7 @@ import { buildChartSeries, CHART_SESSIONS } from '../engine/chartSeries.js';
 import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
 import { PORTFOLIO_TOOL_DEFINITIONS, runPortfolioTool } from './portfolioTools.js';
 import { searchRequest } from '../knowledge/request.js';
-import { notesFor } from '../vault/companyContext.js';
-import { companyNotes, dividendEvents, openForecasts } from './readings.js';
+import { companyNotes, dividendEvents, notesRead, openForecasts } from './readings.js';
 
 export const MCP_TOOL_DEFINITIONS = [
   {
@@ -105,7 +104,7 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'run_forecast',
     requiredScope: 'write:analyses',
-    description: 'Runs the full 5-stage pipeline (mandatory prior vault read + 7 layers + P10–P90 forecast + validated recommendation + DB & vault persistence).',
+    description: 'Runs the full 5-stage pipeline (mandatory prior vault read + 7 layers + P10–P90 forecast + validated recommendation + DB & vault persistence). Of the notes read, only the number: get_company_context gives their text.',
     inputSchema: {
       type: 'object',
       required: ['ticker'],
@@ -312,7 +311,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       break;
     case 'run_forecast':
       result = await ctx.pipeline.runForCompany(args.ticker, { horizon: args.horizon || '3M' });
-      result = { ...result, vaultContext: notesFor(result.vaultContext, ctx.security.hasScope(principal, 'read:vault')) };
+      result = { ...result, vaultContext: notesRead(result.vaultContext) };
       break;
     case 'write_vault_note':
       result = await ctx.vault.upsertNote({
