@@ -183,3 +183,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `22ea9e6` | frontend-market-hours | 1682 | 1681 | 1 | 0 |
 | `5b1540f` | data-slow-ecb | 1683 | 1682 | 1 | 0 |
 | `2a8fd93` | frontend-dividend-rhythm | 1687 | 1686 | 1 | 0 |
+| `375d47e` | quant-review-flag | 1688 | 1687 | 1 | 0 |

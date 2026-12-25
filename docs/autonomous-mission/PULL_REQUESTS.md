@@ -170,3 +170,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [235](https://github.com/baclava684/AEGIS-project/pull/235) | An alert gives its figures, and a fall that is a dividend says so | Merged 16:51 (`04eb149`), after an independent review |
 | [236](https://github.com/baclava684/AEGIS-project/pull/236) | The real report of a European company is replayed by the tests | Merged 17:00 (`1129702`) |
 | [237](https://github.com/baclava684/AEGIS-project/pull/237) | Experiment: taking the coming dividend off a forecast makes it worse | Merged 17:10 (`469f277`) |
+| [238](https://github.com/baclava684/AEGIS-project/pull/238) | The features of the discovery engine are all checked | Merged 17:20 (`cc90c11`) |
+| [239](https://github.com/baclava684/AEGIS-project/pull/239) | The linear models of the discovery engine agree with scikit-learn | Merged 17:29 (`d2f8c20`) |
