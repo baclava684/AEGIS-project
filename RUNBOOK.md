@@ -100,7 +100,8 @@ SQLite restore, **service stopped**:
 
 ```bash
 # An existing database is protected by default. --force keeps a prior copy.
-npm run db:restore -- ./chemin/vers/snapshot.sqlite --force
+# The name alone is enough for a file of VAULT_BACKUP_DIR/sqlite/; give the path of any other.
+npm run db:restore -- aegis-2026-12-25T03-00-00-000Z-1a2b3c4d.sqlite --force
 ```
 
 The script validates the snapshot and refuses to restore if `-wal` or `-shm` files are present. Do not delete them blindly: they may contain transactions; keep a consistent DB/WAL/SHM copy and have the database examined/recovered before continuing. For the vault, restore the matching snapshot into an isolated empty location, check its contents and its `HUMAN` blocks, then put it in place after backing up the old vault. Restart a single writer, examine the queue, synchronize if necessary and check integrity. Non-simultaneous SQLite/vault backups may require manual reconciliation.

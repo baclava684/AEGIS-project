@@ -70,7 +70,7 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
   const dest = path.resolve(dbPath);
   if (src === dest) throw new Error('The restore source must differ from the active database.');
   if (!fs.existsSync(src)) throw new Error('SQLite snapshot not found.');
-  if (fs.existsSync(dest) && !overwrite) throw new Error('The database already exists: --force is required after stopping the service.');
+  if (fs.existsSync(dest) && !overwrite) throw new Error('The database already exists: --force is required after stopping the service. A copy of it is kept beside it.');
   if (fs.existsSync(`${dest}-wal`) || fs.existsSync(`${dest}-shm`)) {
     throw new Error('WAL/SHM files detected: stop the service and check the database before restoring.');
   }
