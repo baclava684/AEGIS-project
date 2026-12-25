@@ -26,6 +26,8 @@ export const VALUE_LABELS = Object.freeze({
   bull: ['haussier', 'bullish'],
   bear: ['baissier', 'bearish'],
   neutral: ['neutre', 'neutral'],
+  reliable: ['fiable', 'reliable'],
+  weak: ['peu fiable', 'weak'],
   'Aéronautique & Défense': ['Aéronautique & Défense', 'Aerospace & Defense'],
   Banques: ['Banques', 'Banks'],
   Consommation: ['Consommation', 'Consumer goods'],

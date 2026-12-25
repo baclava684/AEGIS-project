@@ -21,7 +21,7 @@ import { historicalBacktest } from './backtest.js';
 import { annualizedSharpe, clamp, hashSeed, mulberry32, periodicRate, standardDeviation } from './statistics.js';
 import { deflatedSharpeRatio, probabilityOfBacktestOverfitting } from './research/statistics.js';
 
-export const SWEEP_VERSION = 'aegis-backtest-sweep-2.0.0';
+export const SWEEP_VERSION = 'aegis-backtest-sweep-2.1.0';
 export const SWEEP_REBALANCE = Object.freeze(['none', 'monthly', 'quarterly', 'annually']);
 export const SWEEP_DEFAULT_COSTS_BPS = Object.freeze([0, 10, 25]);
 const MAX_COSTS = 5;

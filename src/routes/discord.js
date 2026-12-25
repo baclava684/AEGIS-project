@@ -1,4 +1,4 @@
-import { ingestDiscordMessage, resolveDiscordForecast, getVerifiedContributorScore } from '../engine/discord.js';
+import { ingestDiscordMessage, resolveDiscordForecast, getVerifiedContributorScore, whyNotCounted } from '../engine/discord.js';
 import { hasVerifiedOutcome } from '../engine/marketQuotes.js';
 import { readJsonBody } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
@@ -13,7 +13,10 @@ export async function handle(c) {
       ...getVerifiedContributorScore(db, c.handle, { timezone: config.timezone }) }))
       .sort((a, b) => b.shrunk_score - a.shrunk_score);
     const forecasts = db.prepare('SELECT * FROM discord_forecasts ORDER BY posted_at DESC LIMIT 50').all()
-      .map((row) => ({ ...row, brier: null, outcome_verified: hasVerifiedOutcome(row, { timezone: config.timezone }) }));
+      .map((row) => {
+        const outcomeVerified = hasVerifiedOutcome(row, { timezone: config.timezone });
+        return { ...row, brier: null, outcome_verified: outcomeVerified, not_counted: whyNotCounted(row, { outcomeVerified }) };
+      });
     return sendJson(res, 200, { sources, contributors, forecasts });
   }
   if (method === 'POST' && pathname === '/api/v1/discord/ingest') {

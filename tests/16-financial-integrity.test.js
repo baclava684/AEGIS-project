@@ -15,6 +15,7 @@ import { parseStooqCsv, parseYahooChart, fetchText } from '../src/ingestion/live
 import { createAppContext } from '../src/app.js';
 import { ingestDiscordMessage } from '../src/engine/discord.js';
 import { resolveDueDiscordForecasts } from '../src/engine/discordSync.js';
+import { cpuMs } from './helpers/cpu-time.js';
 
 const AS_OF = new Date('2026-12-02T20:00:00Z');
 const company = (ticker, currency = 'EUR') => ({ ticker, name: `Société ${ticker}`, sector: 'Industrie', country: 'FR', currency, source: 'fixture:autorisee' });
@@ -339,12 +340,10 @@ test('Discord : extraction linéaire sur des blancs répétés (ReDoS signalé p
   const { extractDiscordForecast } = await import('../src/engine/discord.js');
   const { extractDiscordMessage } = await import('../src/engine/discordImport.js');
   const adversarial = `Achat $AIR.PA cible${' '.repeat(200_000)}x stop${'\t'.repeat(200_000)}y`;
-  let t = performance.now();
-  extractDiscordForecast(adversarial, { postedAt: '2026-01-01T00:00:00Z' });
-  assert.ok(performance.now() - t < 250, `extractDiscordForecast : ${(performance.now() - t).toFixed(0)} ms`);
-  t = performance.now();
-  extractDiscordMessage(adversarial, { companies: [{ ticker: 'AIR.PA', name: 'Airbus', sector: 'Aéronautique' }] });
-  assert.ok(performance.now() - t < 250, `extractDiscordMessage : ${(performance.now() - t).toFixed(0)} ms`);
+  const forecast = cpuMs(() => extractDiscordForecast(adversarial, { postedAt: '2026-01-01T00:00:00Z' }));
+  assert.ok(forecast < 250, `extractDiscordForecast : ${forecast.toFixed(0)} ms`);
+  const message = cpuMs(() => extractDiscordMessage(adversarial, { companies: [{ ticker: 'AIR.PA', name: 'Airbus', sector: 'Aéronautique' }] }));
+  assert.ok(message < 250, `extractDiscordMessage : ${message.toFixed(0)} ms`);
   // Comportement conservé : les blancs multiples ne changent pas la cible lue.
   assert.equal(extractDiscordForecast('Achat $AIR.PA à 172€,   cible    200.', { postedAt: '2026-01-01T00:00:00Z' }).target_price ?? extractDiscordForecast('Achat $AIR.PA à 172€,   cible    200.', { postedAt: '2026-01-01T00:00:00Z' }).targetPrice, 200);
 });
