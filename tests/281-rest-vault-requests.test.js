@@ -90,13 +90,14 @@ test('The lock of another program is respected as long as it can be alive', asyn
   const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']); t.after(() => other.kill()); await once(other, 'spawn');
   const gone = spawn(process.execPath, ['-e', '']); await once(gone, 'exit');
   const lock = (pid, age) => `${pid}:${Date.now() - age}:abcdef0123456789`;
-  assert.deepEqual([[other.pid, 3_600_000], [gone.pid, 5_000], [gone.pid, 31_000], [process.pid, 5_000]].map(([pid, age]) => isAbandonedLock(lock(pid, age), 30_000)), [false, false, true, false]);
+  // 40 seconds: enough for a dead program, and not older than the start of a machine that has just been switched on.
+  assert.deepEqual([[other.pid, 40_000], [gone.pid, 5_000], [gone.pid, 31_000], [process.pid, 5_000]].map(([pid, age]) => isAbandonedLock(lock(pid, age), 30_000)), [false, false, true, false]);
   const started = Math.round(performance.timeOrigin); assert.deepEqual([started - 1000, started + 1000].map((at) => isAbandonedLock(`${process.pid}:${at}:abc`, 0)), [true, false], 'our own number, given again after a restart: before this process, not since');
   assert.equal(isAbandonedLock(`${other.pid}:1000:abcdef0123456789`, 30_000), true, 'older than the start of the machine: its number was given to another program');
   assert.deepEqual(['', 'text', '12:34', 'a:b:c'].map((text) => isAbandonedLock(text, 30_000)), [null, null, null, null]);
 
   const v = await start(t, 3); await v.sync(); const file = path.join(v.remote, '.vault.lock'); v.add(3, 5);
-  for (const held of [lock(other.pid, 3_600_000), lock(gone.pid, 5_000), 'not a lock of AEGIS']) {
+  for (const held of [lock(other.pid, 40_000), lock(gone.pid, 5_000), 'not a lock of AEGIS']) {
     fs.writeFileSync(file, held); await assert.rejects(v.sync(), { code: 'VAULT_LOCKED' }); assert.equal(fs.readFileSync(file, 'utf8'), held, 'left untouched');
   }
   fs.writeFileSync(file, lock(gone.pid, 31_000)); assert.deepEqual((await v.sync()).errors, []); v.consistent();
