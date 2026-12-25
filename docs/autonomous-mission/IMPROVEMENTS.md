@@ -155,4 +155,6 @@
 | Interface | Sources shown by their name | `quotes_history:yahoo-chart` → Yahoo Finance | 231 |
 | Reliability | Alerts sent outside wait until they are accepted, grouped, with their name | 5 received of 23 when the service limits → 23, in 3 requests instead of 23 | 232 |
 | Accessibility | High contrast mode of the system | Button of the menu and choice in use not seen → seen, checked at two widths | 233 |
+| Data | A close far outside the prices of its own session is refused, with its copies | 10 of 1,206,217 real sessions, recorded as verified → 0; volatility of a stock with one of them 1,352 % → 27 % | 234 |
+| Alerts | Messages with their figures, and a fall that is a dividend | "No cause is attributed" → the two closes, the change, the threshold, the dividend | 235 |
 | Performance | Comment lines stay in the sources of the interface | First visit, compressed: 204,487 → 193,261 bytes; same program symbol by symbol | 229 |
