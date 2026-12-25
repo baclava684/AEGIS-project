@@ -139,4 +139,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [204](https://github.com/baclava684/AEGIS-project/pull/204) | A very long register and a very wide research are read to the end | Merged 09:31 (`a21231b`), delivered 09:36 |
 | [205](https://github.com/baclava684/AEGIS-project/pull/205) | A run of the tests removes what it wrote in the temporary directory | Merged 09:41 (`ae93947`), delivered 09:47 |
 | [206](https://github.com/baclava684/AEGIS-project/pull/206) | Calibration error: a forecast at exactly 60 % counts, and the scorecard is held to figures worked out apart | Merged 09:52 (`c0ed133`), delivered 09:57 |
-| [207](https://github.com/baclava684/AEGIS-project/pull/207) | The correction of the confidence reaches its best value, and the calibration is held to reference values | Merged 10:07 (`13ed7bc`) |
+| [207](https://github.com/baclava684/AEGIS-project/pull/207) | The correction of the confidence reaches its best value, and the calibration is held to reference values | Merged 10:07 (`13ed7bc`), delivered 10:12 |
+| [208](https://github.com/baclava684/AEGIS-project/pull/208) | Late filing alerts show the longest delay; the forecast formula, the dividends and the alerts are held to exact values | Open, merged as soon as its checks are green |

@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. `improvement/testing-dividends-alerts` (tests 263 to 265, `92fe3be`): read its full run, fill the text `pr121.md` in the scratchpad (figures of `mp-*.txt`), then open and merge.
+1. 208 is merged as soon as its checks are green. Then read `rank.txt` in the scratchpad (quick measure of the 27 calculations left) and start with the weakest: write it again apart, compare, correct, hold it to reference values.
    Known limits, not corrected: a message posted before the opening on the day of a split is read in the new shares; a forecast made during that session starts from a history that is not yet restated, until 19:05; a history taken from Stooq gives no splits.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
