@@ -145,6 +145,9 @@ A triggered alert is written in `alert_deliveries` (migration 043) for each acti
   addresses that send too many refused requests ([rate limits](https://docs.discord.com/developers/topics/rate-limits)).
 - **Out of order or unreachable**: tried again after 5, 15, 60, then every 180 minutes, for a day. As soon as a message passes, all those that wait follow.
 - **Refused for good** (HTTP 400, 401, 403, 404, 410): these alerts are dropped. They remain on the page Alerts.
-- The evaluation, every five minutes from 07:00 to 23:00, sends what is waiting. An interruption of the program in the middle of a message may send that message twice, never zero times.
+- The evaluation, every five minutes from 07:00 to 23:00, sends what is waiting: one message for each webhook in turn, the one that has waited longest first, for twenty seconds. A call lasts
+  six seconds at most, whatever the service does. An interruption of the program in the middle of a message may send that message twice.
+- Two evaluations at the same time never take the same alert (`claimed_until`). A revoked key receives nothing more.
+- If the waiting line cannot be written (full drive), these alerts are only on the page Alerts.
 
 The page Alerts shows how many alerts wait for each webhook.

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR } from '../config.js';
+import { rollBack } from './transaction.js';
 
 const MIGRATIONS_DIR = path.join(ROOT_DIR, 'migrations');
 
@@ -63,7 +64,7 @@ export function migrateUp(db) {
       db.exec('COMMIT;');
       newlyApplied.push(version);
     } catch (err) {
-      db.exec('ROLLBACK;');
+      rollBack(db);
       throw err;
     }
   }
@@ -97,7 +98,7 @@ export function migrateDown(db, steps = 1) {
       db.exec('COMMIT;');
       reverted.push(version);
     } catch (err) {
-      db.exec('ROLLBACK;');
+      rollBack(db);
       throw err;
     }
   }

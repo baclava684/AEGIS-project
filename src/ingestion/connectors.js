@@ -656,7 +656,7 @@ export class IngestionService {
       this.db.exec('RELEASE persist_insider_batch');
       return written;
     } catch (err) {
-      this.db.exec('ROLLBACK TO persist_insider_batch; RELEASE persist_insider_batch');
+      if (this.db.isTransaction) { this.db.exec('ROLLBACK TO persist_insider_batch; RELEASE persist_insider_batch'); }
       throw err;
     }
   }

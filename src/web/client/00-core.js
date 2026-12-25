@@ -260,7 +260,8 @@
     if (h.status === 'down') return t('health.downShort');
     const down = (h.sources?.sourcesDown || []).length;
     const jobs = (h.jobs_with_issues || []).length;
-    return [t('health.partial'), jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
+    const drive = h.drive?.state === 'full' ? t('health.driveFull') : h.drive?.state === 'low' ? t('health.driveLow', { n: fmt(h.drive.free_mb, 0) }) : '';
+    return [t('health.partial'), drive, jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
   }
 
   let bootPoll = null;
@@ -277,10 +278,12 @@
       // Un service partiel tient dans la barre d'état ; le bandeau est réservé à ce qui change la lecture des chiffres
       // ou bloque toute modification.
       const bootFailed = h.bootstrap === 'failed';
-      if (bootFailed || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
+      const driveFull = h.drive?.state === 'full';
+      if (bootFailed || driveFull || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
           (bootFailed ? t('health.bootNotice') : '')
+          + (driveFull ? t('health.driveFullNotice') : '')
           + (h.demo_data ? t('common.demoDataNotice') : '')
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
           + (h.status === 'down' ? t('health.downNotice') : '');

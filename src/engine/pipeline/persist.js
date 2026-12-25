@@ -2,6 +2,7 @@ import { httpError } from '../../errors.js';
 import { FORECAST_MODEL } from '../forecasting.js';
 import { referenceLabel } from './forecast.js';
 import { readable } from '../readable.js';
+import { rollBack } from '../../db/transaction.js';
 
 /**
  * Revue humaine : une prévision dégradée (couche manquante), peu confiante, ou dont la part Discord
@@ -66,7 +67,7 @@ export function storeDecision(db, run, { forecast, recommendation, projection, d
     storeRecommendation(db, recommendation, run);
     db.exec('COMMIT;');
   } catch (err) {
-    db.exec('ROLLBACK;');
+    rollBack(db);
     throw err;
   }
 }

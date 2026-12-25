@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { contradictsItsSession, hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { isCivilDate } from '../civilDate.js';
+import { rollBack } from './transaction.js';
 
 function dateOk(value) {
   return isCivilDate(String(value || ''));
@@ -77,7 +78,7 @@ export function importMarketData(db, payload, { now = new Date(), timezone = 'Eu
     db.exec('COMMIT;');
     return { companies: companies.length, quotes: quotes.length, imported_at: nowIso };
   } catch (err) {
-    db.exec('ROLLBACK;');
+    rollBack(db);
     throw err;
   }
 }
