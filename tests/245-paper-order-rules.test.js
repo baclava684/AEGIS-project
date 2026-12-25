@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAppContext } from '../src/app.js';
 import { paperOrders } from '../src/engine/portfolioViews.js';
 import { cancelOrder, createPortfolio, processPortfolio, submitOrder } from '../src/paper/engine.js';
 import { updatePolicy } from '../src/risk/policy.js';
+import { createHttpServer } from '../src/server.js';
 import { addBar, addCompany, addSeries, freshDb, sessions } from './helpers/market-fixture.js';
 
 // Friday 13 November 2026 in the evening; Paris is one hour ahead of UTC, New York five hours behind.
@@ -64,4 +69,39 @@ test('The limit of liquidity counts the purchases that wait for the same stock, 
   assert.deepEqual(results.map((order) => rules(order).includes('liquidity')), [false, false, true]);
   assert.ok(rules(send(db, { quantity: some * 3 })).includes('liquidity'));
   assert.ok(!rules(send(db, { ticker: 'B.PA', quantity: some })).includes('liquidity'), 'another stock has its own volume');
+});
+
+test('The limit of liquidity does not add up the orders of two sessions', () => {
+  const during = at(MONDAY, '12:00');
+  const liquid = (order) => !JSON.parse(order.risk_json).breaches.some((breach) => breach.rule === 'liquidity');
+  for (const [name, first, together] of [['an order of the day runs on Monday only', {}, false], ['one that lasts can also run on Tuesday', { type: 'limit', limit_price: 40, time_in_force: 'gtc' }, true]]) {
+    const db = open('A.PA');
+    updatePolicy(db, { max_adv_participation_pct: 0.1 }, { actor: 'test', reason: 'limit of the test' });
+    assert.equal(send(db, { quantity: 60, ...first }).status, 'accepted');
+    assert.equal(liquid(send(db, { quantity: 60 }, during)), !together, name);
+    assert.equal(liquid(send(db, { quantity: 60 }, at(FRIDAY, '21:00'))), false, 'two orders for Monday');
+  }
+});
+
+test('In the demonstration, whose day never moves, a waiting order can always be cancelled; elsewhere the API names its refusal', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-orders-'));
+  const context = async (name, overrides) => createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true,
+    configOverrides: { dbPath: path.join(dir, `${name}.sqlite`), vaultPath: path.join(dir, name), vaultBackupDir: path.join(dir, `${name}-b`), ...overrides } });
+  const demo = await context('demo', { seedDemoData: true, demoShowcase: true });
+  const waiting = paperOrders(demo.db, { limit: 50 }).orders.filter((order) => order.status === 'accepted');
+  assert.ok(waiting.length > 0, 'the demonstration shows a waiting order');
+  assert.deepEqual(waiting.map((order) => order.opened_session), waiting.map(() => null));
+  assert.equal(cancelOrder(demo.db, waiting[0].id).status, 'cancelled');
+  demo.close();
+
+  const real = await context('real', { seedDemoData: false });
+  const server = createHttpServer(real);
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => { server.close(resolve); }); real.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  addCompany(real.db, 'A.PA');
+  addSeries(real.db, 'A.PA', DAYS, { seed: 3 });
+  createPortfolio(real.db, { initialCash: 100_000, now: at(FRIDAY, '19:00') });
+  const { id } = send(real.db);
+  const answer = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/paper/orders/${id}/cancel`, { method: 'POST', headers: { 'X-API-Key': real.security.createApiKey({ name: 'test', role: 'owner' }).key, 'Content-Type': 'application/json' }, body: '{}' });
+  assert.deepEqual([answer.status, await answer.json()], [409, { error: `Session already open, the order can no longer be cancelled: ${MONDAY}`, code: 'PAPER_SESSION_OPENED' }]);
 });

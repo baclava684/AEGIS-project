@@ -55,9 +55,9 @@ test('A ticker without a suffix is American; indices, currencies, crypto-assets 
   assert.equal(exchangeOf('MC.PA'), 'PA');
 });
 
-test('Every exchange with a calendar has its closing time', () => {
-  for (const market of SUPPORTED_EXCHANGES) assert.ok(marketSchedule(`XX.${market}`)?.timezone, market);
-  assert.deepEqual(marketSchedule('AAPL'), { timezone: 'America/New_York', closeHour: 16, closeMinute: 0 });
+test('Every exchange with a calendar has its opening and closing times', () => {
+  for (const market of SUPPORTED_EXCHANGES) assert.ok(marketSchedule(`XX.${market}`)?.timezone && marketSchedule(`XX.${market}`)?.openHour, market);
+  assert.deepEqual(marketSchedule('AAPL'), { timezone: 'America/New_York', openHour: 9, openMinute: 30, closeHour: 16, closeMinute: 0 });
 });
 
 test('An American close is accepted one hour after 16:00 in New York, 13:00 on a shortened session, never on a holiday', () => {
