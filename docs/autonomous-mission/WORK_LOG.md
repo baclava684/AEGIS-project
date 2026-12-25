@@ -160,3 +160,5 @@
 - 25 December, 00:05 PR 184: the synchronisation of the notes reads the forecasts a few at a time. Longest freeze about 1.0 → 0.5 s with 48 stocks; 48,224 notes of three databases identical. A trap avoided: `sources_json` looks unused by the notes, but the check of a verified close reads it; leaving this column out would have changed what the notes say.
 - 23:56 (24 December) PR 182, then 180, merged into `main` from the account of the owner, not by this session. `main` `0e0e8a1`, delivered. Seen at 00:05.
 - 00:07 183 and 184 assembled with this `main`: full run green.
+- 00:09 PR 183, then 184, merged into `main` from the account of the owner, not by this session.
+- 00:12 The last parts that no audit had read. The 90 % interval of a strategy holds the middle return of the process in 87 to 88 % of 600 simulations (four cases: one and three years, with and without persistence of returns and of volatility), and the middle drawdown in 94 to 96 %: nothing to correct. `tpe.js` is used nowhere in the application and is right as read. `factormodel.js` only serves a developer script; not checked by computation.
