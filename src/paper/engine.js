@@ -123,7 +123,7 @@ export function archivePortfolio(db, { now = new Date() } = {}) {
 
 /** @param {Database} db @param {string} portfolioId */
 function openOrders(db, portfolioId) {
-  return /** @type {OrderRow[]} */ (db.prepare(`SELECT * FROM paper_orders WHERE portfolio_id = ? AND status IN (${OPEN_STATES.map(() => '?').join(',')}) ORDER BY created, id`).all(portfolioId, ...OPEN_STATES));
+  return /** @type {OrderRow[]} */ (db.prepare(`SELECT * FROM paper_orders WHERE portfolio_id = ? AND status IN (${OPEN_STATES.map(() => '?').join(',')}) ORDER BY created, rowid`).all(portfolioId, ...OPEN_STATES));
 }
 
 /** @param {Database} db @param {string} portfolioId @param {(order: OrderRow) => boolean} predicate @param {string} reason @param {string} at */
