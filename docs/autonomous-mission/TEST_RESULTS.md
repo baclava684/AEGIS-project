@@ -110,3 +110,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-layer-weights` (183), with `main` `d68d234` | `5645a2b` | 1369: 1368 pass, 1 skipped | 24/24 |
 | 180 (with 181), 182 and 183 assembled with `main` `f52b7b7` | `8dc3517` | 1382: 1381 pass, 1 skipped | — |
 | `improvement/performance-notes-source` (184), with `main` `f52b7b7` | `22a3c23` | 1366: 1365 pass, 1 skipped | CI only |
+| `main` `0e0e8a1` with 183 and 184 assembled | `5a0323d` | 1384: 1383 pass, 1 skipped | — |

@@ -102,8 +102,8 @@
 | Reliability | Several programs can start together on the same database | Three starts at the same instant: 20 failures out of 30 → 0 out of 30 | 176 |
 | Reliability | A strategy never draws an identifier already taken | About one chance in two of an error after 300 strategies of the same name (computed) → none | 177 |
 | Compatibility | Same forecasts on Node 22, 24 and 26; weekly check on the last two | One failure on each before, none now | 178 |
-| Statistics | Four wrong figures of the tests on the past | Drawdown of a fall of 20 % on the first test day: 0 % → −20 %; deflated Sharpe 98.3 % → 91.2 % | 180, open |
-| Statistics | "Beats buy-and-hold" judged against chance over all the trials (ADR-048) | On noise in a rising market: 11.7 % → 7.5 %; exact case without any better configuration: 3.5 % for 2.5 % announced | 180, open |
-| Statistics | Verdict of the Registry with stocks that move together (ADR-049) | Sound bands declared wrong: 46 % → 8.7 % | 182, open |
+| Statistics | Four wrong figures of the tests on the past | Drawdown of a fall of 20 % on the first test day: 0 % → −20 %; deflated Sharpe 98.3 % → 91.2 % | 180 |
+| Statistics | "Beats buy-and-hold" judged against chance over all the trials (ADR-048) | On noise in a rising market: 11.7 % → 7.5 %; exact case without any better configuration: 3.5 % for 2.5 % announced | 180 |
+| Statistics | Verdict of the Registry with stocks that move together (ADR-049) | Sound bands declared wrong: 46 % → 8.7 % | 182 |
 | Model | Weights of the layers against chance, each result once (ADR-050) | "Always down" in a falling market after 26 weeks: 0.31 → 0.149, from 0.143 | 183, open |
 | Performance | Forecasts and recommendations read a few at a time for their notes | Longest freeze every five minutes with 48 stocks: 0.95, 1.04, 0.86 s → 0.52, 0.47, 0.47 s; memory 414 → 159 MB | 184, open |

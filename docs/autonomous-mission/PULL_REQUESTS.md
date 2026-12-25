@@ -112,8 +112,8 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [177](https://github.com/baclava684/AEGIS-project/pull/177) | Two strategies of the same name never draw the same identifier | Merged `1c4c4c1`, approved by the owner |
 | [178](https://github.com/baclava684/AEGIS-project/pull/178) | The same forecasts on every version of Node, checked each week on 24 and 26 | Merged `2a6d657`, approved by the owner |
 | [179](https://github.com/baclava684/AEGIS-project/pull/179) | The application is always named AEGIS | Of another session of the owner, merged `f52b7b7` |
-| [180](https://github.com/baclava684/AEGIS-project/pull/180) | Tests on the past: four wrong figures, and "beats buy-and-hold" judged against chance | Open, waits for the owner. Holds 181 |
+| [180](https://github.com/baclava684/AEGIS-project/pull/180) | Tests on the past: four wrong figures, and "beats buy-and-hold" judged against chance | Merged `0e0e8a1` from the account of the owner. Holds 181 |
 | [181](https://github.com/baclava684/AEGIS-project/pull/181) | "Beats buy-and-hold" judged against chance | Merged into the branch of 180 by the account of the owner, not into `main` |
-| [182](https://github.com/baclava684/AEGIS-project/pull/182) | Registry: the verdict on the bands allows for stocks that move together | Open, waits for the owner |
+| [182](https://github.com/baclava684/AEGIS-project/pull/182) | Registry: the verdict on the bands allows for stocks that move together | Merged `fc49bbd` from the account of the owner |
 | [183](https://github.com/baclava684/AEGIS-project/pull/183) | Model: a layer gains weight when it does better than chance, and each result counts once | Open, waits for the owner |
 | [184](https://github.com/baclava684/AEGIS-project/pull/184) | Synchronising the notes freezes the application half as long | Open, waits for the owner |

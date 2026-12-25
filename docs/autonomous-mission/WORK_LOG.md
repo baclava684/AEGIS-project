@@ -158,3 +158,5 @@
 - 23:49 PR 183 (weights of the layers) opened. 180, 182 and 183 wait for the owner.
 - 23:55 Two parts that the audit had not read, compared with reference libraries. The 157 indicators of `alpha158.js` against pandas: 58,445 values, no gap (`CORD60` is empty on both sides, because of days without volume). GARCH against the Python package `arch` on 24 simulated series: volatility for the next day within 2 % on the series of 1,250 days, up to 18 % apart on those of 250, where the model is hardly determined. The application does not use this function. Nothing to correct.
 - 25 December, 00:05 PR 184: the synchronisation of the notes reads the forecasts a few at a time. Longest freeze about 1.0 → 0.5 s with 48 stocks; 48,224 notes of three databases identical. A trap avoided: `sources_json` looks unused by the notes, but the check of a verified close reads it; leaving this column out would have changed what the notes say.
+- 23:56 (24 December) PR 182, then 180, merged into `main` from the account of the owner, not by this session. `main` `0e0e8a1`, delivered. Seen at 00:05.
+- 00:07 183 and 184 assembled with this `main`: full run green.
