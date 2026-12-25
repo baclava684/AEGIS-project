@@ -1421,7 +1421,7 @@ paths:
       summary: Discord observatory (sources, Bayesian-scored contributors, forecasts)
       description: Extraction confidence is not a probability of success; Discord Brier scores are null. Unattested results or results requiring review are excluded from the ranking.
       responses:
-        "200": { description: "Discord data" }
+        "200": { description: "Discord data. Each forecast says in `not_counted` why it counts neither for its author nor for a forecast: demo, no_direction, no_deadline, price_not_in_message, other_stock, price_to_check or result_not_attested; null when it counts" }
   /api/v1/discord/ingest:
     post:
       summary: Extract and normalize a forecast from an authorized Discord message

@@ -165,11 +165,12 @@ test('macroGlobal : 8 parseurs zero-key officiels + fetchGlobalMacroBundle paral
   // Orchestration parallèle avec mocks réseau
   const { db, close } = makeTempDb();
   try {
+    const effectiveDate = new Date().toISOString().slice(0, 10);
     const fakeFetch = async (url) => {
       const u = String(url);
       if (u.includes('worldbank')) return new Response(JSON.stringify([{}, [{ countryiso3code: 'EMU', date: '2025', value: 1.4, indicator: { id: 'NY.GDP.MKTP.KD.ZG' } }, { countryiso3code: 'USA', date: '2025', value: 2.3, indicator: { id: 'NY.GDP.MKTP.KD.ZG' } }]]), { status: 200 });
-      if (u.includes('/sofr/')) return new Response(JSON.stringify({ refRates: [{ effectiveDate: '2026-12-15', type: 'SOFR', percentRate: 4.55 }] }), { status: 200 });
-      if (u.includes('/effr/')) return new Response(JSON.stringify({ refRates: [{ effectiveDate: '2026-12-15', type: 'EFFR', percentRate: 4.30 }] }), { status: 200 });
+      if (u.includes('/sofr/')) return new Response(JSON.stringify({ refRates: [{ effectiveDate, type: 'SOFR', percentRate: 4.55 }] }), { status: 200 });
+      if (u.includes('/effr/')) return new Response(JSON.stringify({ refRates: [{ effectiveDate, type: 'EFFR', percentRate: 4.30 }] }), { status: 200 });
       if (u.includes('imf.org')) return new Response(JSON.stringify({ values: { NGDP_RPCH: { FRA: { 2025: 1.0 } } } }), { status: 200 });
       if (u.includes('bis.org')) return new Response('REF_AREA,TIME_PERIOD,OBS_VALUE\nUS,2026-11,4.5', { status: 200 });
       if (u.includes('oecd.org')) return new Response('REF_AREA,TIME_PERIOD,OBS_VALUE\nG4E,2026-11,100.6', { status: 200 });
