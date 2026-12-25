@@ -70,7 +70,7 @@ export function buildScenario(seed, forced = {}) {
     insert('contributors', { id: 'contrib', handle: 'analyst', server: 'Check', ...base }); const attestedCall = expectedClosingDate(day(shift(now, -60)), { ticker: 'AAA.PA' });
     const call = (id, extra) => insert('discord_forecasts', { id, raw_text: 'AAA.PA long à 100', author: 'analyst', posted_at: shift(now, -120), ticker: 'AAA.PA', direction: 'bull', reference_price: 100, target_price: 110, deadline: day(shift(now, -60)), extraction_confidence: 0.9, needs_human_review: 0, ...base, ...extra });
     for (let i = 0; i < calls; i += 1) call(`call_${i}`, { status: 'réalisée', resolved_price: chance(0.8) ? 120 : 90, outcome_quote_date: attestedCall, outcome_quote_source: 'fixture:check', outcome_quote_verified_at: `${attestedCall}T18:00:00Z`, outcome_quote_verification: 'check', updated: `${attestedCall}T19:00:00Z` });
-    for (let i = 0; i < pick([1, 3]); i += 1) call(`open_${i}`, { status: 'open', ticker, posted_at: shift(now, -2 - i), deadline: day(shift(now, 30)), direction: complete ? (mood > 0 ? 'bull' : 'bear') : pick(['bull', 'bear']) });
+    for (let i = 0; i < pick([1, 3]); i += 1) call(`open_${i}`, { status: 'open', raw_text: `${ticker} long à 100`, ticker, posted_at: shift(now, -2 - i), deadline: day(shift(now, 30)), direction: complete ? (mood > 0 ? 'bull' : 'bear') : pick(['bull', 'bear']) });
   }
   if (chance(0.4)) insert('quote_consensus', { ticker, quote_date: day(now), consensus_close: reference, spread_bps: 12, providers_count: 3, valid_count: 2, outliers_count: 1, confidence: 0.8, contributing_json: '[]', status: pick(['consensus', 'single_source', 'disputed']), computed_at: now });
 

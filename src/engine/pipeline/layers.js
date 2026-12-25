@@ -3,7 +3,7 @@
  * ou null si la couche ne peut pas être évaluée. Aucune ne connaît les autres.
  */
 import { HIGH_YIELD_THRESHOLD_PCT, paidOverTwelveMonths } from '../dividends.js';
-import { getVerifiedContributorScore, hasExplicitReferencePrice } from '../discord.js';
+import { getVerifiedContributorScore, matchesItsMessage } from '../discord.js';
 import { filingCurrency, marketDate } from '../marketQuotes.js';
 import { inSharesOf } from '../stockSplits.js';
 import { sameYearBefore } from '../yearBefore.js';
@@ -177,7 +177,7 @@ function regulation({ run, inputs: { recentNews } }) {
 /** Un signal Discord compte seulement s'il est explicite, relu, encore valable, réel, et si son auteur a fait ses preuves. */
 function isEligibleCall(d, { nowMs, now, timezone }) {
   const proven = d.n_resolved >= 20 && d.layer_weight > 0;
-  const explicit = d.needs_human_review === 0 && ['bull', 'bear'].includes(d.direction) && hasExplicitReferencePrice(d);
+  const explicit = d.needs_human_review === 0 && ['bull', 'bear'].includes(d.direction) && matchesItsMessage(d);
   const current = Number.isFinite(Date.parse(d.posted_at)) && Date.parse(d.posted_at) <= nowMs && d.deadline >= marketDate(now, timezone);
   return proven && explicit && current && !/seed:|demo|démonstration/i.test(d.source || '');
 }
