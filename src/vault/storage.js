@@ -54,16 +54,25 @@ export function normalizeVaultRelPath(relPath) {
 // ---------------------------------------------------------------------------
 // Mode 1 — système de fichiers
 // ---------------------------------------------------------------------------
+/** Mark of this computer in the locks it writes: the number of a program means nothing elsewhere. */
+const COMPUTER = crypto.createHash('sha256').update(os.hostname()).digest('hex').slice(0, 12);
+export const newLock = () => `${process.pid}:${Date.now()}:${COMPUTER}${crypto.randomBytes(12).toString('hex')}`;
+/** Whether a lock was written on this computer. `null`: it carries no mark, as those of the versions before this one. */
+export function isLockFromHere(text) {
+  const mark = /^\d+:\d+:([0-9a-f]{12})[0-9a-f]{24}$/.exec(String(text).trim())?.[1];
+  return mark ? mark === COMPUTER : null;
+}
+
 /**
- * A lock whose writer, on this computer, is gone: its program is dead, or the lock is older than the start of the machine (the number of the program may have been given to another one
- * since), and it is at least `staleMs` old. A lock with our own number is an old one too: this process looks at its own locks before this one.
+ * A lock whose writer, on this computer, is gone, and at least `staleMs` old. Its program is dead; or the lock is older than the start of the machine, or, with our own number, than
+ * the start of this process: the number was given again since. In a container, where the application always has the same one, such a lock was never taken again.
  * @returns {boolean | null} `null` when the text is not that of a lock
  */
 export function isAbandonedLock(text, staleMs) {
   const [, pid, stamp] = (/^(\d+):(\d+):[A-Za-z0-9]+$/.exec(String(text).trim()) ?? []).map(Number);
   if (!stamp) return null;
   if (Date.now() - stamp < staleMs) return false;
-  if (pid === process.pid || stamp < Date.now() - os.uptime() * 1000 - 60_000) return true;
+  if (stamp < Date.now() - os.uptime() * 1000 - 60_000 || (pid === process.pid && stamp < performance.timeOrigin)) return true;
   if (!(pid > 0)) return false;
   try { process.kill(pid, 0); return false; } catch (err) { return err.code === 'ESRCH'; }
 }
@@ -288,7 +297,7 @@ export class RestVaultStorage {
     this.requestImpl = requestImpl;
     this.lastFailed = false;
     if (!this.baseUrl) throw new Error('OBSIDIAN_REST_URL is required for the vault’s REST mode.');
-    /** Obsidian on this computer: who wrote a lock there can be looked up, as in a folder. */
+    /** Obsidian on this computer: so was the program that wrote a lock without mark there. */
     this.local = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(this.baseUrl);
     // Agent dédié SANS keep-alive : après un redémarrage du plugin, un socket poolé réutilisé
     // échouerait en « socket hang up » au lieu de retenter proprement sur une connexion neuve.
