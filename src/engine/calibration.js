@@ -70,45 +70,54 @@ export function fitPlattCalibrator(samples, { regularization = 8, minSamples = 2
     return loss + regularization * ((a - 1) ** 2 + b * b);
   };
 
-  let a = 1;
-  let b = 0;
-  for (let iteration = 0; iteration < 60; iteration += 1) {
-    let gradientA = 2 * regularization * (a - 1);
-    let gradientB = 2 * regularization * b;
-    let hessianAA = 2 * regularization;
-    let hessianAB = 0;
-    let hessianBB = 2 * regularization;
-    for (let index = 0; index < clean.length; index += 1) {
-      const prediction = sigmoid(a * x[index] + b);
-      const information = weights[index] * Math.max(1e-9, prediction * (1 - prediction));
-      const residual = prediction - y[index];
-      gradientA += weights[index] * residual * x[index];
-      gradientB += weights[index] * residual;
-      hessianAA += information * x[index] * x[index];
-      hessianAB += information * x[index];
-      hessianBB += information;
-    }
-    const determinant = hessianAA * hessianBB - hessianAB * hessianAB;
-    if (!(Math.abs(determinant) > 1e-12)) break;
-    let stepA = (hessianBB * gradientA - hessianAB * gradientB) / determinant;
-    let stepB = (hessianAA * gradientB - hessianAB * gradientA) / determinant;
-    stepA = clamp(stepA, -0.5, 0.5);
-    stepB = clamp(stepB, -0.75, 0.75);
-    const currentObjective = objective(a, b);
-    let learningRate = 1;
-    let accepted = false;
-    while (learningRate >= 1 / 64) {
-      const candidateA = clamp(a - learningRate * stepA, 0, 4);
-      const candidateB = clamp(b - learningRate * stepB, -3, 3);
-      if (objective(candidateA, candidateB) <= currentObjective) {
-        a = candidateA;
-        b = candidateB;
-        accepted = true;
-        break;
+  /** Newton's method on `a` and `b`, or on one of them when the other is held on a bound. The loss is convex: there is one minimum. */
+  const minimize = (startA, startB, { holdA = false, holdB = false } = {}) => {
+    let a = startA;
+    let b = startB;
+    for (let iteration = 0; iteration < 60; iteration += 1) {
+      let gradientA = 2 * regularization * (a - 1);
+      let gradientB = 2 * regularization * b;
+      let hessianAA = 2 * regularization;
+      let hessianAB = 0;
+      let hessianBB = 2 * regularization;
+      for (let index = 0; index < clean.length; index += 1) {
+        const prediction = sigmoid(a * x[index] + b);
+        const information = weights[index] * Math.max(1e-9, prediction * (1 - prediction));
+        const residual = prediction - y[index];
+        gradientA += weights[index] * residual * x[index];
+        gradientB += weights[index] * residual;
+        hessianAA += information * x[index] * x[index];
+        hessianAB += information * x[index];
+        hessianBB += information;
       }
-      learningRate /= 2;
+      if (holdA) { gradientA = 0; hessianAB = 0; }
+      if (holdB) { gradientB = 0; hessianAB = 0; }
+      const determinant = hessianAA * hessianBB - hessianAB * hessianAB;
+      if (!(Math.abs(determinant) > 1e-12)) break;
+      const newtonA = (hessianBB * gradientA - hessianAB * gradientB) / determinant;
+      const newtonB = (hessianAA * gradientB - hessianAB * gradientA) / determinant;
+      // At most 0.5 on `a` and 0.75 on `b`, in the same direction: cut one by one, they can point to where the loss grows, and the search stopped at its first step.
+      const excess = Math.max(1, Math.abs(newtonA) / 0.5, Math.abs(newtonB) / 0.75);
+      const [stepA, stepB] = [newtonA / excess, newtonB / excess];
+      const currentObjective = objective(a, b);
+      let learningRate = 1;
+      while (learningRate >= 1 / 64 && !(objective(a - learningRate * stepA, b - learningRate * stepB) <= currentObjective)) learningRate /= 2;
+      if (learningRate < 1 / 64) break;
+      a -= learningRate * stepA;
+      b -= learningRate * stepB;
+      if (learningRate * (Math.abs(stepA) + Math.abs(stepB)) < 1e-8) break;
     }
-    if (!accepted || Math.abs(learningRate * stepA) + Math.abs(learningRate * stepB) < 1e-8) break;
+    return [a, b];
+  };
+
+  let [a, b] = minimize(1, 0);
+  const [boundA, boundB] = [clamp(a, 0, 4), clamp(b, -3, 3)];
+  if (boundA !== a || boundB !== b) {
+    // Outside its bounds, the best allowed point is on one of them, where the other parameter has a best value of its own: cutting both would leave it beside.
+    const sides = [];
+    if (boundA !== a) sides.push([boundA, clamp(minimize(boundA, boundB, { holdA: true })[1], -3, 3)]);
+    if (boundB !== b) sides.push([clamp(minimize(boundA, boundB, { holdB: true })[0], 0, 4), boundB]);
+    [a, b] = sides.reduce((best, side) => (objective(...side) < objective(...best) ? side : best));
   }
 
   const strength = clean.length / (clean.length + 25);
