@@ -5,6 +5,7 @@ import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
+import { assertRoomForBackup } from './driveRoom.js';
 import { compressOlder, isCompressed, readNote } from './compressedCopy.js';
 
 /**
@@ -38,7 +39,7 @@ export function verifyDatabase(filename) {
 
 /** La vérification en lecture seule d'une base WAL laisse des fichiers annexes vides : les retirer avec le temporaire. */
 function removeTemporary(file) {
-  for (const suffix of ['', '-wal', '-shm']) fs.rmSync(`${file}${suffix}`, { force: true });
+  for (const suffix of ['', '-wal', '-shm', '-journal']) fs.rmSync(`${file}${suffix}`, { force: true });
 }
 
 /** Snapshot SQLite cohérent même en mode WAL, fichier privé et vérifié avant publication. */
@@ -49,6 +50,7 @@ export async function backupDatabase(db, backupDir, { now = new Date() } = {}) {
   const name = `aegis-${stamp}-${crypto.randomBytes(4).toString('hex')}.sqlite`;
   const dest = path.join(dir, name);
   const temp = `${dest}.part`;
+  assertRoomForBackup(db, dir);
   try {
     await backup(db, temp);
     fs.chmodSync(temp, 0o600);
@@ -227,7 +229,8 @@ export function pruneBackups(backupDir, { keepLast = 14, protect = null, now = n
   });
   const removedPartial = [];
   for (const e of entries) {
-    if (!e.name.endsWith('.part') || !SNAPSHOT_PATTERN.test(e.name.slice(0, -'.part'.length))) continue;
+    const partial = e.name.match(/^(.+)\.part(?:-journal)?$/)?.[1]; // the journal of a copy that the drive could not hold
+    if (!partial || !SNAPSHOT_PATTERN.test(partial)) continue;
     const age = now.getTime() - fs.statSync(path.join(dir, e.name)).mtimeMs;
     if (age > 86_400_000) { fs.rmSync(path.join(dir, e.name), { force: true }); removedPartial.push(e.name); }
   }

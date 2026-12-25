@@ -155,7 +155,7 @@ export function persistPolitical(db, items, { catalogSnapshot = false } = {}) {
     db.exec('RELEASE political_import');
     return items.length;
   } catch (err) {
-    db.exec('ROLLBACK TO political_import'); db.exec('RELEASE political_import'); throw err;
+    if (db.isTransaction) { db.exec('ROLLBACK TO political_import'); db.exec('RELEASE political_import'); } throw err;
   }
 }
 

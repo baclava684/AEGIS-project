@@ -1,3 +1,4 @@
+import { rollBack } from '../db/transaction.js';
 /**
  * Suivi persistant des appels et garde-fous de quota par fournisseur (migration 025).
  * Les plafonds gratuits reflètent les pages de tarification consultées le 2026-12-16 ;
@@ -142,7 +143,7 @@ export function consumeProviderQuota(db, providerId, { cost = 1, now = new Date(
           ? Math.floor(limit * (1 - Math.max(0, Math.min(0.8, reserveRatio))))
           : limit;
         if (current + cost > effective) {
-          if (ownTx) db.exec('ROLLBACK');
+          if (ownTx) rollBack(db);
           const err = new Error(`Local quota reached for ${providerId} (${current}/${limit} per ${kind === 'minute' ? 'minute' : 'day'}).`);
           err.code = 'PROVIDER_QUOTA_EXCEEDED';
           err.statusCode = 429;
@@ -153,7 +154,7 @@ export function consumeProviderQuota(db, providerId, { cost = 1, now = new Date(
     if (useHourly && spec.hour !== null && spec.hour !== undefined) {
       const hrCur = db.prepare('SELECT request_count FROM provider_hourly_usage WHERE provider_id = ? AND hour_key = ?').get(providerId, hrK)?.request_count || 0;
       if (hrCur + cost > spec.hour) {
-        if (ownTx) db.exec('ROLLBACK');
+        if (ownTx) rollBack(db);
         const err = new Error(`Local quota reached for ${providerId} (${hrCur}/${spec.hour} per hour).`);
         err.code = 'PROVIDER_QUOTA_EXCEEDED';
         err.statusCode = 429;
@@ -176,7 +177,7 @@ export function consumeProviderQuota(db, providerId, { cost = 1, now = new Date(
     if (ownTx) db.exec('COMMIT');
     return { tracked: true, allowed: true, provider_id: providerId, cost };
   } catch (err) {
-    if (ownTx && db.isTransaction) db.exec('ROLLBACK');
+    if (ownTx) rollBack(db);
     throw err;
   }
 }

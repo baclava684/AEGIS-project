@@ -24,6 +24,7 @@ import { empiricalIntervalCalibration } from './calibration.js';
 import { FORECAST_HORIZON_DAYS } from './horizons.js';
 import { DECISION_POLICY } from './intelligence/decision.js';
 import { arithmeticMean } from './statistics.js';
+import { rollBack } from '../db/transaction.js';
 
 export const WALK_FORWARD_VERSION = `${FORECAST_MODEL.name}@${FORECAST_MODEL.version}/wf-2`;
 // Variation d'une séance au-delà de ×2,5 (ou ÷2,5) : rupture probable d'opération sur titres (regroupement,
@@ -169,7 +170,7 @@ export async function runWalkForwardValidation(db, { horizon = '3M', now = new D
         excluded_corporate_action_windows: excludedBreaks, tickers_with_breaks: tickersWithBreaks }));
     db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
+    rollBack(db);
     throw err;
   }
   return { run_id: runId, tickers: list.length, ...summary, excluded_corporate_action_windows: excludedBreaks, tickers_with_breaks: tickersWithBreaks.length, duration_ms: Date.now() - started };
