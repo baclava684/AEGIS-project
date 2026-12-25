@@ -160,7 +160,7 @@
     "rule": "Italian financial transaction tax on shares of Italian companies bought on a regulated market. The exemption of companies below 500 million euros is not applied: no list of them is stored here.",
     "rates": [
       {
-        "from": "2013-03-01",
+        "from": "2014-01-01",
         "bps": 10
       },
       {

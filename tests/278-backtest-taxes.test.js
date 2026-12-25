@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PURCHASE_TAX_LIMIT, historicalBacktest } from '../src/engine/backtest.js';
 import { runBacktestSweep } from '../src/engine/backtestSweep.js';
 import { purchaseTax } from '../src/engine/purchaseTax.js';
+import { proposeStrategy } from '../src/engine/strategies.js';
 import { STORED_TEXTS } from '../src/storedTexts.js';
 import { addBar, addCompany, freshDb, sessions } from './helpers/market-fixture.js';
 
@@ -44,6 +45,10 @@ test('Rebalancing: only what is bought is taxed, at the rate of that day', (t) =
   assert.equal(taxed.methodology.risk_metrics.purchase_tax_pct, Number((0.2 + 100 / 6 * 0.004).toFixed(4)));
   // The other way round, the taxed share is the one that is sold: nothing more is due.
   const sold = curve({ 'A.PA': ISIN.DUTCH, 'B.PA': ISIN.LISTED }); assert.deepEqual([sold.curve, sold.methodology.risk_metrics.purchase_tax_pct], [[100, 74.85, 74.85], 0.2]);
+  // The rate can change between two purchases: 0.3 % at the start, 0.4 % for what is bought on 1 April 2025.
+  const crossing = market(t, { 'A.PA': ISIN.LISTED, 'B.PA': ISIN.DUTCH }, ['2025-03-28', '2025-03-31', '2025-04-01'], (ticker, i) => (ticker === 'A.PA' && i >= 1 ? 5 : 10));
+  const seen = trial(crossing, { 'A.PA': 0.5, 'B.PA': 0.5 }, { now: new Date('2025-04-02T10:00:00Z'), rebalance: 'monthly' }); const before = 99.85 * 0.75;
+  assert.deepEqual([seen.curve, seen.methodology.risk_metrics.purchase_tax_pct], [[100, Number(before.toFixed(4)), Number((before - (before / 6) * 0.004).toFixed(4))], Number((0.15 + 100 / 6 * 0.004).toFixed(4))]);
   // An Italian share bought before 2026 paid 0.1 %.
   const early = market(t, { 'A.PA': ISIN.ITALIAN }, ['2025-12-29', '2025-12-30', '2026-01-02']); assert.deepEqual(trial(early, { 'A.PA': 1 }).curve, [100, 99.9, 99.9]);
 });
@@ -66,4 +71,12 @@ test('The Sweep counts them in every configuration and in both references, and s
   for (const { rebalance, metrics } of configs) assert.ok(lost(rebalance, metrics) > 0.35, `${rebalance}: ${lost(rebalance, metrics)}`);
   assert.ok(lost('none', baselines[0].buy_and_hold) > 0.35); assert.ok(lost('monthly', baselines[0].equal_weight_monthly) > 0.35);
   for (const text of limitations) assert.ok(STORED_TEXTS[text], text);
+});
+
+test('A strategy proposed by the application counts them, with fees and a rebalancing every quarter', async (t) => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10); const db = market(t, { 'A.PA': ISIN.LISTED, 'B.PA': ISIN.DUTCH, 'C.PA': ISIN.EXEMPT }, sessions(300, yesterday), (ticker, i) => 10 + ((i * (ticker.charCodeAt(0) - 60)) % 11) * 0.05);
+  await proposeStrategy(db, null, { name: 'x', horizon: '1A' });
+  const { frequency, transaction_cost_bps: fees, purchase_taxes: taxes } = JSON.parse(db.prepare('SELECT methodology_json FROM strategy_backtests').get().methodology_json).rebalancing;
+  assert.deepEqual([frequency, fees], ['quarterly', 10]); assert.ok(taxes.length >= 2);
+  for (const { ticker, bps, status } of taxes) assert.deepEqual([bps > 0, status], { 'A.PA': [true, 'listed'], 'B.PA': [false, 'none'], 'C.PA': [false, 'exempt'] }[ticker], ticker);
 });
