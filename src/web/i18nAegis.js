@@ -182,7 +182,7 @@ const ROWS = [
   ['desktop.update.latest', 'AEGIS est à jour.', 'AEGIS is up to date.'],
   ['desktop.update.unpublished', 'Aucune version vérifiée n’est encore publiée. AEGIS garde la version actuelle.', 'No checked version is published yet. AEGIS keeps the current one.'],
   ['desktop.update.ready', 'Nouvelle version prête : elle sera en place au prochain lancement.', 'New version ready: it will be in place at the next launch.'],
-  ['desktop.update.refused', 'La dernière version du dépôt ne démarre pas. AEGIS garde la version actuelle et attend la suivante.', 'The latest version of the repository does not start. AEGIS keeps the current one and waits for the next.'],
+  ['desktop.update.refused', 'La dernière version n’a pas démarré lors de son essai sur cet ordinateur. AEGIS garde la version actuelle ; une vérification relance l’essai.', 'The latest version did not start when it was tried on this computer. AEGIS keeps the current one; checking again tries it again.'],
   ['desktop.update.installer', 'La dernière version demande un nouvel installeur, à télécharger depuis la page du projet.', 'The latest version needs a new installer, to download from the project page.'],
   ['desktop.update.signin', 'GitHub demande une connexion : le dépôt est privé ou la session a expiré.', 'GitHub asks you to sign in: the repository is private or the session has expired.'],
   ['desktop.update.nogit', 'Git est absent de cet ordinateur. Installez-le depuis git-scm.com, puis vérifiez à nouveau.', 'Git is missing on this computer. Install it from git-scm.com, then check again.'],

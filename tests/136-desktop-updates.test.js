@@ -50,14 +50,28 @@ test('Updates: a new commit is downloaded, tried, then used at the next start', 
   } finally { x.clean(); }
 });
 
-test('Updates: a version that does not start is refused once and for all, the next one is taken', async () => {
+test('Updates: a version that does not start is refused after three checks, the next one is taken', async () => {
   const x = setup({ tryOut: async (folder) => { if (/broken/.test(fs.readFileSync(path.join(folder, 'src/server.js'), 'utf8'))) throw new Error('boom'); } });
   try {
     const up = x.updater(); x.put('src/server.js', 'broken'); const bad = x.commit('bad');
-    assert.equal(await up.check(), 'refused'); assert.match(x.logs.at(-1), /refused: boom/); assert.equal(x.start(), null, 'packaged version kept');
-    assert.deepEqual(x.versions.read().failed, [bad]); assert.equal(fs.existsSync(x.versions.folder(bad)), false);
-    assert.equal(await up.check(), 'refused');
+    assert.equal(await up.check(), 'refused'); assert.match(x.logs.at(-1), /refused, check 1 of 3: boom/); assert.equal(x.start(), null, 'packaged version kept');
+    assert.deepEqual(x.versions.read().failed, [], 'one check may have met a chance'); assert.equal(fs.existsSync(x.versions.folder(bad)), false);
+    await up.check(); assert.equal(await up.check(), 'refused'); assert.deepEqual(x.versions.read().failed, [bad]); const said = x.logs.length;
+    assert.equal(await up.check(), 'refused'); assert.equal(x.logs.length, said, 'not tried any more');
     x.put('src/server.js', 'fixed'); x.commit('good'); assert.equal(await up.check(), 'ready');
+  } finally { x.clean(); }
+});
+
+/** Seen with the application published on 23 December 2026: once out of six, the check of a good version ended without a word, and that version was refused for ever. */
+test('Updates: a good version that meets a chance is tried again; the user can ask for it', async () => {
+  let failures = 1; const x = setup({ tryOut: async () => { if (failures > 0) { failures -= 1; throw new Error('no answer (exit code 139)'); } } });
+  try {
+    const up = x.updater(); x.put('desktop/main.js', '// v2\n'); const second = x.commit('v2'); assert.equal(await up.check(), 'refused'); assert.equal(await up.check(), 'ready');
+    assert.deepEqual([x.versions.read().pending, x.versions.read().tries, x.versions.read().failed], [second, {}, []]); const good = x.start(); x.versions.confirm();
+    failures = 3; x.put('desktop/main.js', '// v3\n'); const third = x.commit('v3'); for (let i = 0; i < 4; i += 1) assert.equal(await up.check(), 'refused'); assert.deepEqual(x.versions.read().failed, [third]);
+    assert.equal(await up.check({ interactive: true }), 'ready', 'the button tries again'); assert.deepEqual(x.versions.read().failed, []); const next = x.start(); assert.notEqual(next, good);
+    // It really started and never displayed its interface: the button does not bring it back.
+    x.start(); assert.equal(x.start(), good); assert.equal(await up.check({ interactive: true }), 'refused');
   } finally { x.clean(); }
 });
 

@@ -19,7 +19,12 @@ export const BRANCH = 'stable';
 const LEFT_OUT = ['promo', 'tests', 'assets/promo*', '.github', 'third_party'];
 /** Unconfirmed starts allowed before a version is judged broken: one may simply have been closed too early. */
 const MAX_STARTS = 2;
-const EMPTY = Object.freeze({ bundled: null, shell: 1, current: null, previous: null, pending: null, trial: null, failed: [], info: {}, checkedAt: null });
+/**
+ * Checks a version must fail before it is judged broken. The published application was run as a new user does: once out of six, the first check of a good version died without a word, and that
+ * version was refused for ever. On a computer whose last update meets that chance, nothing new would come any more.
+ */
+const MAX_TRIES = 3;
+const EMPTY = Object.freeze({ bundled: null, shell: 1, current: null, previous: null, pending: null, trial: null, failed: [], tries: {}, info: {}, checkedAt: null });
 const isSha = (v) => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v);
 
 /** Which version runs, which one waits, which ones failed. */
@@ -34,7 +39,7 @@ export class Versions {
     return {
       ...EMPTY, ...s, current: usable(s.current), previous: usable(s.previous), pending: usable(s.pending),
       trial: isSha(s.trial?.sha) ? { sha: s.trial.sha, starts: Number(s.trial.starts) || 0 } : null,
-      failed: Array.isArray(s.failed) ? s.failed.filter(isSha).slice(-20) : [], info: s.info && typeof s.info === 'object' ? s.info : {},
+      failed: Array.isArray(s.failed) ? s.failed.filter(isSha).slice(-20) : [], tries: Object.fromEntries(Object.entries(s.tries ?? {}).filter(([sha, n]) => isSha(sha) && Number.isInteger(n))), info: s.info && typeof s.info === 'object' ? s.info : {},
     };
   }
 
@@ -170,7 +175,8 @@ export class Updater {
     const stay = () => { if (s.pending) this.versions.write({ pending: null }); return 'latest'; };
     if (remote === s.pending) return 'ready';
     if (remote === running) return stay();
-    if (s.failed.includes(remote)) return s.pending ? 'ready' : 'refused';
+    // Asked for by the user, a version refused by its check is tried again; one that really started and failed on this computer is not.
+    if (s.failed.includes(remote) && !(interactive && s.tries[remote])) return s.pending ? 'ready' : 'refused';
 
     this.status = 'downloading';
     // The whole commit at once, then only what changed: a partial clone would ask GitHub for the files one by one.
@@ -200,11 +206,12 @@ export class Updater {
     this.status = 'testing';
     try { await this.tryOut(final); } catch (err) {
       if (this.stop.signal.aborted) throw err;
-      this.log('error', `Update ${remote.slice(0, 7)} refused: ${err.message}`);
-      this.versions.write({ failed: [...s.failed, remote] }); this.versions.prune();
+      const tries = (s.tries[remote] ?? 0) + 1;
+      this.log('error', `Update ${remote.slice(0, 7)} refused, check ${tries}${tries < MAX_TRIES ? ` of ${MAX_TRIES}` : ''}: ${err.message}`);
+      this.versions.write({ tries: { [remote]: tries }, failed: tries < MAX_TRIES || s.failed.includes(remote) ? s.failed : [...s.failed, remote] }); this.versions.prune();
       return s.pending ? 'ready' : 'refused';
     }
-    this.versions.write({ pending: remote, info: { ...s.info, [remote]: { date, title: title.slice(0, 200) } } }); this.versions.prune();
+    this.versions.write({ pending: remote, tries: {}, failed: s.failed.filter((sha) => sha !== remote), info: { ...s.info, [remote]: { date, title: title.slice(0, 200) } } }); this.versions.prune();
     this.log('info', `Update ${remote.slice(0, 7)} ready: ${title}`);
     return 'ready';
   }
