@@ -41,6 +41,8 @@ test('Without a dividend, or when the sources do not agree, nothing is said abou
 test('Two sources that agree count once, two payments of one source are added', (t) => {
   near(detachedDividend(setup(t, { dividends: [[1.56, 'EUR', 'live:yahoo-dividends'], [1.56, 'EUR', 'eodhd:dividends']] }).db, T, EVE, DAY).amount, 1.56);
   near(detachedDividend(setup(t, { dividends: [[0.06, 'EUR', 'live:yahoo-dividends'], [1.5, 'EUR', 'live:yahoo-dividends']] }).db, T, EVE, DAY).amount, 1.56);
+  assert.equal(detachedDividend(setup(t, { dividends: [[1, 'EUR', 'live:yahoo-dividends', days.at(-3)], [1, 'EUR', 'eodhd:dividends', days.at(-4)]] }).db, T, days.at(-6), DAY), null, 'one payment, dated differently by two sources');
+  near(detachedDividend(setup(t, { dividends: [[1, 'EUR', 'live:yahoo-dividends', days.at(-3)], [0.5, 'EUR', 'live:yahoo-dividends', days.at(-4)]] }).db, T, days.at(-6), DAY).amount, 1.5);
   // After a later split, the stored prices are divided: only a source that divides its dividends too can be compared with them.
   const { db } = setup(t, { dividends: [[1.56, 'EUR', 'eodhd:dividends']] }); db.prepare("INSERT INTO stock_splits (ticker, ex_date, ratio, source, detected_at) VALUES (?, '2026-09-01', 2, 'x', 'x')").run(T); assert.equal(detachedDividend(db, T, EVE, DAY), null);
 });
@@ -53,12 +55,14 @@ test('Largest moves and gaps: the same mark, and the ranking stays the one of th
 
 test('Alerts on documents and jobs: who, what, when', () => {
   const tell = (kind, payload) => alertFacts({ kind, ticker: T, date: DAY, summary: 'note', payload: { note: 'Note.', ...payload } });
-  assert.equal(tell('insider_filing', { owners: [{ name: 'A. Martin', title: 'CFO' }, { name: 'B. Lee', title: null }], codes: ['P'] }), 'A. Martin (CFO); B. Lee. Transaction codes: P. Note.');
-  assert.equal(tell('political_transaction', { disclosures: [{ person: 'C. Roy', transaction_type: 'purchase', transaction_date: '2026-06-01', amount_range: { min: 1000, max: 15000, currency: 'USD' } }] }), 'C. Roy: purchase on 2026-06-01, 1000 to 15000 USD. Note.');
-  assert.equal(tell('regulatory_publication', { publications: ['a', 'b', 'c', 'd', 'e'].map((title) => ({ title })) }), 'a; b; c; and 2 more. Note.');
+  assert.equal(tell('insider_filing', { owners: [{ name: 'A. Martin', title: 'CFO' }, { name: 'B. Lee', title: null }], owner_count: 2, codes: ['P', 'S'], filing_dates: { from: DAY, to: DAY }, transaction_dates: { from: '2026-06-18', to: '2026-06-19' } }), 'A. Martin (CFO); B. Lee. Filed on 2026-06-23, for transactions of 2026-06-18 to 2026-06-19, codes P, S. Note.');
+  assert.match(tell('insider_cluster', { owners: Array.from({ length: 20 }, (_, i) => ({ name: `N${i}` })), owner_count: 30, codes: ['P'], filing_dates: { from: DAY, to: DAY }, transaction_dates: { from: DAY, to: DAY } }), /^N0; N1; N2; and 27 more\./, 'the event keeps twenty names of the thirty');
+  assert.equal(tell('political_transaction', { disclosures: [{ person: 'C. Roy', transaction_type: 'purchase', transaction_date: '2026-06-01', amount_range: { min: 1000, max: 15000, currency: 'USD' } }], count: 1 }), 'C. Roy: purchase on 2026-06-01, 1000 to 15000 USD. Published on 2026-06-23. Note.');
+  assert.equal(tell('regulatory_publication', { publications: ['a', 'b', 'c', 'd', 'e'].map((title) => ({ title })), count: 25 }), 'a; b; c; and 22 more. Published on 2026-06-23. Note.');
   assert.equal(tell('dividend_event', { amount: 1.56, currency: 'EUR', ex_date: DAY, days_until_ex: 4 }), '1.56 EUR, ex-dividend on 2026-06-23 (in 4 days). Note.');
   assert.equal(tell('dividend_event', { amount: null, sources: [{ source: 'x', amount: 1, currency: 'EUR' }, { source: 'y', amount: 2, currency: 'EUR' }], ex_date: DAY, days_until_ex: 4 }), 'x: 1 EUR; y: 2 EUR, ex-dividend on 2026-06-23 (in 4 days). Note.');
-  assert.equal(tell('disclosure_delay', { late: [{ who: 'C. Roy', delay_days: 60 }] }), 'C. Roy: 60 days. Note.');
+  assert.equal(tell('disclosure_delay', { late: [{ who: 'C. Roy', delay_days: 60 }], count: 1 }), 'C. Roy: 60 days. Filed on 2026-06-23. Note.');
+  assert.match(tell('price_cross', { measured: 1.2349, threshold: 1.235, close: 1.2349, previous_close: 1.2361, previous_date: EVE }), /^1\.2349 on .* after 1\.2361 on .* Level: 1\.235\.$/);
   assert.equal(tell('forecast_band_exit', { measured: 4.01, close: 4.01, forecast: { side: 'below', horizon: '3M', p10: 4.5, p90: 6.1 } }), '4.01 on 2026-06-23, below the interval of the 3M forecast (4.5 to 6.1). Note.');
   assert.equal(alertFacts({ kind: 'insider_filing', summary: 'An older event', payload: {} }), 'An older event'); assert.equal(alertFacts({ kind: 'volume_ratio' }), 'Event detected.'); assert.equal(alertFacts({ kind: 'price_cross', payload: { measured: 4.01, threshold: 5 } }), 'Measured 4.01, threshold 5.');
   const db = freshDb(); db.exec("INSERT INTO api_keys (id, name, key_hash, scopes_json, role, active, created) VALUES ('k', 'x', 'h', '[]', 'owner', 1, 'x'); INSERT INTO alert_rules (id, owner_key_id, name, kind, params_json, active, created_at, updated_at) VALUES ('j', 'k', 'j', 'job_health', '{}', 1, 'x', 'x')");
@@ -67,5 +71,9 @@ test('Alerts on documents and jobs: who, what, when', () => {
 
 test('Slack: a title that comes from a document cannot call a whole channel', () => {
   const { text } = formatWebhookPayload('slack', { kind: 'regulatory_publication', ticker: T, date: DAY, payload: { publications: [{ title: '<!channel> R&D <https://x.y|here>' }], note: 'Note.' } });
-  assert.equal(text, '*[AEGIS] BOL.PA — AMF publication*\n&lt;!channel&gt; R&amp;D &lt;https://x.y|here&gt;. Note.');
+  assert.equal(text, '*[AEGIS] BOL.PA — AMF publication*\n&lt;!channel&gt; R&amp;D &lt;https://x.y|here&gt;. Published on 2026-06-23. Note.');
+});
+
+test('Discord: a title cannot hide where a link leads', () => {
+  const { embeds: [{ description }] } = formatWebhookPayload('discord', { kind: 'regulatory_publication', ticker: T, date: DAY, payload: { publications: [{ title: 'Read [the notice](https://x.y)' }], note: 'Note.' } }); assert.equal(description, 'Read [the notice] (https://x.y). Published on 2026-06-23. Note.');
 });

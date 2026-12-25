@@ -153,7 +153,8 @@ A triggered alert is written in `alert_deliveries` (migration 043) for each acti
 The page Alerts shows how many alerts wait for each webhook.
 
 The message gives what was measured: the two closes and their dates, the change or the level, the threshold, the persons and the dates of a filing (`src/engine/alertText.js`). In the
-messages for Slack, `&`, `<` and `>` are escaped: a title that comes from a public document cannot call a whole channel. The generic format keeps its `summary` and its `payload` as before.
+messages for Slack, `&`, `<` and `>` are escaped: a title that comes from a public document cannot call a whole channel; in those
+for Discord, `[text](address)` is broken up, so that it cannot hide where it leads. The generic format keeps its `summary` and its `payload` as before.
 
 ## A fall that is a dividend
 

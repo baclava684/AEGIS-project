@@ -58,6 +58,8 @@ export function detachedDividend(db, ticker, after, upTo) {
   if (!rows.length) return null;
   const payments = consolidatePayments(rows); const currency = db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(ticker)?.currency;
   if (payments.some((p) => p.divergent || p.currency !== currency)) return null;
+  // Two days given by two sources: the same payment, dated differently, rather than two payments.
+  if (payments.length > 1 && !payments[0].sources.some(({ source }) => payments.every((p) => p.sources.some((s) => s.source === source)))) return null;
   return { amount: payments.reduce((sum, p) => sum + p.amount, 0), currency, ex_date: payments.at(-1).ex_date };
 }
 
