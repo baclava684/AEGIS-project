@@ -59,7 +59,7 @@
     "check:contracts": "node scripts/check-contracts.js && npm run check:docs",
     "check:docs": "node scripts/check-docs.js",
     "discover": "node scripts/discover.js",
-    "check:browser": "node scripts/check-browser.js",
+    "check:browser": "node --disable-warning=ExperimentalWarning scripts/check-browser.js",
     "check:secrets": "node scripts/check-secrets.js",
     "check:sources": "node scripts/check-sources.js",
     "oss:registry": "node scripts/oss-registry-refresh.js",

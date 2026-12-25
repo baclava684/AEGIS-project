@@ -1,11 +1,10 @@
-// Contrôle optionnel sur instance isolée : trois dépôts synthétiques needs_review.
-const fs=require('node:fs');const path=require('node:path');const {createRequire}=require('node:module');const assert=require('node:assert/strict');
-const tools=createRequire(path.join(process.env.BROWSER_TOOLS_DIR||process.cwd(),'package.json'));
-const {chromium:playwright}=tools('playwright-core');const chromium=tools('@sparticuz/chromium').default;
+// Contrôle de la file SEC, lancé par `npm run check:browser` (données : `fixtures.secQueue`).
+const fs=require('node:fs');const assert=require('node:assert/strict');
+const {launch,loadAxe,settled}=require('./support.cjs');
 const base=process.env.SEC_UI_BASE_URL,keyFile=process.env.SEC_UI_KEY_FILE;
 if(!base||!keyFile)throw Error('Isolated instance SEC_UI_BASE_URL and local key SEC_UI_KEY_FILE required.');
 (async()=>{
-  const browser=await playwright.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
+  const browser=await launch();
   const checks=[],errors=[];let reviewed=false;
   try {
     for(const width of [1440,390])for(const theme of ['light','dark']){
@@ -51,9 +50,9 @@ if(!base||!keyFile)throw Error('Isolated instance SEC_UI_BASE_URL and local key 
         assert.equal(await panel.locator('#sec-queue-review-form').count(),0);
         reviewed=true;
       }
-      await page.waitForFunction((value)=>getComputedStyle(document.body).color===(value==='light'?'rgb(11, 14, 17)':'rgb(242, 245, 246)'),theme);
+      await settled(page);
       await page.waitForTimeout(350);
-      await page.evaluate(fs.readFileSync(tools.resolve('axe-core/axe.min.js'),'utf8'));
+      await loadAxe(page);
       const axe=await page.evaluate(async()=>await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}}));
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);
       checks.push({width,theme,overflow,axe_violations:axe.violations.map((v)=>({id:v.id,targets:v.nodes.map((n)=>n.target)}))});
@@ -62,9 +61,7 @@ if(!base||!keyFile)throw Error('Isolated instance SEC_UI_BASE_URL and local key 
       await context.close();
     }
     assert.deepEqual(errors,[]);
-    const report={date:'2026-12-14',scope:'sec_queue_review_synthetic_fixtures',browser_version:browser.version(),live_collection:false,checks,errors,
-      workflows:['keyboard_open_cancel','required_explicit_confirmation','retry_audited','no_download_started','stale_conflict_refreshed_without_false_success']};
-    const output=process.env.SEC_UI_REPORT_PATH||'docs/verification/sec-queue-review-browser.json';
-    fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));
+    const report={scope:'sec_queue_review_synthetic_fixtures',browser_version:browser.version(),live_collection:false,checks,errors,
+      workflows:['keyboard_open_cancel','required_explicit_confirmation','retry_audited','no_download_started','stale_conflict_refreshed_without_false_success']};console.log(JSON.stringify(report,null,2));
   }finally{await browser.close();}
 })().catch((err)=>{console.error(err);process.exitCode=1;});

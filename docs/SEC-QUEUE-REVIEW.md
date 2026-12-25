@@ -86,8 +86,8 @@ timeout is added here.
    multibyte text, UTF-8 character split between two network sends and conflict after resumption;
 6. masked HTTP 500 audit failure and no partial modification.
 
-SPA harness 12 also checks the loading of the empty queue. The optional check
-`tests/browser/sec-queue-review.cjs` covers keyboard open/cancel, required
+SPA harness 12 also checks the loading of the empty queue. The check
+`tests/browser/sec-queue-review.cjs`, run on each pull request, covers keyboard open/cancel, required
 confirmation, real resumption of a fixture with audit, no download and a simulated
 conflict without false success. Detailed workflows exercised on light desktop;
 populated rendering/axe on the four 1440/390 px × light/dark combinations: zero JS
