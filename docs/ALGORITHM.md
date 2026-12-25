@@ -180,7 +180,7 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
 - Accuracy compared with **chance for this layer** (ADR-050): a layer that says "up"
   with a frequency `c` in a market that rises with a frequency `u` is right
   `u × c + (1 − u) × (1 − c)` of the time without any skill. The accuracy is shrunk
-  toward this value: `(weighted hits + 12 × chance) / (total weight + 12)`.
+  toward this value: `(hits + 12 × chance) / (n_eff + 12)`.
 - **Each result counts once**: the adjustment is multiplied by the share of the
   results that are newer than the last recalibration.
 - Adjustment bounded to ±0.03 per cycle, then normalized to a sum of **exactly** 1
