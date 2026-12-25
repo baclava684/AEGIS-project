@@ -466,6 +466,22 @@ is taken off. The difference comes from the other stocks, which ended higher tha
 **Decision**: the model does not change. To be tried again with a falling market in the data, or if the drift of the model changes. Limits: stocks still listed today, dividends from one source,
 one horizon.
 
+### 7.13 Volatility and trend on prices adjusted for dividends: too small a gain to change the model
+
+The fall of an ex-dividend day counts as a move of the market in the volatility. After a dividend above 12 % of the price (18 cases in four and a half years on some 240 stocks), the interval
+is 58 % wider for ten days, then 27 %; below 8 %, less than 15 %. The forecasts of 290 stocks since 2022 were replayed twice, on the prices as they are and on `adj_close`, and judged on the
+real price (16,101 forecasts, errors grouped by quarter):
+
+| Forecasts issued | Number | Change of the loss, width alone | t | All three values | t |
+|---|---:|---:|---:|---:|---:|
+| all | 16,101 | −0.07 % | −3.2 | −0.04 % | −1.1 |
+| within 3 months of a dividend of 3 to 5 % | 1,022 | +0.37 % | 1.7 | +0.45 % | 1.6 |
+| within 3 months of a dividend of 5 to 8 % | 557 | −1.41 % | −6.7 | −0.86 % | −2.1 |
+| within 3 months of a dividend above 8 % | 186 | −2.31 % | −2.1 | −2.56 % | −1.5 |
+
+**Decision**: the model does not change. The gain is real after a large dividend and hardly exists elsewhere, while a new version of the model starts its calibration again from nothing. To be
+taken up with the next change of the volatility, on the width alone.
+
 ## 8. Discovery engine (2026-12-03)
 
 Bench: `npm run benchmark:discovery` (`scripts/benchmark-discovery.js`), raw
