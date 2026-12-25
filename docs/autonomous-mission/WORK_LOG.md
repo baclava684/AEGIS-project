@@ -306,3 +306,4 @@
 - 16:21 Complete run of the alerts: 1655 tests, 1654 pass, 1 skipped, 0 fail. Queue started again with six branches.
 - 16:22 PR 232 merged (`302360d`): six checks green on its head, after the corrections of the review.
 - 16:22 to 16:24 Two more questions on dividends. Is a special dividend taken for a yield? No, above 8 % it is already left out. Does the ex-dividend day inflate the volatility? Yes after very large dividends (interval 58 % wider for ten days, 18 cases). 16,101 forecasts replayed twice: −0.07 % of loss in all, so the model does not change (BENCHMARKS 7.13).
+- 16:24 to 16:28 Discovery engine, hardly read before. All 93 features on real prices: none reads the future (6 had a test, all have one now). The statistics that judge a strategy agree with statsmodels, scipy and the published formulas written again in Python: nothing to correct, the comparison is kept as a test (`improvement/testing-all-features`, test 290).
