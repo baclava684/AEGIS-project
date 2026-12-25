@@ -32,8 +32,13 @@ for (const [network, prefix] of [
 ]) FORBIDDEN.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of [
   ['::', 128], ['::1', 128], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23],
-  ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+  ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
 ]) FORBIDDEN.addSubnet(network, prefix, 'ipv6');
+/**
+ * The only IPv6 addresses given out for the public network (IANA, global unicast). All the others are refused, whatever they are: `::7f00:1` and `::ffff:0:7f00:1` are other ways to write
+ * 127.0.0.1, that a list of what is forbidden had missed.
+ */
+const PUBLIC_IPV6 = new net.BlockList(); PUBLIC_IPV6.addSubnet('2000::', 3, 'ipv6');
 
 /** Adresse IPv4 embarquée dans une IPv6 mappée (`::ffff:a.b.c.d` ou `::ffff:7f00:1`), sinon null. */
 function embeddedIpv4(ipv6) {
@@ -54,7 +59,7 @@ export function isForbiddenAddress(address) {
   if (net.isIPv6(ip)) {
     const v4 = embeddedIpv4(ip);
     if (v4) return FORBIDDEN.check(v4, 'ipv4');
-    return FORBIDDEN.check(ip, 'ipv6');
+    return !PUBLIC_IPV6.check(ip, 'ipv6') || FORBIDDEN.check(ip, 'ipv6');
   }
   return true;
 }
