@@ -420,7 +420,7 @@ export class JobScheduler {
       evaluate_alerts: async () => {
         const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone), allowDemoOwner: this.alertsAllowDemoOwner });
         let webhooks = null;
-        if (this.config?.enableAlertWebhooks && report.new_events?.length) {
+        if (this.config?.enableAlertWebhooks) { // also without a new alert: some may be waiting
           webhooks = await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl });
         }
         const { new_events: _events, ...summary } = report;

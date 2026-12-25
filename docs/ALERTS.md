@@ -134,3 +134,17 @@ correction of an earlier price does not rewrite an already recorded trigger.
   insertions now go through the same function.
 - Migration 032: ordered rebuild identical to 018/019; rollback removing only the three new types
   (suite 109).
+
+## Delivery to Discord, Slack or a program (2026-12-25)
+
+A triggered alert is written in `alert_deliveries` (migration 043) for each active webhook of its owner, and leaves this table once the message has been accepted.
+
+- **Grouped**: ten alerts at most in a message to Discord or Slack. Discord accepts ten embeds and 6,000 characters ([message](https://docs.discord.com/developers/resources/message),
+  "Embed Limits"). The generic format keeps one signed event for each request.
+- **Asked to slow down** (HTTP 429): the delay of `Retry-After` is respected, for the new alerts too. Discord asks not to write its limits in a program and restricts for a time the
+  addresses that send too many refused requests ([rate limits](https://docs.discord.com/developers/topics/rate-limits)).
+- **Out of order or unreachable**: tried again after 5, 15, 60, then every 180 minutes, for a day. As soon as a message passes, all those that wait follow.
+- **Refused for good** (HTTP 400, 401, 403, 404, 410): these alerts are dropped. They remain on the page Alerts.
+- The evaluation, every five minutes from 07:00 to 23:00, sends what is waiting. An interruption of the program in the middle of a message may send that message twice, never zero times.
+
+The page Alerts shows how many alerts wait for each webhook.

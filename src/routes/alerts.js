@@ -83,8 +83,8 @@ export async function handle(c) {
       if (!rl.allowed) return sendJson(res, 429, { error: 'Too many evaluations: try again later.' }, { 'Retry-After': String(rl.retryAfterSec) });
       const report = evaluateAlerts(db, { asOf: marketDate(new Date(), config.timezone), ownerKeyId: principal.id, allowDemoOwner: !requireAuth() });
       let webhooks = null;
-      if (config.enableAlertWebhooks && report.new_events?.length) {
-        webhooks = await dispatchAlertWebhooks({ db, config, events: report.new_events });
+      if (config.enableAlertWebhooks) {
+        webhooks = await dispatchAlertWebhooks({ db, config, events: report.new_events, ownerId: principal.id });
       }
       const { new_events: _events, ...summary } = report;
       security.audit({ actor: principal.actor, action: 'alert_evaluate', resource: principal.id, details: { triggered: report.triggered, checked: report.checked } });

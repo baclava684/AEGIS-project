@@ -159,7 +159,7 @@
         ].filter(Boolean).join(' ');
         box.innerHTML = `${notes ? `<p style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;">${notes}</p>` : ''}
           <ul style="list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px;">${(wh.webhooks || []).map((w) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-base);padding:6px 0;">
-            <span><strong>${esc(w.label)}</strong> · ${esc(w.kind)} · <code class="t-mono">${esc(w.fingerprint)}</code>${w.last_status ? ` · <span class="t-micro">${t(w.last_status === 'ok' ? 'alerts.webhookSent' : 'alerts.webhookNotSent')}</span>` : ''}</span>
+            <span><strong>${esc(w.label)}</strong> · ${esc(w.kind)} · <code class="t-mono">${esc(w.fingerprint)}</code>${w.last_status ? ` · <span class="t-micro">${t(w.last_status === 'ok' ? 'alerts.webhookSent' : 'alerts.webhookNotSent')}</span>` : ''}${w.waiting ? ` · <span class="t-micro">${t('alerts.webhookWaiting', { n: w.waiting })}</span>` : ''}</span>
             <span style="display:flex;gap:6px;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-test="${esc(w.id)}">${t('alerts.webhookTest')}</button>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-toggle="${esc(w.id)}" data-enabled="${w.enabled ? '1' : '0'}">${w.enabled ? t('alerts.pause') : t('alerts.resume')}</button>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-delete="${esc(w.id)}">${t('alerts.delete')}</button></span>

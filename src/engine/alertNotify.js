@@ -3,6 +3,7 @@ import dns from 'node:dns';
 import https from 'node:https';
 import net from 'node:net';
 import { SecretBox } from '../security/secretBox.js';
+import { I18N_CATALOG } from '../web/i18n.js';
 
 /**
  * Diffusion sortante des alertes par webhooks HTTPS (Discord, Slack ou webhook générique).
@@ -87,7 +88,7 @@ export function guardedLookup(hostname, options, callback) {
 
 /**
  * POST HTTPS sans redirection, avec résolution filtrée et corps de réponse ignoré (borné).
- * Interface minimale compatible avec l'usage de `fetch` dans ce module : `{ ok, status }`.
+ * Interface minimale compatible avec l'usage de `fetch` dans ce module : `{ ok, status, headers }`.
  */
 export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, lookup = guardedLookup } = {}) {
   return new Promise((resolve, reject) => {
@@ -101,8 +102,9 @@ export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, l
     }, (res) => {
       let received = 0;
       res.on('data', (chunk) => { received += chunk.length; if (received > 64 * 1024) res.destroy(); });
-      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode }));
-      res.on('close', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode }));
+      const answer = { ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, headers: { get: (/** @type {string} */ name) => res.headers[name.toLowerCase()] ?? null } };
+      res.on('end', () => resolve(answer));
+      res.on('close', () => resolve(answer));
       res.on('error', reject);
     });
     req.on('timeout', () => req.destroy(new Error('Webhook timed out.')));
@@ -141,23 +143,27 @@ export function validateWebhookUrl(rawUrl, kind = 'generic') {
   return parsed.toString();
 }
 
-export function formatWebhookPayload(kind, event) {
-  const title = event.ticker ? `[AEGIS] ${event.ticker} — ${event.kind}` : `[AEGIS] Alert — ${event.kind}`;
-  const text = `${title}\n${event.summary || 'Event detected.'}${event.date ? ` (${event.date})` : ''}`;
-  if (kind === 'discord') {
-    return {
-      username: 'AEGIS',
-      embeds: [{
-        title: title.slice(0, 240),
-        description: String(event.summary || 'Event detected.').slice(0, 1000),
-        timestamp: new Date().toISOString(),
-        color: 0x3b82f6,
-      }],
-    };
-  }
-  if (kind === 'slack') {
-    return { text: text.slice(0, 2000) };
-  }
+const number = (value) => (Number.isFinite(value) ? String(Number(value.toFixed(Math.abs(value) >= 1 ? 2 : 4))) : null);
+/** What a person reads: the name of the alert, never its code. */
+function eventText(event) {
+  const label = I18N_CATALOG.en[`alerts.kind.${event.kind}`] ?? (event.kind === 'connectivity_test' ? 'Connection test' : String(event.kind || 'Alert').replaceAll('_', ' '));
+  const [measured, threshold] = [number(event.payload?.measured), number(event.payload?.threshold)];
+  const bare = !event.summary || event.summary.startsWith(`${event.kind} (`); // the engine had nothing more to say than the code and the two figures
+  return { title: `${event.ticker ? `${event.ticker} — ` : ''}${label}`, text: bare ? (measured === null ? 'Event detected.' : `Measured ${measured}, threshold ${threshold ?? 'not known'}.`) : String(event.summary) };
+}
+
+/**
+ * How many events one message may hold. Discord: ten embeds and 6,000 characters in all (discord.com/developers/docs/resources/message, "Embed Limits").
+ * The generic format keeps one event for each request: programs rely on it.
+ */
+const BATCH = Object.freeze({ discord: 10, slack: 10, generic: 1 });
+const [TITLE_MAX, TEXT_MAX] = [100, 480];
+
+/** @param {string} kind @param {Record<string, any> | Record<string, any>[]} events */
+export function formatWebhookPayload(kind, events) {
+  const list = [events].flat(); const [event] = list;
+  if (kind === 'discord') return { username: 'AEGIS', embeds: list.slice(0, BATCH.discord).map((e) => { const { title, text } = eventText(e); return { title: title.slice(0, TITLE_MAX), description: text.slice(0, TEXT_MAX), timestamp: e.triggered_at ?? new Date().toISOString(), color: 0x3b82f6 }; }) };
+  if (kind === 'slack') return { text: list.slice(0, BATCH.slack).map((e) => { const { title, text } = eventText(e); return `*[AEGIS] ${title.slice(0, TITLE_MAX)}*\n${text.slice(0, TEXT_MAX)}${e.date ? ` (${e.date})` : ''}`; }).join('\n\n') };
   return {
     source: 'aegis',
     event: {
@@ -200,7 +206,8 @@ export function listAlertWebhooks(db, ownerId) {
   const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='alert_webhooks'").get();
   if (!hasTable) return [];
   return db.prepare(`
-    SELECT id, owner_key_id AS owner_id, label, kind, enabled, fingerprint, created_at, last_sent_at, last_status, last_error
+    SELECT id, owner_key_id AS owner_id, label, kind, enabled, fingerprint, created_at, last_sent_at, last_status, last_error,
+      (SELECT COUNT(*) FROM alert_deliveries d WHERE d.webhook_id = alert_webhooks.id) AS waiting
     FROM alert_webhooks
     WHERE owner_key_id = ?
     ORDER BY created_at DESC
@@ -259,52 +266,88 @@ export async function testAlertWebhook(db, config, id, ownerId, { fetchImpl = nu
   }
 }
 
-/**
- * Envoie les événements d'alerte nouvellement créés aux webhooks actifs du propriétaire.
- * Ne lève jamais d'erreur globale et masque les URL dans les journaux.
- */
-export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl = null, timeoutMs = 6_000, signingSecret = null }) {
-  if (!config?.enableAlertWebhooks || !events.length || !config?.providerSecretsKey) {
-    return { sent: 0, failed: 0, skipped: events.length };
-  }
-  const hasTable = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='alert_webhooks'").get();
-  if (!hasTable) return { sent: 0, failed: 0, skipped: events.length };
-  let box;
-  try { box = makeBox(config); } catch { return { sent: 0, failed: 0, skipped: events.length }; }
+/** An alert is kept for a day; after a failure it is tried again after these minutes, the last one then being repeated. */
+const KEEP_MS = 86_400_000;
+const RETRY_MINUTES = [5, 15, 60, 180];
+/** Half a minute early: the evaluation five minutes later must not find them a second too young. */
+const retryDelay = (attempts) => RETRY_MINUTES[Math.min(attempts, RETRY_MINUTES.length - 1)] * 60_000 - 30_000;
+/** While a message is being sent, nobody else sends the same alerts. */
+const CLAIM_MS = 60_000;
+/** The address was removed or refuses these messages: trying again would only be one more invalid request, which Discord counts. */
+const REFUSED_FOR_GOOD = new Set([400, 401, 403, 404, 410]);
 
-  const key = signingSecret || config.sessionSecret || 'aegis';
-  let sent = 0;
-  let failed = 0;
-  let skipped = 0;
-  const updateStmt = db.prepare('UPDATE alert_webhooks SET last_sent_at = ?, last_status = ?, last_error = ?, updated_at = ? WHERE id = ?');
+/** Seconds asked for by the service, between a second and an hour. `null`: nothing asked for. */
+function secondsToWait(res) {
+  const seconds = Number(res.headers?.get?.('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(3600, Math.max(1, seconds)) : null;
+}
 
+function queueAlerts(db, events, now) {
+  const hooks = db.prepare('SELECT id FROM alert_webhooks WHERE owner_key_id = ? AND enabled = 1');
+  const add = db.prepare('INSERT INTO alert_deliveries (webhook_id, event_json, created_at, next_try_at) VALUES (?, ?, ?, ?)');
+  // Asked to slow down: a new alert waits with the others.
+  const held = db.prepare("SELECT MIN(d.next_try_at) AS until FROM alert_deliveries d JOIN alert_webhooks w ON w.id = d.webhook_id WHERE w.id = ? AND w.last_error = 'HTTP 429' AND d.next_try_at > ?");
+  let skipped = 0; const at = now.toISOString();
   for (const event of events) {
-    if (!event?.owner_id) { skipped += 1; continue; }
-    const hooks = db.prepare('SELECT * FROM alert_webhooks WHERE owner_key_id = ? AND enabled = 1').all(event.owner_id);
-    if (!hooks.length) { skipped += 1; continue; }
-    for (const hook of hooks) {
-      const now = new Date().toISOString();
-      try {
-        const url = box.open(hook, { providerId: 'alert_webhook', credentialId: hook.id });
-        validateWebhookUrl(url, hook.kind);
-        const body = JSON.stringify(formatWebhookPayload(hook.kind, event));
-        const sig = crypto.createHmac('sha256', key).update(body).digest('hex');
-        const res = await postWebhook(fetchImpl, url, {
-          timeoutMs,
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent': 'AEGIS/1.0 alert-webhook',
-            ...(hook.kind === 'generic' ? { 'X-Aegis-Signature': `sha256=${sig}` } : {}),
-          },
-          body,
-        });
-        updateStmt.run(now, res.ok ? 'ok' : 'failed', res.ok ? null : `HTTP ${res.status}`, now, hook.id);
-        if (res.ok) sent += 1; else failed += 1;
-      } catch {
-        updateStmt.run(now, 'failed', 'Connection failed', now, hook.id);
-        failed += 1;
-      }
+    const targets = event?.owner_id ? hooks.all(event.owner_id) : [];
+    if (!targets.length) skipped += 1;
+    for (const { id } of targets) add.run(id, JSON.stringify({ triggered_at: at, ...event }), at, held.get(id, at)?.until ?? at);
+  }
+  return skipped;
+}
+
+/** Sends one message. @returns {Promise<{ ok: boolean, waitMs: number | null, final: boolean, error: string | null }>} `waitMs`: before the next message to this webhook */
+async function sendBatch({ hook, rows, box, key, fetchImpl, timeoutMs }) {
+  try {
+    const url = box.open(hook, { providerId: 'alert_webhook', credentialId: hook.id });
+    validateWebhookUrl(url, hook.kind);
+    const body = JSON.stringify(formatWebhookPayload(hook.kind, rows.map((row) => JSON.parse(row.event_json))));
+    const sig = crypto.createHmac('sha256', key).update(body).digest('hex');
+    const res = await postWebhook(fetchImpl, url, { timeoutMs, body, headers: {
+      'Content-Type': 'application/json', 'User-Agent': 'AEGIS/1.0 alert-webhook', ...(hook.kind === 'generic' ? { 'X-Aegis-Signature': `sha256=${sig}` } : {}),
+    } });
+    if (res.ok) return { ok: true, waitMs: null, final: true, error: null };
+    const asked = secondsToWait(res);
+    return { ok: false, waitMs: asked === null ? null : asked * 1000, final: REFUSED_FOR_GOOD.has(res.status), error: `HTTP ${res.status}` };
+  } catch { return { ok: false, waitMs: null, final: false, error: 'Connection failed' }; }
+}
+
+/**
+ * Sends the new alerts to the webhooks of their owner, with those still waiting. Nothing is lost when the service asks to slow down, is out of order or cannot be reached: the alerts
+ * wait in the database, and go with the next evaluation (every five minutes). Never throws, never writes an address in the journals.
+ *
+ * `ownerId`: only the webhooks of this person, when that person asks. `sent`, `failed` and `lost` count alerts; `waiting` those that will be tried again; `skipped` those that have no webhook.
+ */
+export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl = null, timeoutMs = 6_000, signingSecret = null, budgetMs = 20_000, ownerId = null, now = new Date() }) {
+  const report = { sent: 0, failed: 0, skipped: events.length, waiting: 0, lost: 0 };
+  if (!config?.enableAlertWebhooks || !config?.providerSecretsKey) return report;
+  let box; try { box = makeBox(config); } catch { return report; }
+  report.skipped = queueAlerts(db, events, now);
+
+  const started = performance.now(); const clock = () => new Date(now.getTime() + (performance.now() - started)); const at = (ms) => new Date(clock().getTime() + ms).toISOString();
+  report.lost = Number(db.prepare('DELETE FROM alert_deliveries WHERE created_at < ?').run(at(-KEEP_MS)).changes);
+  const due = db.prepare('SELECT id, event_json, attempts FROM alert_deliveries WHERE webhook_id = ? AND next_try_at <= ? ORDER BY id LIMIT ?');
+  const later = db.prepare('UPDATE alert_deliveries SET attempts = attempts + ?, next_try_at = ? WHERE id = ?'); const done = db.prepare('DELETE FROM alert_deliveries WHERE id = ?');
+  const release = db.prepare('UPDATE alert_deliveries SET next_try_at = ? WHERE webhook_id = ? AND next_try_at > ?'); // those being sent by somebody else are due within a minute
+  const holdAll = db.prepare('UPDATE alert_deliveries SET next_try_at = MAX(next_try_at, ?) WHERE webhook_id = ?');
+  const state = db.prepare('UPDATE alert_webhooks SET last_sent_at = ?, last_status = ?, last_error = ?, updated_at = ? WHERE id = ?');
+  const key = signingSecret || config.sessionSecret || 'aegis';
+
+  for (const hook of db.prepare('SELECT * FROM alert_webhooks w WHERE enabled = 1 AND (?1 IS NULL OR owner_key_id = ?1) AND EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.webhook_id = w.id AND d.next_try_at <= ?2) ORDER BY id').all(ownerId, at(0))) {
+    while (performance.now() - started < budgetMs) {
+      const rows = due.all(hook.id, at(0), BATCH[hook.kind] ?? 1); if (!rows.length) break;
+      for (const row of rows) later.run(0, at(CLAIM_MS), row.id);
+      const { ok, waitMs, final, error } = await sendBatch({ hook, rows, box, key, fetchImpl, timeoutMs });
+      state.run(at(0), ok ? 'ok' : 'failed', error, at(0), hook.id);
+      if (ok) { for (const row of rows) done.run(row.id); report.sent += rows.length; release.run(at(0), hook.id, at(CLAIM_MS)); continue; }
+      report.failed += rows.length;
+      if (final) { for (const row of rows) done.run(row.id); report.lost += rows.length; break; }
+      // Asked to slow down: not a failure of the alerts, and it holds for all those of this webhook.
+      for (const row of rows) later.run(waitMs === null ? 1 : 0, at(waitMs ?? retryDelay(row.attempts)), row.id);
+      holdAll.run(at(waitMs ?? retryDelay(rows[0].attempts)), hook.id);
+      break;
     }
   }
-  return { sent, failed, skipped };
+  report.waiting = db.prepare('SELECT COUNT(*) AS n FROM alert_deliveries d JOIN alert_webhooks w ON w.id = d.webhook_id WHERE ?1 IS NULL OR w.owner_key_id = ?1').get(ownerId).n;
+  return report;
 }
