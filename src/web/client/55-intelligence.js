@@ -156,7 +156,7 @@
   }
 
   const JOB_TONE = { ok: 'up', failed: 'down', down: 'down', degraded: 'warn', running: 'accent' };
-  const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
+  const jobChip = (s) => `<span class="c-chip c-chip--${JOB_TONE[s] || 'missing'}">${['ok', 'failed', 'down', 'degraded', 'running', 'never_run', 'unchecked'].includes(s) ? t(`health.${s}`) : esc(s)}</span>`;
 
   /** Names of the sources, each once: the ECB answers at two addresses. */
   const sourceNames = (codes) => [...new Map((codes || []).map((code) => [sourceLabel(code).replace(/<[^>]+>/g, ''), sourceLabel(code)])).values()].join(', ');

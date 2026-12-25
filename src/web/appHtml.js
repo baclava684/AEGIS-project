@@ -6,6 +6,7 @@
 import { DEFAULT_LOCALE, PAGE_CATALOG, normalizeLocale, translate } from './i18n.js';
 import { BRAND_COLORS, BRAND_NAME, markSvg } from './brand.js';
 import { renderNavigation } from './navigation.js';
+import { PUBLISHERS } from '../sourceNames.js';
 import { APP_CSS } from './styles.js';
 import { vendorAssetPath } from './vendorAssets.js';
 
@@ -35,7 +36,7 @@ export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault
   const pageUrl = siteBase ? `${siteBase}${initialRoute === '/' ? '/' : initialRoute}` : '';
   const seoTags = pageUrl ? `\n  <link rel="canonical" href="${pageUrl}">\n  <meta property="og:url" content="${pageUrl}">` : '';
   // `<` est échappé pour qu'aucune valeur ne puisse fermer la balise de configuration
-  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: BRAND_NAME, translations, timezone, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
+  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: BRAND_NAME, translations, publishers: PUBLISHERS, timezone, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <html lang="${htmlLang}" data-theme="${theme}">
 <head>

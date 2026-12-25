@@ -14,6 +14,7 @@ const ROWS = [
   ['common.skip', 'Aller au contenu principal', 'Skip to main content'],
   ['common.notAdvice', 'Outil d’aide à la décision. Aucun conseil en investissement, aucun ordre réel.', 'Decision support only. Not investment advice, no real orders.'],
   ['health.allOk', 'Tout fonctionne', 'All systems operational'],
+  ['health.unchecked', 'Pas encore vérifié', 'Not checked yet'],
   ['health.partial', 'Service partiel', 'Partial service'],
   ['health.jobs', '{n} tâche(s) à vérifier', '{n} job(s) to check'],
   ['health.sources', '{n} source(s) en panne', '{n} source(s) down'],

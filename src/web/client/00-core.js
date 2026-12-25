@@ -68,6 +68,8 @@
   function heldValue(value) {
     if (/^-?\d+(\.\d+)?$/.test(value)) return fmt(value, (value.split('.')[1] || '').length);
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dateFr(value);
+    const publisher = value.includes(':') ? publisherOf(value) : null;
+    if (publisher) return publisher;
     const word = knownSentences().values.get(value.toLowerCase());
     if (!word) return value;
     return /^[A-Z ]{2,}$/.test(value) ? word.toUpperCase() : word;
@@ -238,15 +240,17 @@
 
   /** Nom lisible d'une tâche ou d'une source de cours ; l'identifiant technique sert de repli. */
   const jobLabel = (name) => { const key = `job.${name}`; const label = t(key); return label === key ? esc(name) : label; };
-  const SOURCE_NAMES = { quotes_fallback: 'Yahoo Finance', quotes_tiingo: 'Tiingo', quotes_fmp: 'FMP', quotes_twelve_data: 'Twelve Data', quotes_eodhd: 'EODHD', quotes_polygon: 'Polygon', quotes_finnhub: 'Finnhub', quotes_alpha_vantage: 'Alpha Vantage',
-    macro_ecb: 'ECB', macro_ecb_fx: 'ECB', macro_frankfurter: 'Frankfurter', macro_us_treasury: 'US Treasury', macro_fred: 'FRED', macro_eurostat: 'Eurostat', macro_eia: 'EIA', news_gdelt: 'GDELT', news_finnhub: 'Finnhub',
-    fundamentals_esef: 'filings.xbrl.org', sec_companyfacts: 'SEC', insider_edgar: 'SEC EDGAR', regulatory_amf: 'AMF', amf_bdif: 'AMF BDIF', political_hatvp: 'HATVP', political_house_clerk: 'US House Clerk',
-    dividends_yahoo: 'Yahoo Finance', dividends_twelve_data: 'Twelve Data', earnings_finnhub: 'Finnhub', earnings_alpha_vantage: 'Alpha Vantage' };
+  const PUBLISHERS = (config.publishers || []).map(([name, pattern]) => [name, new RegExp(pattern)]);
+  /** The same rule as `publisherOf` of src/sourceNames.js, which gives the table. */
+  function publisherOf(code) {
+    const text = String(code ?? ''); if (!/^[a-z][\w.:+/-]*$/.test(text) || text.includes('//')) return null;
+    const names = text.split('+').map((part) => PUBLISHERS.find(([, pattern]) => pattern.test(part))?.[0] ?? null);
+    return names.every(Boolean) ? [...new Set(names)].join(' + ') : null;
+  }
   function sourceLabel(code) {
     if (!code) return t('common.sourceUnknown');
-    const base = String(code).split(':')[0];
-    const name = SOURCE_NAMES[base] || (base === 'quotes_primary' ? t('source.primary') : null);
-    return name ? `<span title="${esc(code)}">${name}</span>` : esc(code);
+    const name = publisherOf(code) || (String(code).split(':')[0] === 'quotes_primary' ? t('source.primary') : null);
+    return name ? `<span title="${esc(code)}">${esc(name)}</span>` : esc(code);
   }
 
   /** État du service en une phrase, avec sa cause : jamais un code brut. */

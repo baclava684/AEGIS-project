@@ -39,13 +39,13 @@
         <td>${day(e.announce_date)}${e.known_at ? `<br><span class="t-micro">${t('dividends.knownAt', { date: esc(dateFr(e.known_at) || e.known_at), basis: t(`dividends.knownBasis.${e.known_at_basis}`) })}</span>` : ''}</td>
         <td>${missing}</td>
         <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${storedLabel(e.label)}</span></td>
-        <td style="font-size:12px;">${esc(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
+        <td style="font-size:12px;">${sourceLabel(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
       </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}${pastHint}</td></tr>`;
     const yieldRows = yields.data.map((r) => {
       const c = r.calculation;
       const calc = r.yield_pct !== null
         ? t('dividends.calcLine', { sum: fmt(c.trailing_sum, 4), cur: esc(r.listing_currency), n: c.payments_in_window.length, close: fmt(c.reference_price.close, 2), date: esc(dateFr(c.reference_price.date) || c.reference_price.date) })
-        : `<span class="c-chip c-chip--missing">${reasonLabel(r.unavailable_reason)}</span>${r.unavailable_reason === 'divergent_sources' ? `<br><span style="font-size:12px;">${c.payments_in_window.filter((p) => p.divergent).map((p) => `${esc(p.ex_date)}${t('common.colon')}${p.sources.map((src) => `${fmt(src.amount, 4)} ${esc(src.currency)} (${esc(src.source)})`).join(' ≠ ')}`).join('<br>')}</span>` : ''}`;
+        : `<span class="c-chip c-chip--missing">${reasonLabel(r.unavailable_reason)}</span>${r.unavailable_reason === 'divergent_sources' ? `<br><span style="font-size:12px;">${c.payments_in_window.filter((p) => p.divergent).map((p) => `${esc(p.ex_date)}${t('common.colon')}${p.sources.map((src) => `${fmt(src.amount, 4)} ${esc(src.currency)} (${sourceLabel(src.source)})`).join(' ≠ ')}`).join('<br>')}</span>` : ''}`;
       return `<tr>
         <td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.name)} · ${esc(r.country)}</span></td>
         <td class="is-num">${r.yield_pct !== null ? `${fmt(r.yield_pct, 2)} %` : missing}</td>
@@ -66,7 +66,7 @@
       const sources = [...new Set(rows.map((r) => r.source))];
       const totals = sources.map((src) => rows.filter((r) => r.source === src && r.status !== 'cancelled').reduce((sum, r) => sum + (r.amount ?? 0), 0));
       const divergent = sources.length > 1 && new Set(totals.map((v) => Math.round(v * 1e6))).size > 1;
-      const detail = rows.map((r) => `${money(r.amount, r.currency)}${r.status === 'cancelled' || r.status === 'estimated' ? ` · ${esc(t(`dividends.status.${r.status}`))}` : ''} (${esc(r.source)})`).join('<br>');
+      const detail = rows.map((r) => `${money(r.amount, r.currency)}${r.status === 'cancelled' || r.status === 'estimated' ? ` · ${esc(t(`dividends.status.${r.status}`))}` : ''} (${sourceLabel(r.source)})`).join('<br>');
       return `<li><a href="/analyses/${encodeURIComponent(first.ticker)}" data-link>${esc(first.ticker)}</a>${divergent ? ` <span class="c-chip c-chip--warn">${t('alerts.sources.divergent')}</span>` : sources.length > 1 ? ` <span class="t-micro">${t('dividends.monthSources', { n: sources.length })}</span>` : ''}<br><span class="t-micro">${detail}</span></li>`;
     };
     const groupTickers = (list) => [...list.reduce((m, e) => m.set(e.ticker, [...(m.get(e.ticker) || []), e]), new Map()).values()];

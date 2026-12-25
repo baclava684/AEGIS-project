@@ -306,7 +306,7 @@
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('calendar.macro')}</div>
-            ${data.macro.map((m) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span style="min-width:0;overflow-wrap:anywhere;">${indicatorLabel(m.indicator)}<br><span class="t-micro">${esc(m.period)} · ${t('calendar.severity')} ${fmt(m.severity, 2)} · ${esc(m.source)}</span></span><span class="t-mono t-accent u-nowrap">${num(m.value) === null ? missingTag() : m.unit === 'rate' ? fmt(m.value, 4) : `${fmt(m.value, 2)} ${storedLabel(m.unit)}`}</span></div>`).join('') || t('common.missing')}
+            ${data.macro.map((m) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span style="min-width:0;overflow-wrap:anywhere;">${indicatorLabel(m.indicator)}<br><span class="t-micro">${esc(m.period)} · ${t('calendar.severity')} ${fmt(m.severity, 2)} · ${sourceLabel(m.source)}</span></span><span class="t-mono t-accent u-nowrap">${num(m.value) === null ? missingTag() : m.unit === 'rate' ? fmt(m.value, 4) : `${fmt(m.value, 2)} ${storedLabel(m.unit)}`}</span></div>`).join('') || t('common.missing')}
           </div>
         </div>
       </div>`;
