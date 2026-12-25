@@ -17,10 +17,13 @@ import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from 
 import { nextRunAt, describeSchedule } from './calendar.js';
 import { degradedReasons } from './jobReasons.js';
 import { hasFixedTime } from './catchUp.js';
+import { driveMessage, isDriveFull, saysDriveFull } from '../db/driveRoom.js';
 import { stoppedFollowed } from '../engine/stoppedStocks.js';
+import { rollBack } from '../db/transaction.js';
 
 function safeJobError(err) {
   if (err?.code === 'JOB_TIMEOUT') return 'Job timeout exceeded; still running, lock kept.';
+  if (isDriveFull(err)) return driveMessage(err);
   const safeCodes = new Set(['VAULT_LOCKED', 'VAULT_UNAVAILABLE', 'VAULT_DUPLICATE_ID', 'VAULT_FILENAME_COLLISION', 'VAULT_HUMAN_BLOCK_INVALID', 'VAULT_PATH_ESCAPE', 'ERR_SQLITE_ERROR']);
   const code = safeCodes.has(err?.code) ? ` (${err.code})` : '';
   return `Job failed${code}; sensitive details hidden.`;
@@ -529,7 +532,7 @@ export class JobScheduler {
       this.db.exec('COMMIT;');
       return true;
     } catch (err) {
-      this.db.exec('ROLLBACK;');
+      rollBack(this.db);
       throw err;
     }
   }
@@ -575,7 +578,7 @@ export class JobScheduler {
       }
       this.db.exec('COMMIT;');
     } catch (err) {
-      this.db.exec('ROLLBACK;');
+      rollBack(this.db);
       throw err;
     }
 
@@ -895,7 +898,7 @@ export class JobScheduler {
         last_ended_at: last ? last.ended_at : null,
         last_rows: last ? last.rows : 0,
         last_error: last ? last.error : null,
-        reasons: last?.status === 'degraded' ? degradedReasons(last.details_json) : [],
+        reasons: last?.status === 'degraded' ? degradedReasons(last.details_json) : saysDriveFull(last?.error) ? [{ code: 'drive_full' }] : [],
       };
     }
     return out;

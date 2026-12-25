@@ -29,6 +29,7 @@ import * as reportsJournal from './routes/reports-journal.js';
 import * as research from './routes/research.js';
 import * as spa from './routes/spa.js';
 import * as strategies from './routes/strategies.js';
+import { driveMessage, isDriveFull } from './db/driveRoom.js';
 import * as system from './routes/system.js';
 import * as vaultRoutes from './routes/vault.js';
 
@@ -44,9 +45,11 @@ const API_ROUTES = [auth, command, companies, forecasts, strategies, discord, po
   intelligence, reportsJournal, access, admin, research, vaultRoutes, ops, operations, knowledge];
 
 /** What an error answers: nothing of an internal one; for a refusal, its sentence and the name that AEGIS gives it (`PAPER_SESSION_OPENED`), so that a program does not read the sentence. */
-function errorBody(err, status) {
-  if (status >= 500) return { error: 'Internal server error.' };
-  return /^(?!ERR_|SQLITE)[A-Z]+(?:_[A-Z]+)+$/.test(err.code) ? { error: err.message, code: err.code } : { error: err.message };
+function failureOf(err) {
+  if (isDriveFull(err)) return { code: 507, body: { error: driveMessage(err), code: 'DRIVE_FULL' } }; // a person can do something about it
+  const code = err.statusCode || 500;
+  if (code >= 500) return { code, body: { error: 'Internal server error.' } };
+  return { code, body: /^(?!ERR_|SQLITE)[A-Z]+(?:_[A-Z]+)+$/.test(err.code) ? { error: err.message, code: err.code } : { error: err.message } };
 }
 
 export function createHttpServer(ctx) {
@@ -116,9 +119,9 @@ export function createHttpServer(ctx) {
 
       return sendJson(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, POST' });
     } catch (err) {
-      const code = err.statusCode || 500;
+      const { code, body } = failureOf(err);
       ctx.logger?.error(`HTTP ${method} error`, { job: 'http', context: { code, error: code >= 500 ? 'Internal error (details hidden).' : 'Request refused.' } });
-      return sendJson(res, code, errorBody(err, code), code === 413 ? { Connection: 'close' } : {});
+      return sendJson(res, code, body, code === 413 ? { Connection: 'close' } : {});
     }
   };
   const server = http.createServer((req, res) => {
