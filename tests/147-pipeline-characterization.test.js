@@ -9,6 +9,9 @@ test('Analysis pipeline: same answers, same stored rows, same calls in the same 
   const cases = []; for (let seed = 1; seed <= 120; seed += 1) cases.push(await runScenario(seed));
   for (const forced of [{ ticker: 'UNKNOWN' }, { trouble: 'forecasts IGNORE' }, { trouble: 'recommendations IGNORE' }, { trouble: 'recommendations ABORT' }]) cases.push(await runScenario(3, forced));
   compareWithRecord('pipeline', cases);
+  // Prices that cannot be relied on always ask for a review, whatever else is known. The first version of ADR-053 forgot the demo data and the close that is not attested.
+  let seen = 0; for (const { name, output } of cases) for (const row of output.stored?.forecasts ?? []) { const missing = [row.missing_layers_json ?? row.missing_layers].flat().join(); if (!/volatilite|non_atteste|historique_insuffisant|donnees_demo|provenance_a_verifier/.test(missing)) continue; seen += 1; assert.ok(row.review_flagged === 1 && JSON.stringify(row.model_json).includes('data'), name); }
+  assert.ok(seen > 20, `${seen} forecasts on unreliable data`);
 });
 
 test('Human review: unreliable prices, too little information, a low confidence, a downgraded or Discord-driven forecast, at the exact limits', () => {

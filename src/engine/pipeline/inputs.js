@@ -39,6 +39,9 @@ export function loadInputs(db, run, { reference, quotes }) {
   };
 }
 
+/** Among what is missing, what makes the prices or their history unreliable, as opposed to a layer of information that no source gave. */
+export const UNRELIABLE_DATA = new Set(['volatilite', 'cours_reference_non_atteste', 'historique_insuffisant', 'donnees_demo', 'provenance_a_verifier']);
+
 /** Ce qui manque avant même d'évaluer les couches ; chaque manque reste écrit dans la prévision. */
 export function initialMissingLayers(forceDegradedLayers, { marketFeatures, referenceVerified }, { demoInputs, untrustedInputs }) {
   const missing = [...forceDegradedLayers];
