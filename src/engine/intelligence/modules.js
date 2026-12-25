@@ -57,7 +57,7 @@ const quantitative = {
 };
 
 const fundamental = {
-  id: 'fundamental', version: VERSION, role: 'directional', weight: 0.25,
+  id: 'fundamental', version: '1.1.0', role: 'directional', weight: 0.25,
   analyse(ctx) {
     const [latest] = ctx.earnings;
     if (!latest) return unavailable('no_fundamentals');

@@ -8,7 +8,7 @@
  */
 import crypto from 'node:crypto';
 
-export const DECISION_VERSION = 'aegis-decision-1.1.0';
+export const DECISION_VERSION = 'aegis-decision-1.2.0';
 export const DECISION_STATES = Object.freeze(['no_actionable_conclusion', 'insufficient_information', 'elevated_uncertainty', 'simulation_candidate', 'opportunity_rejected', 'risk_restriction']);
 export const DECISION_POLICY = Object.freeze({
   min_score: 0.2, min_coverage: 0.5, min_directional_modules: 2, max_contradiction: 0.35, max_uncertainty: 0.6,
