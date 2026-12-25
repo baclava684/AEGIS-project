@@ -115,3 +115,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-strategies-language` (186), on top of 185 | `6dda3a2` | 1387: 1386 pass, 1 skipped | 24/24 |
 | `improvement/frontend-error-language` (187), on `main` `a40117b` | `09d2291` | 1389: 1388 pass, 1 skipped | 24/24 |
 | `improvement/frontend-forecast-reasons` (188), on top of 187 | `44c04b4` | 1391: 1390 pass, 1 skipped | 24/24 |
+| `improvement/frontend-calendar-narrow` (189), on `main` `204ec50` | `e6481b7` | 1391: 1390 pass, 1 skipped | 8/8 of the pages, the rest in CI |

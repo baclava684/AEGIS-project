@@ -171,3 +171,5 @@
 - 00:39 Delivery of `main` `a40117b` done; `stable` is on it.
 - 00:43 The buttons of fifteen more pages pressed: none broken. Every page then read by a script, in both languages, for the wrong language and for raw codes. English is clean. In French, the reasons of a forecast were in English on the page of a stock, and two colours of the settings had an internal code for name.
 - 00:51 PR 188, built on 187, base `main`. The test that asks the engine for new forecasts found one more sentence while it was being written.
+- 00:51 The owner approves the merge of 187 and 188: merged at 00:51 (`27b0272`) and 00:55 (`204ec50`), each with every check green. The files of `main` are exactly those tested here.
+- 00:58 Thirty pages read at 320, 390 and 1024 px: only the calendar was wider than the screen. PR 189. The first check that I had completed (`site-pages.cjs`) is not run by CI: the new one is in `aegis-pages.cjs`, which is.
