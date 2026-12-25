@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. 197 merges by itself. **198 is not merged**: the automatic permission check refused it, and this is not worked around. It waits for the owner. The review approved it (02:41).
+1. `improvement/frontend-assistant-names`: open and merge once green (text `pr112.md` in the scratchpad). **198 is not merged**: the automatic permission check refused it, and this is not worked around. It waits for the owner. The review approved it (02:41).
    Known limits, not corrected: a message posted before the opening on the day of a split is read in the new shares; a forecast made during that session starts from a history that is not yet restated, until 19:05; a history taken from Stooq gives no splits.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
