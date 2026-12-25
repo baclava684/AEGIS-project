@@ -1,9 +1,9 @@
 {
- "empty vault": "103 written, 0 refused, 127 files, 131 writes | 11c28d91db96271395631c20",
- "nothing new": "103 written, 0 refused, 127 files, 1 writes | 49ed186fbc510a3e1bb2a6a9",
+ "empty vault": "103 written, 0 refused, 127 files, 131 writes | b7b086cb9819771d38c62d87",
+ "nothing new": "103 written, 0 refused, 127 files, 1 writes | 0bb6d0140411300eaf59a8bd",
  "folder 00_Home": "10 files | 1efc04b977821c44c3767015",
  "folder 01_Entreprises": "9 files | 4f34e869e154be05be39f913",
- "folder 03_Resultats": "8 files | a465b4ff9092db6da3ae222b",
+ "folder 03_Resultats": "8 files | bd375455424b0be8c0430b7a",
  "folder 04_Dividendes": "12 files | a5a0cccba8ba397d11622804",
  "folder 05_Previsions": "37 files | 3aeb22c817a1281c53d99a7b",
  "folder 06_Recommandations": "1 files | 2c8d266018011270f8d0b71a",
@@ -14,7 +14,7 @@
  "folder 11_Apprentissage": "2 files | fcdbcdb05c702946492da76d",
  "folder 12_Rapports_Hebdo": "1 files | b998ffb57afdee9170fe60c1",
  "folder 13_Templates": "12 files | 83ca59a7ad47ede75177445e",
- "folder vault_index.json": "1 files | 504296ce0fd8db704f1e3238",
- "one damaged note, one conflict, changed data": "101 written, 1 refused, 128 files, 7 writes | 520b248b66d472c89e0b64d4",
- "rows with missing values": "111 written, 1 refused, 138 files, 23 writes | 2a6f7333c179acb2ed39eae0"
+ "folder vault_index.json": "1 files | 13d0753f3249986a57c7b893",
+ "one damaged note, one conflict, changed data": "101 written, 1 refused, 128 files, 7 writes | 9fc8a91a2dea7b2feef312d8",
+ "rows with missing values": "111 written, 1 refused, 138 files, 23 writes | 07f90f5ada75baa8c9ebfb79"
 }

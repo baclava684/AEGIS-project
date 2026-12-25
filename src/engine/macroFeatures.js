@@ -31,6 +31,9 @@ function wrap(row, kind = 'observed') {
   };
 }
 
+/** The same figure from two sources: the most recent one, the first source when both are of the same period. A source that has stopped does not hide the other one. */
+const newest = (first, second) => (!first || (second && String(second.period) > String(first.period)) ? second : first);
+
 /** Stored signals, those known on the date `asOf` if there is one, without the projections for later years. */
 function readSignals(db, asOf) {
   const year = String(new Date(asOf ?? Date.now()).getUTCFullYear());
@@ -41,6 +44,25 @@ function readSignals(db, asOf) {
 
 /** Growth measured by the World Bank first; without it, the estimate of the IMF. */
 const latestGrowth = (rows, worldBank, imf) => wrap(pickLatest(rows, (r) => worldBank.test(r.id)) || pickLatest(rows, (r) => imf.test(r.id)));
+
+const DAY_MS = 86_400_000;
+/** The figures behind the state are published every working day. Older ones stay shown with their date, but a source that has stopped must not keep the market in crisis. */
+const STATE_MAX_AGE_DAYS = 14;
+const ALARMS = [{ regime: 'crisis', vix: 35, oas: 6.5, funding: 50 }, { regime: 'stress', vix: 25, oas: 5, funding: 20 }];
+
+/** State of the market by plain thresholds, without hidden weights: the worst alarm first, then an inverted yield curve. */
+function macroState(features, at) {
+  const recent = (feature) => (feature && at - Date.parse(feature.period) <= STATE_MAX_AGE_DAYS * DAY_MS ? feature.value : null);
+  const [vix, oas, funding, usd, eur] = [features.vix, features.hy_oas_pct, features.sofr_effr_spread_bps, features.curve_usd_10y_2y_bps, features.curve_eur_10y_2y_bps].map(recent);
+  for (const limit of ALARMS) {
+    const reasons = [vix >= limit.vix && `VIX ${vix} ≥ ${limit.vix}`, oas >= limit.oas && `HY OAS ${oas}% ≥ ${limit.oas.toFixed(1)}%`, funding >= limit.funding && `SOFR−EFFR ${funding} bps ≥ ${limit.funding}`].filter(Boolean);
+    if (reasons.length) return { regime: limit.regime, reasons };
+  }
+  const inverted = [eur < 0 && `EUR 10A-2A ${eur} bps`, usd < 0 && `USD 10A-2A ${usd} bps`].filter(Boolean);
+  if (inverted.length) return { regime: 'late_cycle', reasons: inverted };
+  const known = [vix !== null && `VIX ${vix}`, oas !== null && `HY OAS ${oas}%`, usd !== null && `USD 10A-2A ${usd} bps`, eur !== null && `EUR 10A-2A ${eur} bps`, funding !== null && `SOFR−EFFR ${funding} bps`].filter(Boolean);
+  return { regime: known.length ? 'constructive' : 'unknown', reasons: known };
+}
 
 export function buildMacroFeatures(db, { asOf = null } = {}) {
   const hasTable = db?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='macro_signals'").get();
@@ -60,10 +82,9 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
   const eurDfr = wrap(pickLatest(rows, (r) => /^ecb_deposit_rate_/i.test(r.id) || /deposit facility|facilit[eé] de d[eé]p[oô]t/i.test(r.indicator)));
   const eurY10 = wrap(pickLatest(rows, (r) => /^ecb_yield_10y_/i.test(r.id) || (/sovereign yield|rendement souverain/i.test(r.indicator) && /10\s*ans|10Y/i.test(r.indicator))));
   const eurY2 = wrap(pickLatest(rows, (r) => /^ecb_yield_2y_/i.test(r.id) || (/sovereign yield|rendement souverain/i.test(r.indicator) && /2\s*ans|2Y/i.test(r.indicator))));
-  // Priorité BCE HICP ; repli automatique sur Eurostat prc_hicp_minr si absent.
   const eurHicpEcb = wrap(pickLatest(rows, (r) => /^ecb_hicp_headline_/i.test(r.id) || (/ipch|hicp/i.test(r.indicator) && !/eurostat/i.test(r.indicator) && !/sous-jacent|core|xef|indice|index/i.test(r.indicator))));
   const eurHicpEurostat = wrap(pickLatest(rows, (r) => /^eurostat_hicp_rate_/i.test(r.id)));
-  const eurHicp = eurHicpEcb || eurHicpEurostat;
+  const eurHicp = newest(eurHicpEcb, eurHicpEurostat);
   const eurHicpCore = wrap(pickLatest(rows, (r) => /^ecb_hicp_core_/i.test(r.id) || (/ipch|hicp/i.test(r.indicator) && /sous-jacent|core/i.test(r.indicator))));
   const euUnrate = wrap(pickLatest(rows, (r) => /^eurostat_unrate_/i.test(r.id) || /euro area unemployment|ch[oô]mage zone euro/i.test(r.indicator)));
 
@@ -103,18 +124,16 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
       kind: 'calculated',
     };
   }
-  let curveUsdBps = null;
-  if (fredT10y2y) {
-    curveUsdBps = { ...fredT10y2y, value: Math.round(fredT10y2y.value * 100), unit: 'bps' };
-  } else if (ust10y && ust2y && ust10y.unit === '%' && ust2y.unit === '%') {
-    curveUsdBps = {
+  const usdCalculated = ust10y && ust2y && ust10y.unit === '%' && ust2y.unit === '%'
+    ? {
       value: Math.round((ust10y.value - ust2y.value) * 100),
       unit: 'bps',
       period: ust10y.period <= ust2y.period ? ust10y.period : ust2y.period,
       source: 'calculated:ust_10y_minus_2y',
       kind: 'calculated',
-    };
-  }
+    }
+    : null;
+  const curveUsdBps = newest(fredT10y2y && { ...fredT10y2y, value: Math.round(fredT10y2y.value * 100), unit: 'bps' }, usdCalculated);
   let spread10yUsdEurBps = null;
   if (ust10y && eurY10 && ust10y.unit === '%' && eurY10.unit === '%') {
     spread10yUsdEurBps = {
@@ -188,40 +207,7 @@ export function buildMacroFeatures(db, { asOf = null } = {}) {
   const keys = Object.keys(features);
   const observedCount = keys.filter((k) => features[k] !== null).length;
 
-  // Classification transparente du régime macro (sans poids caché).
-  const reasons = [];
-  let regime = 'unknown';
-  const vixVal = vix?.value ?? null;
-  const hyVal = hyOas?.value ?? null;
-  const eurSlope = curveEurBps?.value ?? null;
-  const usdSlope = curveUsdBps?.value ?? null;
-  const fundingSpread = sofrEffrSpreadBps?.value ?? null;
-  const hasAnySignal = vixVal !== null || hyVal !== null || eurSlope !== null || usdSlope !== null || fundingSpread !== null;
-
-  if (hasAnySignal) {
-    if ((vixVal !== null && vixVal >= 35) || (hyVal !== null && hyVal >= 6.5) || (fundingSpread !== null && fundingSpread >= 50)) {
-      regime = 'crisis';
-      if (vixVal !== null && vixVal >= 35) reasons.push(`VIX ${vixVal} ≥ 35`);
-      if (hyVal !== null && hyVal >= 6.5) reasons.push(`HY OAS ${hyVal}% ≥ 6.5%`);
-      if (fundingSpread !== null && fundingSpread >= 50) reasons.push(`SOFR−EFFR ${fundingSpread} bps ≥ 50`);
-    } else if ((vixVal !== null && vixVal >= 25) || (hyVal !== null && hyVal >= 5.0) || (fundingSpread !== null && fundingSpread >= 20)) {
-      regime = 'stress';
-      if (vixVal !== null && vixVal >= 25) reasons.push(`VIX ${vixVal} ≥ 25`);
-      if (hyVal !== null && hyVal >= 5.0) reasons.push(`HY OAS ${hyVal}% ≥ 5.0%`);
-      if (fundingSpread !== null && fundingSpread >= 20) reasons.push(`SOFR−EFFR ${fundingSpread} bps ≥ 20`);
-    } else if ((eurSlope !== null && eurSlope < 0) || (usdSlope !== null && usdSlope < 0)) {
-      regime = 'late_cycle';
-      if (eurSlope !== null && eurSlope < 0) reasons.push(`EUR 10A-2A ${eurSlope} bps`);
-      if (usdSlope !== null && usdSlope < 0) reasons.push(`USD 10A-2A ${usdSlope} bps`);
-    } else {
-      regime = 'constructive';
-      if (vixVal !== null) reasons.push(`VIX ${vixVal}`);
-      if (hyVal !== null) reasons.push(`HY OAS ${hyVal}%`);
-      if (usdSlope !== null) reasons.push(`USD 10A-2A ${usdSlope} bps`);
-      if (eurSlope !== null) reasons.push(`EUR 10A-2A ${eurSlope} bps`);
-      if (fundingSpread !== null) reasons.push(`SOFR−EFFR ${fundingSpread} bps`);
-    }
-  }
+  const { regime, reasons } = macroState(features, Date.parse(asOf ?? new Date().toISOString()));
 
   return {
     as_of: asOf || new Date().toISOString(),
