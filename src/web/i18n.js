@@ -703,6 +703,8 @@ const FR = {
   'alerts.webhookEmpty': 'Aucun webhook configuré.',
   'alerts.webhookSaved': 'Webhook enregistré (empreinte {fp}).',
   'alerts.webhookDeleted': 'Webhook supprimé.',
+  'alerts.webhookSent': 'dernier envoi réussi',
+  'alerts.webhookNotSent': 'dernier envoi échoué',
   'alerts.webhookTest': 'Tester',
   'alerts.webhookTested': 'Test webhook : {status}',
   'data.macroTitle': 'Repères macroéconomiques (BCE & FX)',
@@ -2467,6 +2469,8 @@ const EN = {
   'alerts.webhookEmpty': 'No webhooks configured.',
   'alerts.webhookSaved': 'Webhook saved (fingerprint {fp}).',
   'alerts.webhookDeleted': 'Webhook deleted.',
+  'alerts.webhookSent': 'last message delivered',
+  'alerts.webhookNotSent': 'last message not delivered',
   'alerts.webhookTest': 'Test',
   'alerts.webhookTested': 'Webhook test: {status}',
   'data.macroTitle': 'Macro snapshot (ECB & FX)',
@@ -3551,6 +3555,10 @@ export function normalizeLocale(value) {
 
 /** Dictionnaire complet exposé au shell HTML (les deux locales). */
 export const I18N_CATALOG = CATALOG;
+
+/** What the page receives: a stored text whose label is the text itself is left out, since the page shows it as it is (`storedText`). */
+export const PAGE_CATALOG = Object.freeze(Object.fromEntries(Object.entries(CATALOG)
+  .map(([locale, texts]) => [locale, Object.fromEntries(Object.entries(texts).filter(([key, text]) => key !== `value.${text}`))])));
 
 /** Dictionary of a locale, English by default. */
 export function messagesFor(locale) {

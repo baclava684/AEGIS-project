@@ -64,7 +64,7 @@
       parts.push(`<progress style="width:100%;" ${p?.total ? `max="${p.total}" value="${p.done}"` : ''} aria-label="${t('ops.status.running')}"></progress>`);
       parts.push(`<p class="t-micro" style="margin:0;">${p?.total ? `${p.done} / ${p.total} · ${opsLabel(`ops.step.${p.step}`, p.step)} · ` : ''}${t('ops.elapsed', { seconds })}</p>`);
     }
-    if (run.error) parts.push(`<p class="t-down" role="alert" style="margin:0;">${esc(run.error)}</p>`);
+    if (run.error) parts.push(`<p class="t-down" role="alert" style="margin:0;">${esc(storedSentence(run.error))}</p>`);
     for (const notice of result.notices || []) parts.push(`<p style="margin:0;"><strong>${opsLabel(`ops.notice.${notice}`, notice)}</strong></p>`);
     const metrics = Object.entries(result.metrics || {});
     if (metrics.length) {
@@ -173,7 +173,7 @@
     if (last) {
       lines.push(last.applied
         ? t('ops.restore.applied', { when: dateTimeFr(last.at), file: esc(last.snapshot) })
-        : t('ops.restore.failed', { when: dateTimeFr(last.at), error: esc(last.error || '') }));
+        : t('ops.restore.failed', { when: dateTimeFr(last.at), error: esc(storedSentence(last.error || '')) }));
     }
     return lines.length ? `<div class="c-card">${lines.map((l) => `<p style="margin:0;">${l}</p>`).join('')}</div>` : '';
   }

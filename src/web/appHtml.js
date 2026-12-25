@@ -3,7 +3,7 @@
  * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js) : aucun script inline,
  * ce qui permet une CSP stricte `script-src 'self' 'nonce-…'`.
  */
-import { DEFAULT_LOCALE, I18N_CATALOG, normalizeLocale, translate } from './i18n.js';
+import { DEFAULT_LOCALE, PAGE_CATALOG, normalizeLocale, translate } from './i18n.js';
 import { BRAND_COLORS, BRAND_NAME, markSvg } from './brand.js';
 import { renderNavigation } from './navigation.js';
 import { APP_CSS } from './styles.js';
@@ -24,7 +24,7 @@ function absoluteSiteBase(value) {
   }
 }
 
-export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = I18N_CATALOG, siteUrl = '', timezone = 'Europe/Paris' } = {}) {
+export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = PAGE_CATALOG, siteUrl = '', timezone = 'Europe/Paris' } = {}) {
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
   const normalizedLocale = normalizeLocale(locale);
