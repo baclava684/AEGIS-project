@@ -249,3 +249,5 @@
 - 10:49 PR 209 merged. Full run of the allocation green; its pull request opens by itself after the delivery of 209. Strategies read again (scores, selection, limits): no fault seen; read, not worked out apart. Quick measure of the 23 calculations left started.
 - 10:54 PR 209 delivered, PR 210 opened.
 - 10:54 to 10:57 The stress tests of the portfolio worked out again with pandas and scipy on fourteen random portfolios: beta, crises, shocks, risk of a day, cumulative loss, shares of the risk, calmest weights. Same figures, nothing to correct; three portfolios kept as references (`improvement/testing-risk-references`, test 268).
+- 10:59 PR 210 merged.
+- 11:00 to 11:03 The check of the announced losses (Kupiec, Christoffersen) worked out again: the same to the sixth decimal. Market signals held to their exact limits (test 269). Nothing to correct. The measure, the full run and the pull request of `improvement/testing-risk-references` follow by themselves.
