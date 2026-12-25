@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
+import { FsVaultStorage, RestVaultStorage, isAbandonedLock, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
 import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
@@ -308,11 +308,16 @@ export class ObsidianVaultClient {
   async batch(work, { signal = null, exclusive = false } = {}) {
     if (this.batchDepth) { this.batchDepth += 1; try { return await work(); } finally { this.batchDepth -= 1; } }
     this.batchDepth = 1; this.batchSignal = signal; this.batchExclusive = exclusive;
+    const mark = `batch ${this.#batches += 1}`; this.#batchMark = mark;
     try { return await work(); } finally {
       this.batchDepth = 0; this.batchSignal = null; this.batchExclusive = false; this.structureCheckedAt = 0;
       await this.#flushIndex();
+      if (this.#batchMark === mark) this.#batchMark = null;
     }
   }
+  #batches = 0;
+  /** The batch in progress, from its start until its index is written. */
+  #batchMark = null;
 
   async #breathe() {
     if (this.batchSignal?.aborted) throw Object.assign(new Error('Vault synchronization interrupted.'), { code: 'VAULT_SYNC_ABORTED' });
@@ -419,13 +424,14 @@ Space reserved for the user: never modified by the engine.
 
   /**
    * Cache mémoire de vault_index.json, validé à chaque lecture par l'empreinte du fichier
-   * (stockage système de fichiers uniquement) : une modification par un autre processus ou
-   * à la main invalide le cache. Le Mode 2 (REST) relit toujours l'index.
+   * (stockage système de fichiers) : une modification par un autre processus ou
+   * à la main invalide le cache. The REST mode has no such mark, but only one program may write there: the index holds for the time of a batch, which begins by
+   * reading every file. Outside a batch it is read again each time. Without this, each new note read the whole vault again: 16,000 requests for 127 files.
    */
   #indexCache = null;
 
   async #indexSignature() {
-    if (typeof this.storage.signature !== 'function') return null;
+    if (typeof this.storage.signature !== 'function') return this.#batchMark;
     try { return await this.storage.signature(INDEX_REL_PATH); } catch { return null; }
   }
 
@@ -457,7 +463,6 @@ Space reserved for the user: never modified by the engine.
     idx.updated_at = new Date().toISOString();
     if (this.batchDepth && !now && performance.now() - this.#indexSavedAt < INDEX_FLUSH_MS) {
       const sig = await this.#indexSignature();
-      // Sans empreinte (Mode 2), l'index en mémoire ne peut pas être validé : écriture immédiate, comme hors lot.
       if (sig !== null) { this.#indexCache = { sig, idx }; this.#indexDirty = idx; return; }
     }
     this.#indexCache = null;
@@ -492,15 +497,16 @@ Space reserved for the user: never modified by the engine.
    *  - `vanished` : la note était indexée et son fichier a disparu. Il a pu prendre le nom d'une autre note supprimée :
    *    seule une relecture complète tranche.
    *  - identifiant jamais vu, index issu d'une lecture complète : comparer les NOMS suffit, un fichier ajouté ou déplacé
-   *    est un nom inconnu et déclenche la relecture. Dans un lot, cette comparaison a lieu au plus quatre fois par seconde.
+   *    est un nom inconnu et déclenche la relecture. Dans un lot, cette comparaison a lieu au plus quatre fois par seconde, et moins souvent quand la liste elle-même est lente.
    */
   async #completeIndex(idx, { vanished }) {
     const scan = this.#scan;
     if (vanished || !scan || scan.idx !== idx) return this.#rebuildIndexFromStorage();
-    if (!this.batchDepth || performance.now() - scan.checkedAt > 250) {
+    if (!this.batchDepth || performance.now() - scan.checkedAt > Math.max(250, 5 * (scan.listedIn || 0))) {
+      const started = performance.now();
       const files = await this.#listNotes();
       if (files.some((rel) => !scan.paths.has(rel))) return this.#rebuildIndexFromStorage();
-      scan.checkedAt = performance.now();
+      scan.checkedAt = performance.now(); scan.listedIn = scan.checkedAt - started;
     }
     return idx;
   }
@@ -574,6 +580,9 @@ Space reserved for the user: never modified by the engine.
     return idx;
   }
 
+  /** Locks this process wrote through REST and did not see removed. */
+  #leftLocks = new Set();
+
   /** Verrou atomique en filesystem ; REST exige un seul processus écrivain (pas de PUT conditionnel). */
   async #acquireLock() {
     if (this.simulateUnavailable || ACTIVE_LOCKS.has(this.lockKey)) throw lockedError();
@@ -583,9 +592,11 @@ Space reserved for the user: never modified by the engine.
       if (this.storage.acquireLock) {
         if (!(await this.storage.acquireLock(LOCK_REL_PATH, value, LOCK_STALE_MS))) throw lockedError();
       } else {
-        // L'API REST ne fournit pas d'opération atomique : un verrou existant, même ancien,
-        // doit être examiné manuellement après arrêt du seul écrivain autorisé.
-        if ((await this.storage.read(LOCK_REL_PATH)) !== null) throw lockedError();
+        // The REST API has no atomic operation, and only one program may write. Obsidian closed in the middle of a note leaves the lock behind: it is taken again when this process
+        // wrote it, or when its writer on this computer is gone. On another computer nothing can be looked up: a person has to.
+        const held = await this.storage.read(LOCK_REL_PATH);
+        if (held !== null && !this.#leftLocks.has(held) && !(this.storage.local && isAbandonedLock(held, LOCK_STALE_MS))) throw lockedError();
+        this.#leftLocks.add(value); // before writing: the answer may be lost, not the lock
         await this.storage.write(LOCK_REL_PATH, value);
       }
       this.lockValue = value;
@@ -599,9 +610,12 @@ Space reserved for the user: never modified by the engine.
     try {
       if (!this.lockValue) return;
       if (this.storage.releaseLock) await this.storage.releaseLock(LOCK_REL_PATH, this.lockValue);
-      else if ((await this.storage.read(LOCK_REL_PATH)) === this.lockValue) await this.storage.remove(LOCK_REL_PATH);
+      else {
+        if ((await this.storage.read(LOCK_REL_PATH)) === this.lockValue) await this.storage.remove(LOCK_REL_PATH);
+        this.#leftLocks.clear();
+      }
     } catch {
-      // REST : un verrou résiduel impose une revue humaine après arrêt de l'écrivain.
+      // REST: Obsidian no longer answers. The lock stays there, and is recognised at the next writing (`#leftLocks`).
     } finally {
       this.lockValue = null;
       ACTIVE_LOCKS.delete(this.lockKey);

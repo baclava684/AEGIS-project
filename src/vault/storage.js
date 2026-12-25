@@ -54,6 +54,20 @@ export function normalizeVaultRelPath(relPath) {
 // ---------------------------------------------------------------------------
 // Mode 1 — système de fichiers
 // ---------------------------------------------------------------------------
+/**
+ * A lock whose writer, on this computer, is gone: its program is dead, or the lock is older than the start of the machine (the number of the program may have been given to another one
+ * since), and it is at least `staleMs` old. A lock with our own number is an old one too: this process looks at its own locks before this one.
+ * @returns {boolean | null} `null` when the text is not that of a lock
+ */
+export function isAbandonedLock(text, staleMs) {
+  const [, pid, stamp] = (/^(\d+):(\d+):[A-Za-z0-9]+$/.exec(String(text).trim()) ?? []).map(Number);
+  if (!stamp) return null;
+  if (Date.now() - stamp < staleMs) return false;
+  if (pid === process.pid || stamp < Date.now() - os.uptime() * 1000 - 60_000) return true;
+  if (!(pid > 0)) return false;
+  try { process.kill(pid, 0); return false; } catch (err) { return err.code === 'ESRCH'; }
+}
+
 export class FsVaultStorage {
   constructor(rootPath) {
     this.kind = 'filesystem';
@@ -172,20 +186,8 @@ export class FsVaultStorage {
     try {
       fd = openRecovery();
       if (fd === null) return false;
-      const old = fs.readFileSync(abs, 'utf8');
-      const parsed = /^(\d+):(\d+):[A-Za-z0-9]+$/.exec(old.trim());
-      if (!parsed) {
-        if (isStale(abs)) fs.unlinkSync(abs);
-      } else {
-        const pid = Number(parsed[1]);
-        const stamp = Number(parsed[2]);
-        let processAlive = true;
-        if (Number.isInteger(pid) && pid > 0) {
-          try { process.kill(pid, 0); } catch (err) { if (err.code === 'ESRCH') processAlive = false; }
-          if (stamp < Date.now() - os.uptime() * 1000 - 60_000) processAlive = false;
-        }
-        if (!processAlive && Number.isFinite(stamp) && Date.now() - stamp >= staleMs) fs.unlinkSync(abs);
-      }
+      const abandoned = isAbandonedLock(fs.readFileSync(abs, 'utf8'), staleMs);
+      if (abandoned ?? isStale(abs)) fs.unlinkSync(abs);
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
     } finally {
@@ -286,6 +288,8 @@ export class RestVaultStorage {
     this.requestImpl = requestImpl;
     this.lastFailed = false;
     if (!this.baseUrl) throw new Error('OBSIDIAN_REST_URL is required for the vault’s REST mode.');
+    /** Obsidian on this computer: who wrote a lock there can be looked up, as in a folder. */
+    this.local = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(this.baseUrl);
     // Agent dédié SANS keep-alive : après un redémarrage du plugin, un socket poolé réutilisé
     // échouerait en « socket hang up » au lieu de retenter proprement sur une connexion neuve.
     const isHttps = this.baseUrl.startsWith('https:');
