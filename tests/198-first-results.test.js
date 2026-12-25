@@ -25,9 +25,9 @@ test('The macro sources are asked at the same time, and one that fails does not 
   assert.equal(most, 5); assert.deepEqual([run.status, run.rows, run.details.fetched, run.details.extra_written, run.details.sources_down], ['degraded', 9, 3, 6, ['macro_us_treasury']]); assert.ok(JOB_SPECS.find((spec) => spec.name === 'ingest_macro').timeoutMs >= 60_000);
 });
 
-test('ECB series: three at a time, in their order, and the ones that fail are named', async () => {
+test('ECB series: all together, in their order, and the ones that fail are named', async () => {
   let together = 0; let most = 0; const broken = ECB_SERIES[1]; const fetchImpl = async (url) => { together += 1; most = Math.max(most, together); await pause(url.includes(ECB_SERIES[0].sdmxCode) ? 40 : 10); together -= 1; if (url.includes(broken.sdmxCode)) return new Response('', { status: 404 }); return new Response('KEY,TIME_PERIOD,OBS_VALUE\nX,2026-11,1.5\nX,2026-12,2.5', { status: 200 }); };
-  const items = await fetchEcbMacroSeries({ fetchImpl }); assert.equal(most, 3); assert.deepEqual(items.failed_series, [broken.id]); assert.equal(items.length, ECB_SERIES.length - 1);
+  const items = await fetchEcbMacroSeries({ fetchImpl }); assert.equal(most, ECB_SERIES.length); assert.deepEqual(items.failed_series, [broken.id]); assert.equal(items.length, ECB_SERIES.length - 1);
   const alone = await Promise.all(ECB_SERIES.filter((meta) => meta !== broken).map((meta) => fetchEcbMacroSeries({ series: [meta], fetchImpl: async () => new Response('KEY,TIME_PERIOD,OBS_VALUE\nX,2026-11,1.5\nX,2026-12,2.5', { status: 200 }) }).then(([item]) => item.indicator))); assert.deepEqual(items.map((item) => item.indicator), alone);
 });
 

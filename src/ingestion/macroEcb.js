@@ -169,7 +169,7 @@ export async function fetchEcbMacroSeries({
   db = null,
   ttlMs = 6 * 3_600_000,
   fetchImpl = fetch,
-  timeoutMs = 10_000,
+  timeoutMs = 30_000,
   series = ECB_SERIES,
 } = {}) {
   const found = new Map();
@@ -194,7 +194,7 @@ export async function fetchEcbMacroSeries({
     } catch {
       failed.push(meta.id);
     }
-  }, { concurrency: 3 }); // about 3 seconds for each answer
+  }, { concurrency: ECB_SERIES.length }); // from a tenth of a second to half a minute for each answer
   const items = series.filter((meta) => found.has(meta.id)).map((meta) => found.get(meta.id));
   if (!items.length) throw new Error('ECB Data Portal unavailable for all series.');
   Object.defineProperty(items, 'failed_series', { value: failed, enumerable: false });
