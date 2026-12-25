@@ -332,3 +332,6 @@
 - 17:45 to 17:49 Simulated portfolios driven at random, checked every evening by a ledger kept apart: 32 on real prices (5,018 days, 2,326 fills, 62 splits, 55 dividends), 66 on drawn prices. Nothing to correct. Kept as test 299 (`improvement/testing-random-portfolios`): eight errors of ten put into the engine are noticed.
 - 17:49 PR 241 merged (`b23a3d6`); 17:56 PR 242 (slow ECB) opened.
 - 17:50 to 17:57 A person who writes everywhere in their notes at random, while AEGIS writes them again. Of 916 words, 241 lost: the properties and the tags added to the front matter, and the first of two changes of the same day to the managed part. Nothing lost in the personal part. Corrected on `improvement/data-own-properties` (test 300): 1,320 words, none lost. Independent review asked for (opus, high) before any merge.
+- 17:59 PR 242 merged (`c747885`); 18:10 PR 243 merged (`738d180`); 18:21 PR 244 merged (`a9698c5`), all delivered.
+- 17:58 to 20:30 **Interruption**: the usage limit was reached. The queue went on by itself until 18:21, when its two hours ended; the review of `data-own-properties` stopped before its report. Nothing else was done.
+- 20:32 Limit reset. The queue is started again with the four branches left (`queue7.tsv`), and the review goes on.

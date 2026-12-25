@@ -188,3 +188,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `4922cec` | reliability-odd-requests | 1690 | 1689 | 1 | 0 |
 | `f035f39` | data-impossible-prices | 1692 | 1691 | 1 | 0 |
 | `8f35f1f` | testing-random-portfolios | 1693 | 1692 | 1 | 0 |
+| `6b6a355` | data-own-properties | 1697 | 1696 | 1 | 0 |

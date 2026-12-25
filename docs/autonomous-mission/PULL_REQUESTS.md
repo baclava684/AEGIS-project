@@ -174,4 +174,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [239](https://github.com/baclava684/AEGIS-project/pull/239) | Discovery engine: linear models as scikit-learn, with holes in the data too | Merged 17:29 (`d2f8c20`) |
 | [240](https://github.com/baclava684/AEGIS-project/pull/240) | Alerts: dates, full counts and enough decimals in the messages | Merged 17:39 (`c8ce4ee`) |
 | [241](https://github.com/baclava684/AEGIS-project/pull/241) | The home page says whether the exchanges are open | Merged 17:49 (`b23a3d6`) |
-| [242](https://github.com/baclava684/AEGIS-project/pull/242) | A slow ECB is waited for | Open, merged as soon as its checks are green |
+| [242](https://github.com/baclava684/AEGIS-project/pull/242) | A slow ECB is waited for | Merged 17:59 (`c747885`) |
+| [243](https://github.com/baclava684/AEGIS-project/pull/243) | Last year’s ex-dividend days to go by, when nothing is announced | Merged 18:10 (`738d180`) |
+| [244](https://github.com/baclava684/AEGIS-project/pull/244) | A forecast asks for a review when there is something to look at | Merged 18:21 (`a9698c5`) |

@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-seventh cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 241 are merged (`main` is at `b23a3d6`); eight branches wait for their turn, in this order: `data-slow-ecb` (PR 242), `frontend-dividend-rhythm`, `quant-review-flag`, `frontend-leaving-a-page`, `reliability-odd-requests`, `data-impossible-prices`, `testing-random-portfolios`, `data-own-properties` (under review, to be added to the queue once its review is read) (see NEXT_ACTIONS). Next free numbers: test 301, migration 044, ADR-054.
+Thirty-seventh cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 244 are merged (`main` is at `a9698c5`); five branches wait for their turn, in this order: `frontend-leaving-a-page`, `reliability-odd-requests`, `data-impossible-prices`, `testing-random-portfolios`, `data-own-properties` (under review, to be added to the queue once its review is read) (see NEXT_ACTIONS). Next free numbers: test 301, migration 044, ADR-054.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.
