@@ -214,3 +214,4 @@
 - 04:41 to 04:45 Every MCP tool that only reads called on the simulated year, as an assistant would (tool `mcp.mjs`). `list_open_forecasts` answered 6.3 million characters, and the dividends started in 2022. Branch `improvement/data-mcp-answers` (`f7c4e4f`): 2,829 characters, reasons only for the stock asked for.
 - 04:47 Full run green, PR 200 opened.
 - 04:52 PR 200 merged. 04:54 PR 201 opened: `run_forecast` weighed 106,733 characters, of which 90,108 were notes.
+- 04:57 PR 200 delivered. 04:59 PR 201 merged.
