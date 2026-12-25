@@ -90,7 +90,7 @@ function describe(options) {
     `  budget        : ${options.budget} candidates, ${options.folds} search folds, max resource ${options.maxResource}`,
     `  validation    : ${options.validationFolds} independent folds, ${options.maxValidationCandidates} candidates max`,
     `  final holdout : ${options.holdout ? 'yes (single access)' : 'no'}`,
-    `  graine        : ${options.seed}`,
+    `  seed          : ${options.seed}`,
     '',
   ].join('\n');
 }
