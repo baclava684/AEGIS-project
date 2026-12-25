@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAppContext } from '../src/app.js';
 import { buildProposal } from '../src/engine/assistant.js';
-import { historicalBacktest } from '../src/engine/backtest.js';
+import { PURCHASE_TAX_LIMIT, historicalBacktest } from '../src/engine/backtest.js';
 import { crossReference } from '../src/engine/crossref.js';
 import { summarizeDataQuality } from '../src/engine/dataQuality.js';
 import { computeDividendYields, listDividendEvents } from '../src/engine/dividends.js';
@@ -57,6 +57,7 @@ test('The limits of the models and of the tests on the past have their French', 
     const source = fs.readFileSync(path.join(ROOT, 'engine', file), 'utf8');
     return [...source.matchAll(/(?:limitations: |LIMITATIONS = Object\.freeze\()\[([^\]]*)\]/g)].flatMap(([, list]) => [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]));
   });
+  texts.push(PURCHASE_TAX_LIMIT); // named in the study
   assert.ok(texts.length >= 11, `${texts.length} limits found`);
   assert.deepEqual(missing(texts), []);
   const db = freshDb();

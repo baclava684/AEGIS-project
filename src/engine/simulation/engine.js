@@ -22,6 +22,8 @@ import { summarizeSimulation } from './metrics.js';
 const DEFAULT_CONFIG = Object.freeze({
   initialCash: 1_000_000,
   feeBps: 0,
+  /** Tax paid by the buyer, in basis points: `(ticker, date) => number`. It is counted apart from the fees. */
+  purchaseTaxBps: null,
   fixedFee: 0,
   slippageBps: 0,
   priceImpact: 0,
@@ -42,6 +44,7 @@ function assertConfig(config) {
   for (const key of ['feeBps', 'fixedFee', 'slippageBps', 'priceImpact']) {
     if (!Number.isFinite(config[key]) || config[key] < 0) throw new RangeError(`Invalid ${key}.`);
   }
+  if (config.purchaseTaxBps !== null && typeof config.purchaseTaxBps !== 'function') throw new RangeError('Invalid purchaseTaxBps.');
   if (config.maxVolumeShare !== null && (!(config.maxVolumeShare > 0) || config.maxVolumeShare > 1)) {
     throw new RangeError('maxVolumeShare must be in (0, 1] or null.');
   }
@@ -151,12 +154,13 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
       status: 'pending',
       reason: null,
       fees: 0,
+      taxes: 0,
       slippage: 0,
       fills: [],
     };
   };
 
-  const recordFill = (order, date, fill) => {
+  const recordFill = (order, date, fill, taxBps) => {
     if (!(fill.quantity > 0)) return;
     const cashDelta = order.side === 'buy' ? -(fill.notional + fill.fee) : fill.notional - fill.fee;
     cash += cashDelta;
@@ -165,6 +169,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     if (next < -1e-9) throw new Error(`Negative position forbidden on ${order.ticker}.`);
     if (Math.abs(next) < 1e-12) positions.delete(order.ticker);
     else positions.set(order.ticker, next);
+    const tax = fill.notional * taxBps / 10000;
     const execution = {
       order_id: order.id,
       date,
@@ -174,7 +179,8 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
       quantity: fill.quantity,
       price: fill.price,
       notional: fill.notional,
-      fee: fill.fee,
+      fee: fill.fee - tax,
+      tax,
       slippage: fill.slippage,
       cash_after: cash,
       tag: order.tag,
@@ -182,7 +188,8 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     fills.push(execution);
     order.fills.push(execution);
     order.filledQuantity += fill.quantity;
-    order.fees += fill.fee;
+    order.fees += execution.fee;
+    order.taxes += tax;
     order.slippage += fill.slippage;
   };
 
@@ -202,49 +209,29 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
       const reference = bar ? triggeredPrice({ ...order, type: 'market' }, bar) : null;
       if (reference > 0) maxQuantity = Math.min(maxQuantity, config.maxOrderNotional / reference);
     }
-    let fill = simulateFill({ ...order, quantity: remaining }, bar, {
-      feeBps: config.feeBps,
-      fixedFee: config.fixedFee,
-      slippageBps: config.slippageBps,
-      priceImpact: config.priceImpact,
-      maxVolumeShare: config.maxVolumeShare,
-      fractional: config.fractional,
-      maxQuantity,
+    const taxBps = order.side === 'buy' && config.purchaseTaxBps ? config.purchaseTaxBps(order.ticker, date) : 0;
+    const costs = { feeBps: config.feeBps + taxBps, fixedFee: config.fixedFee, fractional: config.fractional };
+    const execute = (quantity) => simulateFill({ ...order, quantity: remaining }, bar, {
+      ...costs, slippageBps: config.slippageBps, priceImpact: config.priceImpact, maxVolumeShare: config.maxVolumeShare, maxQuantity: Math.min(maxQuantity, quantity),
     });
+    let fill = execute(maxQuantity);
     // Le prix rempli dépend de la quantité (impact) ; on réduit donc la
     // quantité jusqu'à ce que le coût total, frais compris, soit finançable.
     if (order.side === 'buy' && fill.quantity > 0) {
-      const retry = (quantity) => simulateFill({ ...order, quantity: remaining }, bar, {
-        feeBps: config.feeBps,
-        fixedFee: config.fixedFee,
-        slippageBps: config.slippageBps,
-        priceImpact: config.priceImpact,
-        maxVolumeShare: config.maxVolumeShare,
-        fractional: config.fractional,
-        maxQuantity: Math.min(maxQuantity, quantity),
-      });
       for (let iteration = 0; iteration < 8 && fill.notional + fill.fee > cash + 1e-9; iteration += 1) {
-        const affordable = affordableBuyQuantity(fill.price, cash, {
-          feeBps: config.feeBps,
-          fixedFee: config.fixedFee,
-          fractional: config.fractional,
-        });
+        const affordable = affordableBuyQuantity(fill.price, cash, costs);
         if (!(affordable > 0) || affordable >= fill.quantity) {
           fill = { quantity: 0, price: null, notional: 0, fee: 0, slippage: 0, reason: 'insufficient_cash' };
           break;
         }
-        fill = retry(affordable);
+        fill = execute(affordable);
       }
       // Garde-fou final : aucune exécution ne doit rendre le cash négatif,
       // même avec un impact de prix fortement non linéaire.
       if (fill.quantity > 0 && fill.notional + fill.fee > cash + 1e-9) {
-        const affordable = affordableBuyQuantity(fill.price, cash, {
-          feeBps: config.feeBps,
-          fixedFee: config.fixedFee,
-          fractional: config.fractional,
-        });
+        const affordable = affordableBuyQuantity(fill.price, cash, costs);
         fill = affordable > 0 && affordable < fill.quantity
-          ? retry(affordable)
+          ? execute(affordable)
           : { quantity: 0, price: null, notional: 0, fee: 0, slippage: 0, reason: 'insufficient_cash' };
       }
       if (fill.quantity > 0 && fill.notional + fill.fee > cash + 1e-9) {
@@ -257,7 +244,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
       else order.status = 'open'; // `gtc`: tried again at the next session
       return;
     }
-    recordFill(order, date, fill);
+    recordFill(order, date, fill, taxBps);
     if (order.filledQuantity >= order.quantity - 1e-9) {
       order.status = 'filled';
       order.reason = fill.reason;
@@ -308,6 +295,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     const dayOrders = [];
     const dayStartOrderCount = fills.length;
     let dayFees = 0;
+    let dayTaxes = 0;
     let daySlippage = 0;
     let dayNotional = 0;
 
@@ -337,6 +325,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
 
     for (const fill of fills.slice(dayStartOrderCount)) {
       dayFees += fill.fee;
+      dayTaxes += fill.tax;
       daySlippage += fill.slippage;
       dayNotional += fill.notional;
     }
@@ -351,6 +340,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
       gross_exposure_pct: equity > 0 ? positionsValue / equity * 100 : null,
       turnover_pct: equity > 0 ? dayNotional / equity * 100 : null,
       fees: dayFees,
+      taxes: dayTaxes,
       slippage: daySlippage,
       orders: dayOrders.length,
       fills: fills.length - dayStartOrderCount,
@@ -410,6 +400,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     }
   }
 
+  const { purchaseTaxBps, ...settings } = config;
   const metrics = summarizeSimulation({
     dates: daily.map((row) => row.date),
     equity: daily.map((row) => row.equity),
@@ -417,6 +408,7 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     positionsValue: daily.map((row) => row.positions_value),
     turnover: daily.map((row) => (row.turnover_pct ?? 0) / 100),
     fees: daily.map((row) => row.fees),
+    taxes: daily.map((row) => row.taxes),
     slippage: daily.map((row) => row.slippage),
     orders,
     fills,
@@ -432,7 +424,8 @@ export function runEventBacktest({ bars, strategy, ...rawConfig }) {
     status: halted ? 'halted' : 'completed',
     halt_reason: haltReason,
     config: {
-      ...config,
+      ...settings,
+      purchaseTaxes: Boolean(purchaseTaxBps),
       maxOrderNotional: Number.isFinite(config.maxOrderNotional) ? config.maxOrderNotional : null,
     },
     dates: daily.map((row) => row.date),

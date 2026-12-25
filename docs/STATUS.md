@@ -65,7 +65,6 @@ The numbers `TD-…` are cited by the code: never reuse one.
 | TD-014 | The append-only forecast ledger (`forecastTracker.js`) is tested but not fed by production | A decision, on evidence |
 | TD-019 | The volatility and the VaR of the Risk page follow the past year: in the month of a shock, the realised volatility was about twice the predicted one ([measured](research/RISK-FORECASTS-2026-12-23.md) on 2013-2018) | A formula with a significant advantage out of sample |
 | TD-020 | Until 50 replays are available, the band of a forecast has no learned correction, and two choices of the formula show: 90 calendar days count as 90 sessions of a year of 252, and the median is placed half the variance below the price of the day. On prices of 2013-2018: a band of 36.6% that holds 88.7% of the prices, against 30.7% and 82.7% with both corrected (target: 80%). Once the correction applies, the difference disappears (loss of 2.84% against 2.85%) | Low priority: it only concerns a new installation. An ADR, since it changes its forecasts |
-| TD-A4 | The laboratory ranks features by name when a single security, or fewer than four, is studied | A rule decided in an ADR: it changes research results |
 
 ### Data
 
@@ -73,7 +72,7 @@ The numbers `TD-…` are cited by the code: never reuse one.
 |---|---|---|
 | TD-002 | A close is attested by the source that gave it. With `QUOTE_FETCH_MODE=consensus` two providers must agree, which needs a key | The reliability of the main source is measured against another |
 | TD-018 | The calendar covers Paris, Amsterdam, Xetra, Milan, London and New York (`src/engine/exchangeCalendar.js`). Elsewhere, Switzerland included, only weekends are known, and an exceptional closure must be added by hand | Accepted |
-| TD-A2 | The sources that need no key are called for real every week, except the SEC, which asks for a contact address. The providers with a key are not. Real answers are replayed for Eurostat and the OECD only (`tests/fixtures/live/`) | Until then, `npm run ops:check -- --online` with your own keys |
+| TD-A2 | The sources that need no key are called for real every week, except the SEC, which asks for a contact address. The providers with a key are not. Real answers are replayed for Eurostat, the OECD, the ECB, Frankfurter, GLEIF, OpenFIGI and the French regulated information (`tests/fixtures/live/`, recorded by `node scripts/record-sources.js`) | Until then, `npm run ops:check -- --online` with your own keys |
 
 There is no complete point-in-time history: the database knows when a row was stored, not everything that was known on a past day.
 
@@ -90,4 +89,4 @@ There is no complete point-in-time history: the database knows when a row was st
 - Nothing is deleted automatically, except old backups. `npm run db:retention-report` only measures.
 - No outside audit was made: neither security, nor legal, nor accessibility with a real screen reader. The browser checks use Chromium only.
 
-Closed: TD-015 (the repository has an MIT licence), TD-A1 (every link to another site goes through `externalLink()`).
+Closed: TD-015 (the repository has an MIT licence), TD-A1 (every link to another site goes through `externalLink()`), TD-A4 (the features of a small universe are ranked by their measure, [ADR-052](adr/052-small-universe-features.md)).

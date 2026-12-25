@@ -6,6 +6,8 @@
  * Limite conservée dans chaque résultat : l'univers local ne contient que des titres encore cotés (biais du survivant).
  */
 import { isUntrustedSource } from './marketQuotes.js';
+import { PURCHASE_TAX_LIMIT } from './backtest.js';
+import { purchaseTax } from './purchaseTax.js';
 import { mean, median, mulberry32, standardDeviation } from './statistics.js';
 import { runWalkForwardBacktest } from './simulation/validation.js';
 import { equalWeightStrategy, inverseVolatilityStrategy, momentumTopKStrategy } from './simulation/strategies.js';
@@ -13,8 +15,8 @@ import { conditionalDrawdownAtRisk } from './quant/allocation.js';
 import { ossDefinitions } from './research/ossStrategies.js';
 import { REGIME_PARAMS, REGIME_VERSION, basketIndex, classifyRegime } from './intelligence/regime.js';
 
-export const STUDY_VERSION = 'aegis-study-2.1.0';
-export const STUDY_CONFIG = Object.freeze({ universe: 40, warmup_sessions: 504, folds: 5, embargo: 5, fee_bps: 10, slippage_bps: 8, max_volume_share: 0.05, initial_cash: 1_000_000, bootstrap: 10_000, block: 20, drawdown_block: 60, seed: 20261221, min_months: 60 });
+export const STUDY_VERSION = 'aegis-study-2.2.0';
+export const STUDY_CONFIG = Object.freeze({ universe: 40, warmup_sessions: 504, folds: 5, embargo: 5, fee_bps: 10, slippage_bps: 8, purchase_taxes: true, max_volume_share: 0.05, initial_cash: 1_000_000, bootstrap: 10_000, block: 20, drawdown_block: 60, seed: 20261221, min_months: 60 });
 const BENCHMARK = 'equal_weight';
 /** Rupture de série (regroupement, scission non ajustés) : même seuil que l'univers des allocations (strategies.js). */
 const BREAK_LOG_RETURN = Math.log(2.5);
@@ -22,7 +24,7 @@ const LIMITATIONS = Object.freeze([
   'Series broken by a corporate action not adjusted at the source: excluded from the universe and the benchmark (list in data.excluded).',
   'Survivorship bias: only securities still listed today are in the database; absolute performance is overstated.',
   'Dividends excluded from returns, for the strategies as for the benchmark.',
-  'Taxes on share purchases not counted: a strategy that trades more than the benchmark looks better than it would be.',
+  PURCHASE_TAX_LIMIT,
   'Past results: they do not predict future results.',
 ]);
 
@@ -37,25 +39,25 @@ export function loadStudyBars(db, { universe = STUDY_CONFIG.universe, warmup = S
   const start = dates[0]; const warmupEnd = dates[warmup - 1];
   const early = db.prepare('SELECT close, volume, source FROM quotes_daily WHERE ticker = ? AND date BETWEEN ? AND ? AND close > 0');
   const ranked = [];
-  for (const { ticker } of db.prepare("SELECT ticker FROM companies WHERE currency = 'EUR' ORDER BY ticker").all()) {
+  for (const { ticker, isin } of db.prepare("SELECT ticker, isin FROM companies WHERE currency = 'EUR' ORDER BY ticker").all()) {
     const rows = early.all(ticker, start, warmupEnd);
     if (rows.length < warmup * 0.9 || isUntrustedSource(rows[0].source)) continue;
-    ranked.push({ ticker, turnover: median(rows.map((r) => (r.volume > 0 ? r.volume * r.close : 0))) });
+    ranked.push({ ticker, isin, turnover: median(rows.map((r) => (r.volume > 0 ? r.volume * r.close : 0))) });
   }
   ranked.sort((a, b) => b.turnover - a.turnover || a.ticker.localeCompare(b.ticker));
   const load = db.prepare(`SELECT date, open, high, low, close, volume FROM quotes_daily WHERE ticker = ? AND date >= ?
     AND open > 0 AND low > 0 AND close > 0 AND high >= MAX(open, close, low) AND low <= MIN(open, close) ORDER BY date`);
-  const bars = new Map(); const excluded = []; let skipped = 0;
-  for (const { ticker, turnover } of ranked) {
+  const bars = new Map(); const isins = new Map(); const excluded = []; let skipped = 0;
+  for (const { ticker, isin, turnover } of ranked) {
     if (bars.size >= universe || !(turnover > 0)) break;
     const rows = load.all(ticker, start);
     const broken = rows.find((r, i) => i > 0 && Math.abs(Math.log(r.close / rows[i - 1].close)) > BREAK_LOG_RETURN);
     if (broken) excluded.push({ ticker, date: broken.date, reason: 'price_break' });
     else if (skipped < skip) skipped += 1;
-    else bars.set(ticker, rows.map((b) => ({ ...b, ticker })));
+    else { bars.set(ticker, rows.map((b) => ({ ...b, ticker }))); isins.set(ticker, isin); }
   }
   if (bars.size < 5) return null;
-  return { bars, tickers: [...bars.keys()], excluded, start, end: dates.at(-1), warmupEnd };
+  return { bars, isins, tickers: [...bars.keys()], excluded, start, end: dates.at(-1), warmupEnd };
 }
 
 /** Différence moyenne annualisée de rendement journalier, appariée par date, par blocs mobiles. */
@@ -168,14 +170,19 @@ export function evaluateRegimes(months) {
 
 const replay = (data, build, config, rate) => runWalkForwardBacktest({ bars: data.bars, strategyFactory: build, folds: config.folds, trainSize: config.warmup_sessions,
   testSize: Math.floor((data.bars.get(data.tickers[0]).length - config.warmup_sessions - config.embargo) / config.folds), embargo: config.embargo,
-  initialCash: config.initial_cash, feeBps: config.fee_bps, slippageBps: config.slippage_bps, maxVolumeShare: config.max_volume_share, riskFreeRatePct: rate });
+  initialCash: config.initial_cash, feeBps: config.fee_bps, slippageBps: config.slippage_bps, maxVolumeShare: config.max_volume_share, riskFreeRatePct: rate,
+  purchaseTaxBps: config.purchase_taxes ? (ticker, date) => purchaseTax({ ticker, isin: data.isins.get(ticker) }, date).bps : null });
 const averageRate = (db, data) => db.prepare("SELECT AVG(value) AS v FROM macro_observations WHERE series_id = 'ecb_dfr' AND period_date BETWEEN ? AND ?").get(data.warmupEnd, data.end).v;
 
 /** Méthodes et univers fixés par docs/research/PREENREGISTREMENT-CONFIRMATION-2026-12-22.md. Ne pas modifier sans nouveau pré-enregistrement. */
 export const CONFIRMATION = Object.freeze({ methods: ['min_volatility', 'min_cdar'], universes: 2 });
 
-/** Test de confirmation sur des titres jamais utilisés par l'étude principale. */
-export function runConfirmation(db, { config = STUDY_CONFIG } = {}) {
+/**
+ * Test de confirmation sur des titres jamais utilisés par l'étude principale.
+ * Without the taxes on purchases: its protocol was written before the computation, and counted none. Counting them would be another test.
+ */
+export function runConfirmation(db, { config: given = STUDY_CONFIG } = {}) {
+  const config = { ...given, purchase_taxes: false };
   const universes = [];
   for (let u = 1; u <= CONFIRMATION.universes; u += 1) {
     const data = loadStudyBars(db, { universe: config.universe, warmup: config.warmup_sessions, skip: u * config.universe });
@@ -242,7 +249,7 @@ export function runValidationStudy(db, { config = STUDY_CONFIG } = {}) {
       name, role, protection: role === 'protection' ? compareProtection(paired.map((d) => d.daily_return), paired.map((d) => benchByDate.get(d.date)), ratio, { iterations: config.bootstrap, alpha: 0.05 / compared }) : null,
       sharpe_gain: name === BENCHMARK ? null : round(m.sharpe - bench.out_of_sample.metrics.sharpe, 3),
       parameters: definitions[name].parameters, benchmark: name === BENCHMARK ? null : BENCHMARK,
-      metrics: Object.fromEntries(['total_return_pct', 'cagr_pct', 'volatility_annualized_pct', 'sharpe', 'sortino', 'ratio_definition', 'max_drawdown_pct', 'average_exposure_pct', 'total_turnover_pct', 'total_fees', 'total_slippage', 'expected_shortfall_95_daily_pct', 'fills'].map((k) => [k, m[k]])),
+      metrics: Object.fromEntries(['total_return_pct', 'cagr_pct', 'volatility_annualized_pct', 'sharpe', 'sortino', 'ratio_definition', 'max_drawdown_pct', 'average_exposure_pct', 'total_turnover_pct', 'total_fees', 'total_taxes', 'total_slippage', 'expected_shortfall_95_daily_pct', 'fills'].map((k) => [k, m[k]])),
       folds: run.folds.map((f, i) => ({ start: f.test.start, end: f.test.end, return_pct: f.metrics.total_return_pct, max_drawdown_pct: f.metrics.max_drawdown_pct, excess_pct: name === BENCHMARK ? null : round(f.metrics.total_return_pct - bench.folds[i].metrics.total_return_pct, 2),
         // Repli évité par rapport à la référence de même exposition (positif = mieux protégé).
         drawdown_saved_pct: role === 'protection' ? round(f.metrics.max_drawdown_pct - bench.folds[i].metrics.max_drawdown_pct * ratio, 2) : null })),

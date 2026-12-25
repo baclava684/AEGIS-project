@@ -13,17 +13,12 @@
  */
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { runCommand } from '../src/cli/command.js';
 import { isMain } from '../src/cli/isMain.js';
 import { config } from '../src/config.js';
 import { backupDatabase, verifyRestore } from '../src/db/backup.js';
 import { exchangeOf } from '../src/engine/marketQuotes.js';
 import { holidayName, isTradingDay } from '../src/engine/exchangeCalendar.js';
-
-const args = process.argv.slice(2);
-const apply = args.includes('--apply');
-const json = args.includes('--json');
-const dbIndex = args.indexOf('--db');
-const dbPath = path.resolve(dbIndex >= 0 ? args[dbIndex + 1] : config.dbPath);
 
 /** Recense les barres de jour férié d'une base ouverte. */
 export function scanHolidayBars(db) {
@@ -51,7 +46,8 @@ function summarize(list) {
   return Object.fromEntries(byDate);
 }
 
-async function main() {
+async function main({ apply = false, json = false, db: file = config.dbPath }) {
+  const dbPath = path.resolve(file);
   const db = new DatabaseSync(dbPath, apply ? {} : { readOnly: true });
   try {
     const { phantom, suspicious } = scanHolidayBars(db);
@@ -93,8 +89,5 @@ async function main() {
 }
 
 if (isMain(import.meta.url)) {
-  main().catch((err) => {
-    console.error(`Error: ${err.message}`);
-    process.exitCode = 1;
-  });
+  await runCommand({ usage: 'Usage: npm run db:purge-holiday-bars -- [--apply] [--db <path>] [--json]', options: { apply: { type: 'boolean' }, json: { type: 'boolean' }, db: { type: 'string' } } }, main);
 }
