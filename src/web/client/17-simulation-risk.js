@@ -57,7 +57,7 @@
     const orders_ = view === 'orders'; const overview = view === 'overview';
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), view === 'exposure' ? t('nav.exposure') : orders_ ? t('nav.simulation') : storedLabel(pf.name), writer && !orders_ ? '' : writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
-      ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(pf.protection.reason || '')}</span></div>` : ''}
+      ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(storedSentence(pf.protection.reason || ''))}</span></div>` : ''}
       ${strip([
         { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },
         { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` }) },
@@ -158,7 +158,7 @@
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('risk.kicker'), t(view === 'stress' ? 'nav.stress' : view === 'policy' ? 'nav.policy' : 'risk.title'), `<a href="/portefeuille" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.g.portfolio')}</a>`)}
       ${strip([
-        { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(r.protection?.reason || ''), text: true },
+        { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(storedSentence(r.protection?.reason || '')), text: true },
         { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
         { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? t('cc.sessions', { n: s.observations }) : '' },
         { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %') },

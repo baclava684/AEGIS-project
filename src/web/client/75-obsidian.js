@@ -269,7 +269,7 @@
               <input id="obsidian-rest-key" name="rest_key" type="password" autocomplete="new-password" spellcheck="false" maxlength="512" value="" placeholder="${esc(s.has_rest_key ? t('obsidian.keyPlaceholderSaved') : t('obsidian.keyPlaceholder'))}" ${keyStorageOk ? '' : 'disabled'}>
               <span class="t-micro">${keyHint}</span>
               ${keyStorageOk ? '' : `<span class="c-chip c-chip--warn" role="note">${data.secrets_storage === 'invalid' ? t('obsidian.keyStorageInvalid') : t('obsidian.keyStorageMissing')}</span>`}
-              ${s.rest_key_error ? `<span class="c-chip c-chip--warn" role="note">${esc(s.rest_key_error)}</span>` : ''}
+              ${s.rest_key_error ? `<span class="c-chip c-chip--warn" role="note">${esc(storedSentence(s.rest_key_error))}</span>` : ''}
             </div>
             ${s.has_rest_key && s.rest_key_origin === 'app' ? checkbox('clear_rest_key', false, t('obsidian.clearKey'), '') : ''}
             ${checkbox('rest_tls_verify', s.rest_tls_verify !== false, t('obsidian.tlsVerify'), data.production ? t('obsidian.tlsVerifyProd') : t('obsidian.tlsVerifyHelp'))}
@@ -400,7 +400,7 @@
       const next = container.querySelector('#obsidian-result');
       if (next) {
         next.innerHTML = out.warning
-          ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+          ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(storedSentence(out.warning))}</p>`
           : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.saved')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
       }
     };
@@ -438,7 +438,7 @@
         const next = container.querySelector('#obsidian-result');
         if (next) {
           next.innerHTML = out.warning
-            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(storedSentence(out.warning))}</p>`
             : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.registry.switched')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
         }
       }));
@@ -458,7 +458,7 @@
       const parts = [t('obsidian.syncWritten', { n: esc(d.written ?? out.sync?.rows ?? 0) })];
       if (d.git?.committed) parts.push(t('obsidian.syncGit', { n: esc(d.git.files) }));
       if (d.git?.skipped === 'consent_required') parts.push(t('obsidian.git.syncConsent'));
-      if (d.git?.error) parts.push(esc(d.git.error));
+      if (d.git?.error) parts.push(esc(storedSentence(d.git.error)));
       const gitState = form.querySelector('#obsidian-git-state');
       if (gitState) gitState.innerHTML = obsidianGitStateHtml(out.status);
       if (d.integrity_ok === false) parts.push(t('obsidian.integrityDegraded'));
