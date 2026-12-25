@@ -33,9 +33,10 @@ month of the purchase, and offered no way out but a new portfolio.
    the level that the user had typed. (Added after the first version, which said by mistake that a split could trigger these alerts: they are evaluated the next morning, on
    prices that are already divided.)
 5. **Never rewrite what was recorded.** Fills and published forecasts keep their figures. Positions are proved from the fills and the splits (`paper_splits`). The price that
-   judges a forecast is brought back to the shares of its day. Precision of 25 December 2026: what counts is
-   the moment when the split was recorded, since all the stored prices change at that moment, and not the day on
-   which it takes effect. The decision center follows the same rule.
+   judges a forecast is brought back to the shares of its day. Precision of 25 December 2026: a
+   forecast made after the split was recorded needs no conversion, one made before the day on which it takes effect
+   always does. Between the two, its reference price tells whether it started from a live price, already in the new
+   shares. The judgement of the forecasts, the alert of an exit from the band and the decision center share this rule.
 
 ## Rejected
 

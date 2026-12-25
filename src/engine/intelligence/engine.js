@@ -43,7 +43,7 @@ const eligible = (rows) => rows.filter((r) => !isUntrustedSource(r.source));
 
 /** The forecast in the shares of today, like the price it is compared with. The published forecast is not rewritten. */
 function inSharesOfToday(db, ticker, forecast) {
-  const shares = forecast ? sharesSince(db, ticker, forecast.issued_at) : 1;
+  const shares = forecast ? sharesSince(db, { ...forecast, ticker }) : 1;
   return shares === 1 ? forecast : { ...forecast, p10: forecast.p10 / shares, p50: forecast.p50 / shares, p90: forecast.p90 / shares, split_ratio: shares };
 }
 
@@ -68,7 +68,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
 
   const decisions = (tickers || defaultTickers(db)).map((ticker) => {
     const bars = loadBars(db, ticker, { asOf, limit: 760 }).filter((b) => !isUntrustedSource(b.source));
-    const forecasts = eligible(db.prepare("SELECT id, issued_at, target_date, horizon, p10, p50, p90, source FROM forecasts WHERE ticker = ? AND status = 'open' AND target_date > ? ORDER BY issued_at DESC LIMIT 5").all(ticker, asOf));
+    const forecasts = eligible(db.prepare("SELECT id, issued_at, target_date, horizon, reference_price, p10, p50, p90, source FROM forecasts WHERE ticker = ? AND status = 'open' AND target_date > ? ORDER BY issued_at DESC LIMIT 5").all(ticker, asOf));
     const ctx = {
       ticker, asOf, currency: db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(ticker)?.currency ?? null, bars, returns: returnsOf(bars), regime, crossSection: cross, macro, marketReturns, validation, policy: DECISION_POLICY,
       held: held.filter((h) => h.ticker !== ticker), forecast: forecasts[0] || null,
