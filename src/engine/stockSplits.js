@@ -23,9 +23,14 @@ export function splitsBehind(factor, announced, measuredOn) {
   return null;
 }
 
-/** Records a split. `false` when it is already known. */
+/**
+ * Records a split. `false` when it is already known. A split measured on the prices replaces the same one taken for an earlier one (`earlier:`): a provider can announce it
+ * on its day, and restate its prices only the day after.
+ */
 export function recordSplit(db, { ticker, date, ratio, source, at }) {
-  return db.prepare('INSERT OR IGNORE INTO stock_splits (ticker, ex_date, ratio, source, detected_at) VALUES (?, ?, ?, ?, ?)').run(ticker, date, ratio, source, at).changes === 1;
+  return db.prepare(`INSERT INTO stock_splits (ticker, ex_date, ratio, source, detected_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(ticker, ex_date) DO UPDATE SET ratio = excluded.ratio, source = excluded.source, detected_at = excluded.detected_at
+    WHERE stock_splits.source LIKE 'earlier:%' AND excluded.source NOT LIKE 'earlier:%'`).run(ticker, date, ratio, source, at).changes === 1;
 }
 
 /**
@@ -42,13 +47,14 @@ const productOf = (rows) => rows.reduce((product, row) => product * row.ratio, 1
 /**
  * How many shares of today one share of a published forecast is worth.
  * - Made after a split was recorded: nothing to convert, since the record rewrote every stored price at once.
+ *   The same for a split older than the first price that AEGIS stored (`earlier:`).
  * - Made before the day on which the split takes effect: in the old shares.
  * - Made between the two, on the very day most often: a live price was already in the new shares, a stored one still in the old ones. The dates cannot tell, the reference price
  *   of the forecast does: it is near the price of that day in one of the two units.
  * @param {{ ticker: string, issued_at: string, reference_price?: number | null }} forecast
  */
 export function sharesSince(db, { ticker, issued_at: issuedAt, reference_price: reference }) {
-  const rows = db.prepare('SELECT ex_date, ratio FROM stock_splits WHERE ticker = ? AND julianday(detected_at) > julianday(?)').all(ticker, issuedAt);
+  const rows = db.prepare("SELECT ex_date, ratio FROM stock_splits WHERE ticker = ? AND julianday(detected_at) > julianday(?) AND source NOT LIKE 'earlier:%'").all(ticker, issuedAt);
   const day = String(issuedAt).slice(0, 10);
   const before = productOf(rows.filter((row) => row.ex_date > day));
   const unsure = productOf(rows.filter((row) => row.ex_date <= day));

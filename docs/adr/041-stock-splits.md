@@ -37,6 +37,9 @@ month of the purchase, and offered no way out but a new portfolio.
    forecast made after the split was recorded needs no conversion, one made before the day on which it takes effect
    always does. Between the two, its reference price tells whether it started from a live price, already in the new
    shares. The judgement of the forecasts, the alert of an exit from the band and the decision center share this rule.
+6. **Remember the splits that came before the stock was followed** (added on 25 December 2026). The first history already contains them, but the
+   accounts published before them do not: for NVIDIA followed in August 2024, 11.93 dollars for one share of February, against a price divided by ten in June. They
+   are recorded with a source that starts with `earlier:`, serve only for the amounts per share of the accounts, and touch nothing else.
 
 ## Rejected
 
