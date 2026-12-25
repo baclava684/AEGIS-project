@@ -119,8 +119,10 @@ const FRENCH = {
   'Insufficient attested history': 'Historique vérifié insuffisant',
   'Incompatible currencies': 'Devises incompatibles',
   'Current allocation applied retrospectively: look-ahead and selection bias.': 'L’allocation actuelle est appliquée au passé : elle profite de ce qu’on ne savait pas encore, et du choix des titres.',
-  'Raw closes, excluding dividends, taxes and FX; flat costs with no spread or market impact.':
-    'Clôtures brutes, sans dividendes, impôts ni change ; frais fixes, sans écart entre achat et vente ni effet de l’ordre sur le cours.',
+  'Raw closes, excluding dividends and FX; flat costs and taxes on purchases, with no spread or market impact.':
+    'Clôtures brutes, sans dividendes ni change ; frais fixes et taxes à l’achat, sans écart entre achat et vente ni effet de l’ordre sur le cours.',
+  'Taxes on purchases of French, Italian and British shares, at the rate of the day of each purchase; before 2026, with the French list of 2026. Those of other countries are not counted.':
+    'Taxes à l’achat des actions françaises, italiennes et britanniques, au taux du jour de chaque achat ; avant 2026, avec la liste française de 2026. Celles des autres pays ne sont pas comptées.',
   'Daily returns on the same date are correlated across configurations: the paired bootstrap accounts for this, not the independence assumption.':
     'Les rendements d’un même jour se ressemblent d’une configuration à l’autre : le tirage apparié en tient compte.',
 

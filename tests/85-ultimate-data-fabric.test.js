@@ -289,7 +289,8 @@ test('MacroFeatures & Snapshot US/EU + régimes (constructive / late_cycle / str
     assert.ok(snap.derived.some((d) => d.id === 'derived_spread_10y_usd_eur' && d.value_bps === 210));
     assert.ok(snap.derived.some((d) => d.id === 'derived_real_policy_rate_eur' && d.value === 0.4));
 
-    const fp = buildMacroFeatures(db);
+    const asOf = '2026-12-16T12:00:00Z';
+    const fp = buildMacroFeatures(db, { asOf });
     assert.equal(FRED_CORE_SERIES.length, 12);
     assert.equal(fp.total_features, 28);
     assert.equal(fp.regime, 'constructive');
@@ -307,10 +308,10 @@ test('MacroFeatures & Snapshot US/EU + régimes (constructive / late_cycle / str
     assert.equal(fp.features.inflation_eur_pct.value, 2.1); // repli Eurostat prc_hicp_minr
 
     add('fred_vix_2026-12-16', 'Stress', 'VIX index (CBOE)', 28.0, 'pts', '2026-12-16', 'live:fred-csv');
-    assert.equal(buildMacroFeatures(db).regime, 'stress');
+    assert.equal(buildMacroFeatures(db, { asOf }).regime, 'stress');
 
     add('fred_hy_oas_2026-12-16', 'Stress', 'US High Yield OAS credit spread', 7.1, '%', '2026-12-16', 'live:fred-csv');
-    assert.equal(buildMacroFeatures(db).regime, 'crisis');
+    assert.equal(buildMacroFeatures(db, { asOf }).regime, 'crisis');
 
     assert.equal(buildMacroFeatures(db, { asOf: '2020-01-01T00:00:00Z' }).observed_count, 0);
   } finally {
@@ -613,7 +614,7 @@ test('API + MCP + consensus + purge cache + pipeline épistémique + catalogue 3
 
   // Pipeline épistémique expose régime macro & consensus cours
   ctx.db.prepare('INSERT INTO macro_signals (id, theme, indicator, value, unit, period, direction, impact_duration_days, severity, sectors_json, source, schema_version, created, updated) VALUES (?, ?, ?, ?, ?, ?, 0, 10, 0.2, ?, ?, 1, ?, ?)')
-    .run('fred_vix_2026-12-15', 'Stress', 'VIX index (CBOE)', 15.2, 'pts', '2026-12-15', '[]', 'live:fred-csv', '2026-12-15T10:00:00Z', '2026-12-15T10:00:00Z');
+    .run('fred_vix_today', 'Stress', 'VIX index (CBOE)', 15.2, 'pts', new Date().toISOString().slice(0, 10), '[]', 'live:fred-csv', '2026-12-15T10:00:00Z', '2026-12-15T10:00:00Z');
   const analysis = await ctx.pipeline.runForCompany('AIR.PA', { horizon: '1M' });
   assert.ok(analysis.forecast.epistemic.faits.some((f) => f.includes('Multi-source price consensus')));
   assert.ok(analysis.forecast.epistemic.faits.some((f) => f.includes('Observed macro regime')));
