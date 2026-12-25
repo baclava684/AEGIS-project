@@ -15,6 +15,7 @@ import { computeMovers } from '../src/engine/movers.js';
 import { PROVIDER_CATALOG } from '../src/ingestion/providerRegistry.js';
 import { JOB_SPECS } from '../src/scheduler/scheduler.js';
 import { PERMISSION_MATRIX, SCOPE_DESCRIPTIONS } from '../src/security/roles.js';
+import { publisherOf } from '../src/sourceNames.js';
 import { STORED_TEXTS } from '../src/storedTexts.js';
 import { VALUE_LABELS, displayValue } from '../src/valueLabels.js';
 import { I18N_CATALOG } from '../src/web/i18n.js';
@@ -88,7 +89,7 @@ function sentenceOf(locale) {
   const body = core.slice(core.indexOf('let sentences = null;'), core.indexOf('/** Name of a macroeconomic indicator:'));
   const fmt = (n, digits) => new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
   const dateFr = (day) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(day));
-  return new Function('I18N', 'locale', 'storedText', 'fmt', 'dateFr', `${body}; return storedSentence;`)(I18N_CATALOG, locale, (value) => I18N_CATALOG[locale][`value.${value}`] ?? value, fmt, dateFr);
+  return new Function('I18N', 'locale', 'storedText', 'fmt', 'dateFr', 'publisherOf', `${body}; return storedSentence;`)(I18N_CATALOG, locale, (value) => I18N_CATALOG[locale][`value.${value}`] ?? value, fmt, dateFr, publisherOf);
 }
 
 test('A sentence shows in the language of the page, with the names, the numbers and the dates that it holds; an unknown one stays as it is', () => {
@@ -99,6 +100,7 @@ test('A sentence shows in the language of the page, with the names, the numbers 
   assert.equal(french('Scope write:vault required.'), 'Cette clé n’a pas le droit nécessaire : write:vault.');
   assert.equal(french('Close below P10 (153.15 EUR) at the 3M horizon'), 'Clôture sous P10 (153,15 EUR) à l’échéance de 3 mois');
   assert.equal(french('WATCH on LVMH (MC.PA) targeting 442.4 EUR at 3M (-1.3%), invalidated below 364.93 EUR.'), 'SURVEILLER : LVMH (MC.PA), valeur centrale 442,4 EUR à 3 mois (-1,3 %), à revoir sous 364,93 EUR.');
+  assert.match(french('Verified reference price on 2026-11-30: 193.54 EUR (source: quotes_fallback:chart-json).'), /\(source : Yahoo Finance\)/, 'a source by its name');
   for (const text of ['Company not found: AIR.PA', 'Something new', 'Name required (1 to 120 characters).', 'Close < 12.5 EUR (2 consecutive sessions)']) assert.equal(english(text), text);
   assert.equal(french('Something new'), 'Something new');
 });
