@@ -6,7 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createAppContext } from '../src/app.js';
 import { createHttpServer } from '../src/server.js';
-import { I18N_CATALOG } from '../src/web/i18n.js';
+import { PAGE_CATALOG } from '../src/web/i18n.js';
 import { daysAgo } from './helpers/days.js';
 
 // ---------------------------------------------------------------------------
@@ -100,7 +100,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
   harness.dataEls = [];
   const root = new El('app-main');
   const configEl = new El('app-config');
-  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale, brandName: 'AEGIS', translations: I18N_CATALOG });
+  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale, brandName: 'AEGIS', translations: PAGE_CATALOG });
   harness.elements.set('app-main', root);
   harness.elements.set('app-config', configEl);
   const navLinks = ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/insider', '/politique', '/movers', '/cross-ref', '/recherche', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/admin', '/settings', '/parametres']
