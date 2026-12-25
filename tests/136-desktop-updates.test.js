@@ -62,7 +62,20 @@ test('Updates: a version that does not start is refused after three checks, the 
   } finally { x.clean(); }
 });
 
-/** Seen with the application published on 23 December 2026: once out of six, the check of a good version ended without a word, and that version was refused for ever. */
+/**
+ * Seen with the application published on 23 December 2026: the window finished to open while a version was being checked, and the cleaning of the older copies took its folder away. That good
+ * version was then refused for ever.
+ */
+test('Updates: the cleaning at the end of the launch leaves the version that is being checked', async () => {
+  const x = setup({ tryOut: async (folder) => { const before = fs.readdirSync(folder).length; x.versions.confirm(); assert.equal(fs.readdirSync(folder).length, before); } });
+  try {
+    const old = path.join(x.versions.dir, 'versions', 'a'.repeat(12)); fs.mkdirSync(old, { recursive: true }); x.versions.preparing = 'b'.repeat(40); for (const end of ['', '.tmp']) fs.mkdirSync(`${x.versions.folder('b'.repeat(40))}${end}`); x.versions.prune();
+    assert.deepEqual(fs.readdirSync(path.dirname(old)).sort(), ['b'.repeat(12), `${'b'.repeat(12)}.tmp`], 'the older copy goes, the one that is being copied stays'); x.versions.preparing = null;
+    x.put('desktop/main.js', '// v2\n'); const second = x.commit('v2'); assert.equal(await x.updater().check(), 'ready'); assert.equal(x.versions.read().pending, second); assert.equal(x.versions.preparing, null);
+    x.versions.prune(); assert.deepEqual(fs.readdirSync(path.dirname(old)), [second.slice(0, 12)], 'nothing is kept once it is over');
+  } finally { x.clean(); }
+});
+
 test('Updates: a good version that meets a chance is tried again; the user can ask for it', async () => {
   let failures = 1; const x = setup({ tryOut: async () => { if (failures > 0) { failures -= 1; throw new Error('no answer (exit code 139)'); } } });
   try {

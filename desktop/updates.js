@@ -20,8 +20,8 @@ const LEFT_OUT = ['promo', 'tests', 'assets/promo*', '.github', 'third_party'];
 /** Unconfirmed starts allowed before a version is judged broken: one may simply have been closed too early. */
 const MAX_STARTS = 2;
 /**
- * Checks a version must fail before it is judged broken. The published application was run as a new user does: once out of six, the first check of a good version died without a word, and that
- * version was refused for ever. On a computer whose last update meets that chance, nothing new would come any more.
+ * Checks a version must fail before it is judged broken: a good one may meet a computer that falls asleep, a full memory or an antivirus. Refused for ever at the first failure, the last
+ * version published would never reach that computer.
  */
 const MAX_TRIES = 3;
 const EMPTY = Object.freeze({ bundled: null, shell: 1, current: null, previous: null, pending: null, trial: null, failed: [], tries: {}, info: {}, checkedAt: null });
@@ -29,7 +29,8 @@ const isSha = (v) => typeof v === 'string' && /^[0-9a-f]{40}$/.test(v);
 
 /** Which version runs, which one waits, which ones failed. */
 export class Versions {
-  constructor(dir) { this.dir = dir; this.file = path.join(dir, 'state.json'); }
+  /** `preparing`: version that is being copied or checked. It is not in the state yet, and the cleaning must not take it for an old copy. */
+  constructor(dir) { this.dir = dir; this.file = path.join(dir, 'state.json'); this.preparing = null; }
 
   folder(sha) { return path.join(this.dir, 'versions', sha.slice(0, 12)); }
 
@@ -79,7 +80,8 @@ export class Versions {
   reject() { const s = this.read(); if (!s.trial || !s.current) return false; this.write(this.without(s)); return true; }
 
   prune() {
-    const s = this.read(); const keep = [s.current, s.previous, s.pending].filter(Boolean).map((sha) => path.basename(this.folder(sha)));
+    const s = this.read(); const keep = [s.current, s.previous, s.pending, this.preparing].filter(Boolean).map((sha) => path.basename(this.folder(sha)));
+    if (this.preparing) keep.push(...['.tmp', '.tmp.index'].map((end) => `${path.basename(this.folder(this.preparing))}${end}`));
     let names = []; try { names = fs.readdirSync(path.join(this.dir, 'versions')); } catch { /* none yet */ }
     for (const name of names) if (!keep.includes(name)) { try { fs.rmSync(path.join(this.dir, 'versions', name), { recursive: true, force: true, maxRetries: 3 }); } catch { /* in use: next time */ } }
   }
@@ -156,7 +158,7 @@ export class Updater {
   /** Checks, downloads and prepares the latest version. Resolves to the status; never rejects. One check at a time. */
   async check({ interactive = false } = {}) {
     if (interactive && this.running) await this.running;
-    this.running ??= this.look(interactive).catch((err) => { this.log('warn', `Update check: ${err.message}`); return err.problem || 'error'; })
+    this.running ??= this.look(interactive).finally(() => { this.versions.preparing = null; }).catch((err) => { this.log('warn', `Update check: ${err.message}`); return err.problem || 'error'; })
       .then((status) => { this.status = status; this.running = null; if (!this.stop.signal.aborted) this.versions.write({ checkedAt: new Date().toISOString() }); return status; });
     return this.running;
   }
@@ -196,6 +198,8 @@ export class Updater {
     const [date, ...text] = (await git(['log', '-1', '--format=%cI%n%s%n%b', remote])).split('\n').filter(Boolean);
     // Merge commits carry the title of the pull request in their body.
     const title = (/^Merge /.test(text[0]) && text[1]) || text[0] || '';
+    // The window may finish to open at any moment, and cleans the older copies then (`confirm`). On a slow computer it took this one with them, in the middle of its check.
+    this.versions.preparing = remote;
     const final = this.versions.folder(remote); const tmp = `${final}.tmp`;
     fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(final, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
     await this.run([`--git-dir=${this.repo}`, `--work-tree=${tmp}`, 'checkout', '--quiet', '--force', remote, '--', ':/', ...LEFT_OUT.map((p) => `:(top,exclude)${p}`)], { timeout: 300_000, index: `${tmp}.index` });
@@ -208,6 +212,7 @@ export class Updater {
       if (this.stop.signal.aborted) throw err;
       const tries = (s.tries[remote] ?? 0) + 1;
       this.log('error', `Update ${remote.slice(0, 7)} refused, check ${tries}${tries < MAX_TRIES ? ` of ${MAX_TRIES}` : ''}: ${err.message}`);
+      this.versions.preparing = null;
       this.versions.write({ tries: { [remote]: tries }, failed: tries < MAX_TRIES || s.failed.includes(remote) ? s.failed : [...s.failed, remote] }); this.versions.prune();
       return s.pending ? 'ready' : 'refused';
     }
