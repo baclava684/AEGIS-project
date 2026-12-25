@@ -28,8 +28,9 @@ function fixtureDb() {
     VALUES (?, 'AIR.PA', ?, '3M', '2027-03-16', 171.5, 150, 170.2, 195, -0.8, 0.5, '[]', '[]', '[]', '{}', '[]', 'open', ?, 'x', 'x')`);
   forecast.run('f1', '2026-12-16T18:00:00Z', 'pipeline:test');
   forecast.run('f_demo', '2026-12-15T18:00:00Z', 'seed:demo');
-  db.prepare(`INSERT INTO weekly_reports (id, week_iso, published_at, status, word_count, summary, decisions_json, deep_dives_json, calibration_json,
-    risks_json, unknowns_json, markdown, source, created, updated) VALUES ('w1', '2026-W51', 'x', 'published', 1300, 'Résumé', '[]', '[]', '{}', '[]', '[]', '# Rapport 2026-W51', 'fixture', 'x', 'x')`).run();
+  const report = db.prepare(`INSERT INTO weekly_reports (id, week_iso, published_at, status, word_count, summary, decisions_json, deep_dives_json, calibration_json,
+    risks_json, unknowns_json, markdown, source, created, updated) VALUES (?, ?, 'x', ?, 1300, 'Résumé', '[]', '[]', '{}', '[]', '[]', ?, 'fixture', 'x', 'x')`);
+  for (const [week, state] of [['2026-W50', 'published'], ['2026-W51', 'incomplet'], ['2026-W52', 'rejected']]) report.run(week, week, state, `# Rapport ${week}`);
   closeDatabase(db);
   return { dir, dbPath };
 }
@@ -107,7 +108,7 @@ test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask
     assert.equal(JSON.parse(run('ask', 'AIR.PA', '--format', 'json').out).briefings.length, 1);
     assert.equal(run('ask').code, 2);
 
-    assert.equal(run('report').out.trim(), '# Rapport 2026-W51');
+    assert.equal(run('report').out.trim(), '# Rapport 2026-W51', 'an incomplete report is the usual one and is shown; a rejected one is not');
     assert.equal(JSON.parse(run('report', '--week', '2026-W51', '--format', 'json').out).word_count, 1300);
     assert.equal(run('report', '--week', '2026-W01').code, 1);
     assert.equal(run('report', '--week', '51').code, 2);

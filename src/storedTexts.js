@@ -101,8 +101,8 @@ const FRENCH = {
   'Dates are those of the data (price, ex-date, publication, filing), not collection dates.': 'Les dates sont celles des données (cours, détachement, publication, dépôt), pas celles de leur collecte.',
 
   // Strategy assistant
-  'No tracked stock or sector recognized: name a symbol (e.g. AIR.PA) or a sector present in the database.':
-    'Aucune action suivie ni aucun secteur reconnu : nommez un symbole (par exemple AIR.PA) ou un secteur présent dans la base.',
+  'No tracked stock or sector recognized: name a company (Airbus), its symbol (AIR.PA) or a sector present in the database.':
+    'Aucune action suivie ni aucun secteur reconnu : nommez une société (Airbus), son symbole (AIR.PA) ou un secteur présent dans la base.',
   'Risk level not specified: “moderate” used by default in the proposed configuration.': 'Niveau de risque non précisé : « modéré » par défaut dans la configuration proposée.',
   'Horizon not specified: 3 years used by default.': 'Horizon non précisé : 3 ans par défaut.',
   'Maximum tolerated loss not specified: 15% used by default.': 'Perte maximale tolérée non précisée : 15 % par défaut.',

@@ -29,7 +29,7 @@ Commands:
   company <TICKER>               Short brief: last attested price, open forecasts, dividend, AMF
   ask "<text>"                   Research assistant: recognized stocks, available data, proposed
                                  actions (nothing is executed) and brief on the stocks cited
-  report [--week YYYY-Www]       Published weekly report (latest by default)
+  report [--week YYYY-Www]       Weekly report (latest by default), as on the Reports page
   help                           This help
 
 Common options:
@@ -247,8 +247,8 @@ function commandReport(db, { options }) {
   if (week !== undefined && !/^\d{4}-W\d{2}$/.test(week)) throw new UsageError('--week: format YYYY-Www (e.g. 2026-W51).');
   const row = week
     ? db.prepare('SELECT * FROM weekly_reports WHERE week_iso = ?').get(week)
-    : db.prepare("SELECT * FROM weekly_reports WHERE status = 'published' ORDER BY week_iso DESC LIMIT 1").get();
-  if (!row) throw new Error(week ? `No report for week ${week}.` : 'No weekly report published in the database.');
+    : db.prepare("SELECT * FROM weekly_reports WHERE status <> 'rejected' ORDER BY week_iso DESC LIMIT 1").get();
+  if (!row) throw new Error(week ? `No report for week ${week}.` : 'No weekly report in the database.');
   if (format === 'json') {
     return JSON.stringify({ week: row.week_iso, status: row.status, published_at: row.published_at, word_count: row.word_count, summary: row.summary, markdown: row.markdown }, null, 2);
   }
