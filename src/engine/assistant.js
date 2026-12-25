@@ -2,7 +2,7 @@ import { displayValue } from '../valueLabels.js';
 import crypto from 'node:crypto';
 import { registerSourcePolicy } from './sourcePolicy.js';
 import { extractDiscordMessage, validateDiscordImport } from './discordImport.js';
-import { excludedStocks, namesStock } from './ideaStocks.js';
+import { excludedStocks, namesStock, stocksNamed } from './ideaStocks.js';
 
 /**
  * Assistant de stratégie intégré (cahier des charges §5.7) — mode déterministe.
@@ -44,16 +44,17 @@ export function parseIdea(text, { companies }) {
   const raw = String(text || '');
   const n = norm(raw);
   const exclusions = excludedStocks(raw, companies);
-  const tickers = companies.map((c) => c.ticker).filter((ticker) => namesStock(raw, ticker) && !exclusions.includes(ticker));
+  const named = stocksNamed(raw, companies);
+  const tickers = companies.map((c) => c.ticker).filter((ticker) => (named.has(ticker) || namesStock(raw, ticker)) && !exclusions.includes(ticker));
   const sectors = [...new Set(companies.map((c) => c.sector).filter((s) => s && (n.includes(norm(s)) || n.includes(norm(displayValue(s))))))];
   let risk = null;
   if (/(prudent|faible risque|peu risque|low risk|conservat|defensi)/.test(n)) risk = 'faible';
   else if (/(agressi|risque eleve|high risk|speculati|dynamique)/.test(n)) risk = 'elevee';
   else if (/(modere|equilibre|balanced|moderate)/.test(n)) risk = 'moderee';
   let horizon = null;
-  const h = n.match(/(\d+)\s*(?:ans?|years?|yrs?)/);
+  const h = n.match(/(\d+)\s*(ans?|years?|yrs?|mois|months?)\b/);
   if (h) {
-    const y = Number(h[1]);
+    const y = Number(h[1]) / (h[2].startsWith('mo') ? 12 : 1);
     horizon = y <= 1 ? '1A' : y <= 3 ? '3A' : '5A';
   }
   const dd = n.match(/(?:drawdown|perte max(?:imale)?|baisse max(?:imale)?)\D{0,12}(\d{1,2}(?:[.,]\d+)?)\s*%/);
@@ -88,7 +89,7 @@ function dataAvailability(db, tickers) {
  * Construit la réponse structurée de l'assistant à partir d'une idée. Retourne aussi les actions à proposer.
  */
 export function buildProposal(db, text) {
-  const companies = db.prepare('SELECT ticker, name, sector FROM companies ORDER BY ticker').all();
+  const companies = db.prepare('SELECT ticker, name, sector, aliases_json, watchlist FROM companies ORDER BY ticker').all();
   const idea = parseIdea(text, { companies });
   if (idea.blocked) {
     return {
@@ -99,7 +100,7 @@ export function buildProposal(db, text) {
   }
   const availability = dataAvailability(db, idea.tickers);
   const missing = [];
-  if (!idea.tickers.length && !idea.sectors.length) missing.push('No tracked stock or sector recognized: name a symbol (e.g. AIR.PA) or a sector present in the database.');
+  if (!idea.tickers.length && !idea.sectors.length) missing.push('No tracked stock or sector recognized: name a company (Airbus), its symbol (AIR.PA) or a sector present in the database.');
   if (!idea.risk) missing.push('Risk level not specified: “moderate” used by default in the proposed configuration.');
   if (!idea.horizon) missing.push('Horizon not specified: 3 years used by default.');
   if (idea.max_drawdown_pct === null) missing.push('Maximum tolerated loss not specified: 15% used by default.');
@@ -309,7 +310,7 @@ export function conversationToMarkdown(conv, { exportedAt = new Date() } = {}) {
  */
 export function importDiscordMessage(db, ownerKeyId, input, { actor, now = new Date() } = {}) {
   const clean = validateDiscordImport(input);
-  const companies = db.prepare('SELECT ticker, name, sector FROM companies ORDER BY ticker').all();
+  const companies = db.prepare('SELECT ticker, name, sector, aliases_json, watchlist FROM companies ORDER BY ticker').all();
   const proposal = buildProposal(db, clean.text);
   registerSourcePolicy(db);
   const closeStmt = db.prepare(`SELECT date, close FROM quotes_daily WHERE ticker = ? AND aegis_source_eligible(source) = 1 AND close > 0

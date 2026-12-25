@@ -15,7 +15,7 @@ test('A symbol is recognised at the end of a sentence, in brackets, after a doll
 
 test('A piece of a word, or an ordinary word, is not a symbol', () => {
   assert.deepEqual(read('Momentum sur AIR.PA pour ma société, stratégie à suivre')[0], ['AIR.PA']);
-  assert.deepEqual(read("Il a une idée : L’Oréal, all in, T'es sûr ?")[0], []);
+  assert.deepEqual(read("Il a une idée : l’or, all in, T'es sûr ?")[0], []);
   assert.deepEqual(read('Momentum sur $T et $A, puis ALL')[0], ['A', 'T', 'ALL']);
   assert.deepEqual(read('Momentum sur AIR.PARIS')[0], []);
 });
@@ -25,6 +25,27 @@ test('"Sans" excludes the stocks that follow it, and nothing else', () => {
   assert.deepEqual(read('Momentum sur MC.PA, hors AIR.PA et OR.PA, 3 ans'), [['MC.PA'], ['AIR.PA', 'OR.PA']]);
   assert.deepEqual(read("Dividendes sans l'action LVMH ni Airbus SE, sans levier"), [[], ['MC.PA', 'AIR.PA']]);
   assert.deepEqual(read('Momentum without AIR.PA.'), [[], ['AIR.PA']]);
+});
+
+const paris = [['AIR.PA', 'Airbus SE', 1, ['Airbus', 'A320']], ['TTE.PA', 'TotalEnergies SE', 1, ['Total', 'TTE']], ['MC.PA', 'LVMH Moët Hennessy Louis Vuitton', 1, ['LVMH', 'Dior']], ['OR.PA', "L'Oréal SA", 1, []], ['ORA.PA', 'ORANGE', 0, []],
+  ['CDI.PA', 'CHRISTIAN DIOR SE', 0, []], ['PUB.PA', 'PUBLICIS GROUPE SA', 0, []], ['ACA.PA', 'CREDIT AGRICOLE S.A.', 0, []], ['BB.PA', 'SOCIETE BIC', 0, []], ['SK.PA', 'SEB S.A.', 0, []], ['74SW.PA', '74SOFTWARE', 0, []]]
+  .map(([ticker, name, watchlist, aliases]) => ({ ticker, name, watchlist, aliases_json: JSON.stringify(aliases), sector: null }));
+const inParis = (text) => { const { tickers, exclusions } = parseIdea(text, { companies: paris }); return [tickers.sort(), exclusions.sort()]; };
+
+test('A stock is recognised by its usual name, with or without its accents and its legal form', () => {
+  for (const [text, tickers, exclusions = []] of [
+    ['Dividendes Airbus', ['AIR.PA']], ['momentum sur airbus et lvmh', ['AIR.PA', 'MC.PA']], ["volatilité de L’Oréal, Publicis et Crédit Agricole", ['ACA.PA', 'OR.PA', 'PUB.PA']],
+    ["tendance d'Airbus, hors LVMH et L’Oréal", ['AIR.PA'], ['MC.PA', 'OR.PA']], ['BIC et SEB sur 5 ans', ['BB.PA', 'SK.PA']], ["Airbus's dividend", ['AIR.PA']], ['Christian Dior seul', ['CDI.PA']], ['Dior et Christian Dior', ['CDI.PA', 'MC.PA']],
+    ['Total et Orange', ['ORA.PA', 'TTE.PA']], ['momentum sans Airbus', [], ['AIR.PA']], ['momentum sur 74Software', ['74SW.PA']],
+  ]) assert.deepEqual(inParis(text), [tickers, exclusions], text);
+});
+
+test('An ordinary word is not a company', () => {
+  for (const text of ['Rendement total de 5 %', 'une orange et un bic', 'un crédit et un seb', 'un aribus', 'Airbusiness', 'non-Airbus', 'publicis']) assert.deepEqual(inParis(text), [[], []], text);
+});
+
+test('A horizon given in months is read', () => {
+  assert.deepEqual(['3 mois', '12 months', '18 mois', '48 mois', '2 ans', '10 years', 'un mois'].map((text) => parseIdea(`Momentum sur ${text}`, { companies: paris }).horizon), ['1A', '1A', '3A', '5A', '3A', '5A', null]);
 });
 
 test('No experiment is proposed on an excluded stock', () => {
