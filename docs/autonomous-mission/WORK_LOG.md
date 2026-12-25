@@ -304,3 +304,5 @@
 - 16:19 My first rule for the copies was too wide: played on the 1.2 million sessions, it refused 115 right ones (ALSAF.PA after a consolidation). Narrowed: ten refused, all wrong.
 - 16:17 `testing-company-reports` refused by one test (recorded output of the vault, after a title translated): compared in full, only the note concerned and the index change; reference updated.
 - 16:21 Complete run of the alerts: 1655 tests, 1654 pass, 1 skipped, 0 fail. Queue started again with six branches.
+- 16:22 PR 232 merged (`302360d`): six checks green on its head, after the corrections of the review.
+- 16:22 to 16:26 Two more questions on dividends. Is a special dividend taken for a yield? No, above 8 % it is already left out. Does the ex-dividend day inflate the volatility? Yes after very large dividends (interval 58 % wider for ten days, 18 cases). 16,101 forecasts replayed twice: −0.07 % of loss in all, so the model does not change (BENCHMARKS 7.13).
