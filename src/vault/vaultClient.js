@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { FsVaultStorage, RestVaultStorage, normalizeVaultRelPath } from './storage.js';
+import { FsVaultStorage, RestVaultStorage, isAbandonedLock, isLockFromHere, newLock, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
 import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
@@ -64,10 +64,15 @@ const INDEX_REL_PATH = 'vault_index.json';
 const LOCK_REL_PATH = '.vault.lock';
 const LOCK_STALE_MS = 30_000;
 const INDEX_FLUSH_MS = 500;
+/** Time given, after each complete reading, to look again for the notes that were known and are not found. Beyond, a person has deleted a whole folder. */
+const SECOND_LOOK_MS = 2000;
 /** Refus propres à une note : elle reste intacte, est signalée, et ne doit jamais bloquer les autres. */
 export const NOTE_ERRORS = new Set(['VAULT_HUMAN_BLOCK_INVALID', 'VAULT_LAYOUT_INVALID', 'VAULT_DUPLICATE_ID', 'VAULT_FILENAME_COLLISION']);
 // Protection des écritures concurrentes au sein d'un même processus, y compris en mode REST.
 const ACTIVE_LOCKS = new Set();
+/** Locks this process left behind: each one holds a random part. Obsidian closed, or on Windows a file held by an antivirus. The last ones only. */
+const LEFT_LOCKS = new Set();
+const rememberLock = (value) => { LEFT_LOCKS.add(value); if (LEFT_LOCKS.size > 500) LEFT_LOCKS.delete(LEFT_LOCKS.values().next().value); };
 
 export { extractBlock, sha256, slugify };
 
@@ -234,6 +239,7 @@ export class ObsidianVaultClient {
     this.lastSyncAt = null;
     this.lastIntegrity = null;
     this.#indexCache = null;
+    this.#indexDirty = null;
   }
 
   /**
@@ -306,13 +312,23 @@ export class ObsidianVaultClient {
    *   `exclusive` : aucun autre écrivain dans ce processus (démarrage), les relectures complètes respirent aussi.
    */
   async batch(work, { signal = null, exclusive = false } = {}) {
-    if (this.batchDepth) { this.batchDepth += 1; try { return await work(); } finally { this.batchDepth -= 1; } }
-    this.batchDepth = 1; this.batchSignal = signal; this.batchExclusive = exclusive;
+    const first = !this.batchDepth;
+    if (first) { this.batchSignal = signal; this.batchExclusive = exclusive; this.#batchMark ??= `batch ${this.#batches += 1}`; }
+    this.batchDepth += 1;
     try { return await work(); } finally {
-      this.batchDepth = 0; this.batchSignal = null; this.batchExclusive = false; this.structureCheckedAt = 0;
-      await this.#flushIndex();
+      this.batchDepth -= 1;
+      if (first) { this.batchSignal = null; this.batchExclusive = false; }
+      // The last one to end closes the batch: another may have begun after the first, and still be at work.
+      if (!this.batchDepth) {
+        this.structureCheckedAt = 0;
+        try { await this.#flushIndex(); } finally { if (!this.batchDepth) this.#batchMark = null; }
+      }
     }
   }
+  batchDepth = 0;
+  #batches = 0;
+  /** The batch in progress, from its start until its index is written. */
+  #batchMark = null;
 
   async #breathe() {
     if (this.batchSignal?.aborted) throw Object.assign(new Error('Vault synchronization interrupted.'), { code: 'VAULT_SYNC_ABORTED' });
@@ -419,17 +435,24 @@ Space reserved for the user: never modified by the engine.
 
   /**
    * Cache mémoire de vault_index.json, validé à chaque lecture par l'empreinte du fichier
-   * (stockage système de fichiers uniquement) : une modification par un autre processus ou
-   * à la main invalide le cache. Le Mode 2 (REST) relit toujours l'index.
+   * (stockage système de fichiers) : une modification par un autre processus ou
+   * à la main invalide le cache. The REST mode has no such mark, but only one program may write there: the index holds for the time of a batch, which begins by
+   * reading every file. Outside a batch it is read again each time. Without this, each new note read the whole vault again: 16,000 requests for 127 files.
    */
   #indexCache = null;
 
   async #indexSignature() {
-    if (typeof this.storage.signature !== 'function') return null;
+    if (typeof this.storage.signature !== 'function') return this.#batchMark;
     try { return await this.storage.signature(INDEX_REL_PATH); } catch { return null; }
   }
 
-  async #loadIndex() {
+  /** Notes whose writing was refused: it may have been done all the same. Their file is read again before the next one. */
+  #doubtful = new Set();
+  /** The index on the disk lacks entries that were only in memory: it is made again from the files before any use. */
+  #indexLost = false;
+
+  async #loadIndex({ reading = false } = {}) {
+    if (this.#indexLost) return this.#rebuildIndexFromStorage({ reading });
     const sig = await this.#indexSignature();
     if (sig !== null && this.#indexCache?.sig === sig) return this.#indexCache.idx;
     this.#indexCache = null;
@@ -457,7 +480,6 @@ Space reserved for the user: never modified by the engine.
     idx.updated_at = new Date().toISOString();
     if (this.batchDepth && !now && performance.now() - this.#indexSavedAt < INDEX_FLUSH_MS) {
       const sig = await this.#indexSignature();
-      // Sans empreinte (Mode 2), l'index en mémoire ne peut pas être validé : écriture immédiate, comme hors lot.
       if (sig !== null) { this.#indexCache = { sig, idx }; this.#indexDirty = idx; return; }
     }
     this.#indexCache = null;
@@ -469,15 +491,20 @@ Space reserved for the user: never modified by the engine.
 
   /** Fin de lot : écrit l'index resté en mémoire, sauf s'il a été remplacé entre-temps par un autre processus. */
   async #flushIndex() {
-    const idx = this.#indexDirty;
-    if (!idx) return;
-    try { await this.#acquireLock(); } catch { return; } // repris à la prochaine écriture ou reconstruction
+    if (!this.#indexDirty) return;
+    // Somebody may be reading a company page: its lock lasts some milliseconds.
+    try { await this.#waitForLock(); } catch { this.#dropIndex(); return; }
     try {
+      const idx = this.#indexDirty;
+      if (!idx) return;
       const sig = await this.#indexSignature();
       if (this.#indexCache?.idx === idx && this.#indexCache.sig === sig) await this.#saveIndex(idx, { now: true });
-      else this.#indexDirty = null;
-    } finally { await this.#releaseLock(); }
+      else this.#dropIndex();
+    } catch (err) { this.#dropIndex(); throw err; } finally { await this.#releaseLock(); }
   }
+
+  /** The index in memory can no longer be trusted, or could not be written. */
+  #dropIndex() { this.#indexCache = null; this.#indexDirty = null; this.#indexLost = true; }
 
   /** Fichiers vus lors de la dernière lecture complète, complétés par nos propres écritures. */
   #scan = null;
@@ -492,15 +519,21 @@ Space reserved for the user: never modified by the engine.
    *  - `vanished` : la note était indexée et son fichier a disparu. Il a pu prendre le nom d'une autre note supprimée :
    *    seule une relecture complète tranche.
    *  - identifiant jamais vu, index issu d'une lecture complète : comparer les NOMS suffit, un fichier ajouté ou déplacé
-   *    est un nom inconnu et déclenche la relecture. Dans un lot, cette comparaison a lieu au plus quatre fois par seconde.
+   *    est un nom inconnu et déclenche la relecture. Dans un lot, cette comparaison a lieu au plus quatre fois par seconde, et moins souvent quand la liste elle-même est lente.
+   *    Les fichiers alors illisibles (`unread`) sont relus au même moment.
+   *  - `missing`: this note was known (`#known`), and the last complete reading did not find it. Deleted, or another program was replacing it at that moment: names and unreadable files
+   *    are looked at again right before it is created, whatever the time since the last look.
    */
-  async #completeIndex(idx, { vanished }) {
+  async #completeIndex(idx, { vanished, missing }) {
     const scan = this.#scan;
     if (vanished || !scan || scan.idx !== idx) return this.#rebuildIndexFromStorage();
-    if (!this.batchDepth || performance.now() - scan.checkedAt > 250) {
+    const again = missing && scan.spent < SECOND_LOOK_MS;
+    if (again || !this.batchDepth || performance.now() - scan.checkedAt > Math.max(250, 5 * (scan.listedIn || 0))) {
+      const started = performance.now();
       const files = await this.#listNotes();
       if (files.some((rel) => !scan.paths.has(rel))) return this.#rebuildIndexFromStorage();
-      scan.checkedAt = performance.now();
+      for (const rel of scan.unread) if (await this.#readEntry(rel)) return this.#rebuildIndexFromStorage();
+      scan.paths = new Set(files); scan.checkedAt = performance.now(); scan.listedIn = scan.checkedAt - started; if (again) scan.spent += scan.listedIn;
     }
     return idx;
   }
@@ -514,13 +547,18 @@ Space reserved for the user: never modified by the engine.
 
   /** Entry of each file as it was last read, with the state of the file at that moment (`stamp`). A file without identifier has none. */
   #filesRead = new Map();
+  /** Identifiers of all the notes read or written until now. One that the index no longer has was deleted, or could not be read at that moment. */
+  #known = new Set();
   /** State of vault_index.json just after the last complete reading. */
   #builtIndex = null;
 
+  /** `null`: not a note of ours. `undefined`: nobody can tell, the file is gone, empty or cut, as when another program is replacing it. */
   async #readEntry(rel) {
     const content = await this.storage.read(rel);
-    const meta = content === null ? null : parseFrontmatter(content).meta;
-    if (!meta?.id) return null;
+    if (content === null || !content.trim()) return undefined;
+    const { meta } = parseFrontmatter(content);
+    if (!meta) return /^---\r?\n/.test(content) ? undefined : null;
+    if (!meta.id) return null;
     return {
       id: meta.id,
       path: rel,
@@ -535,24 +573,52 @@ Space reserved for the user: never modified by the engine.
   }
 
   /**
+   * Every file, with its entry. Those that have not changed since the last time are not read again.
+   *
+   * A note renamed in Obsidian during the reading would be found under none of its two names, and created a second time. The names are looked at again when a listed file
+   * could not be read, and always through REST, where the reading lasts seconds; what appeared is read too, until nothing moves.
+   *
+   * A file still unreadable then stops nothing, but it is looked at again before a note is created (`#completeIndex`): the note may be in it.
+   */
+  async #readFiles() {
+    const known = this.#filesRead; const now = new Map();
+    let files = await this.#listNotes();
+    for (let round = 0; ; round += 1) {
+      let gone = false;
+      for (const rel of files) {
+        if (now.has(rel)) continue;
+        if (this.batchExclusive) await this.#breathe();
+        const stamp = this.storage.stamp?.(rel) ?? null;
+        const last = known.get(rel);
+        const same = stamp !== null && last?.stamp === stamp;
+        const entry = same ? last.entry : await this.#readEntry(rel);
+        if (entry === undefined) gone = true;
+        now.set(rel, { stamp, entry, same });
+      }
+      if ((!gone && this.storage.stamp) || round === 5) return { files, now };
+      const names = await this.#listNotes();
+      if (String(names) === String(files)) return { files, now };
+      const listed = new Set(names);
+      for (const [rel, { entry }] of now) if (!listed.has(rel) || entry === undefined) now.delete(rel);
+      files = names;
+    }
+  }
+
+  async #idsOnDisk() {
+    try { return Object.keys(JSON.parse(await this.storage.read(INDEX_REL_PATH)).entries); } catch { return []; }
+  }
+
+  /**
    * The index as the files say it. All of them are looked at, so that any change made in Obsidian is seen; only those that changed are read again: thousands of notes read
    * in one go, every five minutes, made the whole application wait. Nothing changed at all: the index on the disk is left as it is.
    */
-  async #rebuildIndexFromStorage() {
+  async #rebuildIndexFromStorage({ reading = false } = {}) {
     const entries = {};
     const duplicateIds = [];
-    const files = await this.#listNotes();
-    const known = this.#filesRead;
-    const now = new Map();
-    let changed = files.length !== known.size;
+    const { files, now } = await this.#readFiles();
+    const changed = files.length !== this.#filesRead.size || [...now.values()].some(({ same }) => !same);
     for (const rel of files) {
-      if (this.batchExclusive) await this.#breathe();
-      const stamp = this.storage.stamp?.(rel) ?? null;
-      const last = known.get(rel);
-      const same = stamp !== null && last?.stamp === stamp;
-      const entry = same ? last.entry : await this.#readEntry(rel);
-      if (!same) changed = true;
-      now.set(rel, { stamp, entry });
+      const { entry } = now.get(rel);
       if (!entry) continue;
       if (entries[entry.id]) {
         // Conserver les deux fichiers et refuser un upsert ambigu plutôt que perdre un bloc HUMAN.
@@ -561,16 +627,26 @@ Space reserved for the user: never modified by the engine.
       }
       entries[entry.id] = entry;
     }
+    // First reading through REST, where it lasts: what the former index knew. In a folder it takes some milliseconds.
+    if (!this.#filesRead.size && !this.storage.stamp) for (const id of await this.#idsOnDisk()) this.#known.add(id);
+    for (const id of Object.keys(entries)) this.#known.add(id);
     this.#filesRead = now;
     this.lastIntegrity = null; // la reconstruction invalide l'ancien rapport, un nouveau contrôle est nécessaire
     const cached = this.#indexCache;
     const kept = !changed && !this.#indexDirty && cached && cached.sig === this.#builtIndex && cached.sig === await this.#indexSignature();
     const idx = kept ? cached.idx : { schema_version: 1, updated_at: new Date().toISOString(), entries, duplicate_ids: duplicateIds };
     if (!kept) {
-      await this.#saveIndex(idx, { now: true });
+      try { await this.#saveIndex(idx, { now: true }); } catch (err) {
+        this.#dropIndex();
+        if (reading) return idx; // a company page needs it, not its file
+        throw err;
+      }
       this.#builtIndex = this.#indexCache?.sig ?? null;
     }
-    this.#scan = { idx, paths: new Set(files), checkedAt: performance.now() };
+    this.#indexLost = false;
+    const unread = files.filter((rel) => now.get(rel).entry === undefined);
+    this.#scan = { idx, paths: new Set(files), unread, checkedAt: unread.length ? -Infinity : performance.now(), spent: 0 };
+    this.#doubtful.clear();
     return idx;
   }
 
@@ -578,20 +654,32 @@ Space reserved for the user: never modified by the engine.
   async #acquireLock() {
     if (this.simulateUnavailable || ACTIVE_LOCKS.has(this.lockKey)) throw lockedError();
     ACTIVE_LOCKS.add(this.lockKey);
-    const value = `${process.pid}:${Date.now()}:${crypto.randomBytes(12).toString('hex')}`;
+    const value = newLock();
     try {
       if (this.storage.acquireLock) {
-        if (!(await this.storage.acquireLock(LOCK_REL_PATH, value, LOCK_STALE_MS))) throw lockedError();
+        if (!(await this.storage.acquireLock(LOCK_REL_PATH, value, LOCK_STALE_MS, LEFT_LOCKS))) throw lockedError();
       } else {
-        // L'API REST ne fournit pas d'opération atomique : un verrou existant, même ancien,
-        // doit être examiné manuellement après arrêt du seul écrivain autorisé.
-        if ((await this.storage.read(LOCK_REL_PATH)) !== null) throw lockedError();
-        await this.storage.write(LOCK_REL_PATH, value);
+        // The REST API has no atomic operation, and only one program may write. Obsidian closed in the middle of a note leaves the lock behind: it is taken again when this process
+        // wrote it, or when it was written on this computer and its writer is gone. Nothing can be looked up on another computer: a person has to.
+        const held = await this.storage.read(LOCK_REL_PATH);
+        if (held !== null && !LEFT_LOCKS.has(held) && !((isLockFromHere(held) ?? this.storage.local) && isAbandonedLock(held, LOCK_STALE_MS))) throw lockedError();
+        try { await this.storage.write(LOCK_REL_PATH, value); } catch (err) { rememberLock(value); throw err; } // the answer may be lost, not the lock
       }
       this.lockValue = value;
     } catch (err) {
       ACTIVE_LOCKS.delete(this.lockKey);
       throw err;
+    }
+  }
+
+  /** Lecture seule, fin de lot : une écriture de quelques millisecondes en cours fait attendre, elle n'est pas une erreur. */
+  async #waitForLock() {
+    for (let attempt = 0; ; attempt += 1) {
+      try { await this.#acquireLock(); return; }
+      catch (err) {
+        if (err.code !== 'VAULT_LOCKED' || this.simulateUnavailable || attempt >= 60) throw err;
+        await new Promise((resolve) => { setTimeout(resolve, 25); });
+      }
     }
   }
 
@@ -601,7 +689,7 @@ Space reserved for the user: never modified by the engine.
       if (this.storage.releaseLock) await this.storage.releaseLock(LOCK_REL_PATH, this.lockValue);
       else if ((await this.storage.read(LOCK_REL_PATH)) === this.lockValue) await this.storage.remove(LOCK_REL_PATH);
     } catch {
-      // REST : un verrou résiduel impose une revue humaine après arrêt de l'écrivain.
+      rememberLock(this.lockValue); // it stays there, and is recognised at the next writing
     } finally {
       this.lockValue = null;
       ACTIVE_LOCKS.delete(this.lockKey);
@@ -657,7 +745,12 @@ Space reserved for the user: never modified by the engine.
   async #indexKnowing(id) {
     let idx = await this.#loadIndex();
     const indexed = idx.entries[id];
-    if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#completeIndex(idx, { vanished: Boolean(indexed) });
+    if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#completeIndex(idx, { vanished: Boolean(indexed), missing: this.#known.has(String(id)) });
+    if (this.#doubtful.has(id)) {
+      const entry = idx.entries[id] && await this.#readEntry(normalizeVaultRelPath(idx.entries[id].path));
+      if (entry && String(entry.id) === String(id)) { idx.entries[id] = entry; await this.#saveIndex(idx); }
+      this.#doubtful.delete(id);
+    }
     if ((idx.duplicate_ids || []).some((item) => item.id === id) ||
         (this.lastIntegrity?.duplicate_ids || []).some((item) => item.id === id)) {
       const err = new Error(`Several notes carry the identifier ${id}: reconcile the HUMAN blocks, then rebuild the index.`);
@@ -704,6 +797,7 @@ Space reserved for the user: never modified by the engine.
     const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
     await this.storage.write(relPath, fullDoc);
     if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
+    this.#known.add(String(note.id));
 
     const hash = sha256(fullDoc);
     idx.entries[note.id] = indexEntry(meta, { id: note.id, path: relPath, hash, autoHash });
@@ -751,6 +845,8 @@ Space reserved for the user: never modified by the engine.
 
       const diskText = await this.storage.read(relPath);
       let previous = null;
+      // It was there an instant ago, or is in the list of the files: another program is replacing it.
+      if (diskText === null && (existingEntry || this.#scan?.paths.has(relPath))) throw Object.assign(new Error(`${relPath} is being replaced: try again in a few moments.`), { code: 'VAULT_UNAVAILABLE' });
       if (diskText !== null) {
         const { meta: oldMeta, body: oldBody } = parseFrontmatter(diskText);
         // Comparaison en texte : les notes écrites avant les guillemets portent un identifiant relu comme nombre ou booléen.
@@ -768,7 +864,9 @@ Space reserved for the user: never modified by the engine.
     } catch (err) {
       // L'index a pu être modifié en mémoire avant l'échec : ne jamais le resservir depuis le cache. Dans un lot, un refus
       // prononcé AVANT toute modification (note abîmée, collision) garde l'index : rien n'y a changé.
-      if (!this.batchDepth || !NOTE_ERRORS.has(err.code)) { this.#indexCache = null; this.#indexDirty = null; }
+      // `#indexCache` is empty when it is the writing of the index that failed.
+      if (!NOTE_ERRORS.has(err.code)) { if (this.batchDepth && this.#indexCache) this.#doubtful.add(note.id); else this.#dropIndex(); }
+      else if (!this.batchDepth && !this.#indexDirty) this.#indexCache = null;
       // Une indisponibilité réseau du backend (Mode 2) est transitoire : on met en file persistante.
       if (err.code === 'VAULT_UNAVAILABLE') return this.#queueOrThrow(note, err, skipQueueOnFail);
       throw err;
@@ -782,16 +880,9 @@ Space reserved for the user: never modified by the engine.
    */
   async getCompanyContext(ticker) {
     await this.ensureStructure();
-    // Lecture seule : une écriture de quelques millisecondes en cours fait attendre, elle n'est pas une erreur.
-    for (let attempt = 0; ; attempt += 1) {
-      try { await this.#acquireLock(); break; }
-      catch (err) {
-        if (err.code !== 'VAULT_LOCKED' || this.simulateUnavailable || attempt >= 60) throw err;
-        await new Promise((resolve) => { setTimeout(resolve, 25); });
-      }
-    }
+    await this.#waitForLock();
     let idx;
-    try { idx = await this.#loadIndex(); } finally { await this.#releaseLock(); }
+    try { idx = await this.#loadIndex({ reading: true }); } finally { await this.#releaseLock(); }
     // A text written by a model is never evidence for an analysis.
     const allEntries = Object.values(idx.entries).filter((e) => e.type !== AI_NOTE_TYPE);
     const named = linkNames(ticker);
