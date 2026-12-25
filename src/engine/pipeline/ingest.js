@@ -31,18 +31,17 @@ export async function ingestPrices({ db, ingestion, logger }, run) {
   }
   quoteRes.data = reference;
 
-  // L'estimation statistique utilise le même instant de marché que l'analyse.
+  // La collecte de l'étage 1 peut apposer l'attestation quelques millisecondes APRÈS l'instant `now`
+  // de l'analyse : pour une analyse courante, on vérifie à l'instant réel (jamais pour une analyse
+  // rejouée dans le passé, où une attestation postérieure reste refusée). The measures of the market use the same moment: otherwise the latest session, just attested, was left out of them.
+  const verifyAt = Math.abs(Date.now() - nowMs) < 5 * 60_000 ? new Date(Math.max(nowMs, Date.now())) : now;
   // Le cours de référence est ajouté s'il vient d'être ingéré et n'est pas
   // encore visible dans la fenêtre SQL.
   const marketFeatures = buildMarketFeatures([reference, ...quotes], {
-    now,
+    now: verifyAt,
     ticker,
     timezone: marketSchedule(ticker)?.timezone || timezone,
   });
-  // La collecte de l'étage 1 peut apposer l'attestation quelques millisecondes APRÈS l'instant `now`
-  // de l'analyse : pour une analyse courante, on vérifie à l'instant réel (jamais pour une analyse
-  // rejouée dans le passé, où une attestation postérieure reste refusée).
-  const verifyAt = Math.abs(Date.now() - nowMs) < 5 * 60_000 ? new Date(Math.max(nowMs, Date.now())) : now;
   const referenceVerified = hasVerifiedClose({ ...reference, ticker }, { now: verifyAt });
   return { quoteRes, quotes, reference, refPrice, marketFeatures, referenceVerified };
 }

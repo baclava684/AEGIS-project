@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { needsReview } from '../src/engine/pipeline/persist.js';
+import { reviewReasons } from '../src/engine/pipeline/persist.js';
 import { compareWithRecord } from './helpers/characterization.js';
 import { SCENARIO_NOW, runScenario } from './helpers/pipeline-scenarios.js';
 
@@ -11,8 +11,8 @@ test('Analysis pipeline: same answers, same stored rows, same calls in the same 
   compareWithRecord('pipeline', cases);
 });
 
-test('Human review: a degraded, unsure, downgraded or Discord-driven forecast is flagged, at the exact limits', () => {
-  const review = (forecast, guardrail) => Boolean(needsReview({ degraded: false, confidence: 0.6, ...forecast }, { downgraded: false, discordShare: 0, ...guardrail }));
-  assert.equal(review(), false); assert.equal(review({ degraded: true }), true); assert.equal(review({}, { downgraded: true }), true);
+test('Human review: unreliable prices, too little information, a low confidence, a downgraded or Discord-driven forecast, at the exact limits', () => {
+  const review = (forecast, guardrail, known = []) => reviewReasons(known, { confidence: 0.6, ...forecast }, { downgraded: false, discordShare: 0, ...guardrail }).length > 0;
+  assert.equal(review(), false); assert.equal(review({ degraded: true }), false, 'a missing layer alone is not a reason'); assert.equal(review({}, {}, ['data']), true); assert.equal(review({}, { downgraded: true }), true);
   assert.equal(review({ confidence: 0.45 }), false); assert.equal(review({ confidence: 0.4499 }), true); assert.equal(review({}, { discordShare: 0.35 }), false); assert.equal(review({}, { discordShare: 0.3501 }), true);
 });

@@ -1,3 +1,4 @@
+import { DECISION_POLICY } from '../intelligence/decision.js';
 import { diagnosticFlags, runDiagnostics } from '../diagnostics.js';
 import { detectMarketRegime } from '../forecasting.js';
 import { buildMacroFeatures } from '../macroFeatures.js';
@@ -39,7 +40,10 @@ export function summarizeAnalysis(db, run, { market, inputs, drivers, missingLay
   // La couche `secteur` est indisponible PAR CONCEPTION (ADR-013) : elle reste listée dans missing_layers
   // pour la transparence, mais ne marque pas à elle seule la prévision comme dégradée.
   const STRUCTURALLY_UNAVAILABLE = new Set(['secteur']);
-  const degraded = quoteRes.degraded || missingLayers.some((layer) => !STRUCTURALLY_UNAVAILABLE.has(layer)) || marketFeatures.quality.status === 'insufficient';
+  const unreliable = quoteRes.degraded || marketFeatures.quality.status === 'insufficient';
+  const degraded = unreliable || missingLayers.some((layer) => !STRUCTURALLY_UNAVAILABLE.has(layer));
+  // A layer is always missing with free sources: this alone does not ask a person to look (ADR-053). Less than half of the information does, as for a decision.
+  const reviewReasons = [unreliable && 'data', signalCoverage < DECISION_POLICY.min_coverage && 'coverage'].filter(Boolean);
 
   // Diagnostics descriptifs (ADR-010) : jamais pondérés, jamais décisionnels.
   const diagnostics = runDiagnostics({
@@ -53,7 +57,7 @@ export function summarizeAnalysis(db, run, { market, inputs, drivers, missingLay
     yieldPct: inputs.latestDiv?.yield_pct ?? null,
   });
   return {
-    drivers, missingLayers, compositeScore, signalCoverage, verifiedLessons, lessonPenalty, degraded, diagnostics,
+    drivers, missingLayers, compositeScore, signalCoverage, verifiedLessons, lessonPenalty, degraded, reviewReasons, diagnostics,
     diagnosticFlagList: diagnosticFlags(diagnostics),
     macroFeatures: buildMacroFeatures(db, { asOf: run.nowIso }),
     latestConsensus: latestConsensusOf(db, run.ticker),

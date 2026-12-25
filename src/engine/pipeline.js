@@ -194,7 +194,7 @@ export class AnalysisPipeline {
     stages.decision = { at: new Date().toISOString(), id: recommendation.id, action: recommendation.action, guardrail: decision.guardrail };
 
     // PERSIST — DB (vérité transactionnelle) → Vault (mémoire durable, avec file de repli si verrouillé)
-    storeDecision(db, run, { forecast, recommendation, projection, diagnosticFlagList: analysis.diagnosticFlagList });
+    storeDecision(db, run, { forecast, recommendation, projection, analysis });
     const nameOf = (noteName, { id }, date) => `${noteName({ id, ticker, ...date })}.md`;
     const vaultFc = await this.vault.upsertNote(forecastNote(nameOf(forecastNoteName, forecast, { issued_at: run.nowIso }), run, { forecast, recommendation, vaultContext, market, analysis, outlook }));
     const vaultReco = await this.vault.upsertNote(recommendationNote(nameOf(recommendationNoteName, recommendation, { created: run.nowIso }), run, { forecast, recommendation }));
