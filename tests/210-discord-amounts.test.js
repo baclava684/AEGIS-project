@@ -4,6 +4,7 @@ import { AMOUNT, amountValue, isAmbiguous, isTime } from '../src/engine/amounts.
 import { extractDiscordForecast, hasExplicitReferencePrice, ingestDiscordMessage } from '../src/engine/discord.js';
 import { extractDiscordMessage } from '../src/engine/discordImport.js';
 import { addBar, addCompany, freshDb } from './helpers/market-fixture.js';
+import { cpuMs } from './helpers/cpu-time.js';
 
 const read = (text, postedAt = '2026-03-02T10:00:00Z') => {
   const f = extractDiscordForecast(text, { author: 'a', sourceSlug: 's', postedAt, knownTickers: ['MC.PA', 'AIR.PA'] });
@@ -65,7 +66,6 @@ test('Import by hand: the same amounts', () => {
 });
 
 test('A very long message is read quickly', () => {
-  const started = performance.now();
-  for (const text of ['à 1' + ' 200'.repeat(50_000), 'à '.repeat(50_000), `à ${'9'.repeat(100_000)}`]) extractDiscordForecast(text, { author: 'a', postedAt: '2026-03-02T10:00:00Z' });
-  assert.ok(performance.now() - started < 2_000, `${Math.round(performance.now() - started)} ms`);
+  const spent = cpuMs(() => { for (const text of ['à 1' + ' 200'.repeat(50_000), 'à '.repeat(50_000), `à ${'9'.repeat(100_000)}`]) extractDiscordForecast(text, { author: 'a', postedAt: '2026-03-02T10:00:00Z' }); });
+  assert.ok(spent < 2_000, `${Math.round(spent)} ms`);
 });
