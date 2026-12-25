@@ -77,3 +77,13 @@ test('Slack: a title that comes from a document cannot call a whole channel', ()
 test('Discord: a title cannot hide where a link leads', () => {
   const { embeds: [{ description }] } = formatWebhookPayload('discord', { kind: 'regulatory_publication', ticker: T, date: DAY, payload: { publications: [{ title: 'Read [the notice](https://x.y)' }], note: 'Note.' } }); assert.equal(description, 'Read [the notice] (https://x.y). Published on 2026-06-23. Note.');
 });
+
+test('Numbers of the messages: four decimals below 100, two from 100 on, a sign, a dash of doubt, and three names at most', () => {
+  const move = (change, close) => alertFacts({ kind: 'price_change_pct', date: DAY, payload: { change_pct: change, close, previous_close: 99.98765, previous_date: EVE, threshold: 5 } });
+  assert.match(move(1.234, 100.456), /^\+1\.23 %: 100\.46 on .*after 99\.9877 on/); assert.match(move(-1.5, 100), /^−1\.50 %: 100 on/); assert.match(move(0, 1.23456), /^0\.00 %: 1\.2346 on/); assert.equal(move(NaN, null), 'Event detected.', 'a figure that is not one is not written');
+  assert.match(move(0.5, -100.456), /-100\.46 on/);
+  const filing = (n, count) => alertFacts({ kind: 'insider_filing', date: DAY, payload: { owners: Array.from({ length: n }, (_, i) => ({ name: `N${i}`, title: i ? null : 'CEO' })), owner_count: count, filing_dates: { from: EVE, to: DAY }, transaction_dates: { from: EVE, to: EVE }, codes: ['P'], note: 'x' } });
+  assert.match(filing(3), /^N0 \(CEO\); N1; N2\. Filed on 2026-06-22 to 2026-06-23, for transactions of 2026-06-22, codes P/); assert.match(filing(4), /^N0 \(CEO\); N1; N2; and 1 more\./); assert.match(filing(3, 25), /N2; and 22 more\./);
+  const range = (amount) => alertFacts({ kind: 'political_transaction', date: DAY, payload: { disclosures: [{ person: 'P', amount_range: amount }], count: 1, note: 'x' } });
+  assert.match(range({}), /amount not given/); assert.match(range(undefined), /amount not given/); assert.match(range({ min: 1000, currency: 'USD' }), /1000 to \? USD/); assert.match(range({ max: 15000 }), /\? to 15000\./); assert.match(range({ min: 1, max: 2 }), /1 to 2\./);
+});
