@@ -51,8 +51,9 @@
   // ---------------------------------------------------------------------------
   // Utilitaires
   // ---------------------------------------------------------------------------
+  /** A number in the language of the page. An unknown one is a dash: never "null", and never 0. */
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
-    ? null
+    ? t('common.dash')
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
   /** Amount for one share: two decimals, four when it has more. A payment of 0.0158 pounds is not 0.02. */
   const perShare = (n) => fmt(n, Math.abs(Number(n) * 100 - Math.round(Number(n) * 100)) < 1e-6 ? 2 : 4);
@@ -975,10 +976,10 @@
       if (!caption) return;
       caption.textContent = t('company.candlesCaption', {
         date: dateFr(c.date),
-        open: fmt(c.open) ?? '—',
-        high: fmt(c.high) ?? '—',
-        low: fmt(c.low) ?? '—',
-        close: fmt(c.close) ?? '—',
+        open: fmt(c.open),
+        high: fmt(c.high),
+        low: fmt(c.low),
+        close: fmt(c.close),
       });
     };
     const focus = (i) => {
@@ -2043,6 +2044,10 @@
     </div>`;
   }
 
+  const CALIBRATION_SCOPES = ['ticker_horizon', 'regime', 'global', 'walk_forward_universe'];
+  /** What a forecast was calibrated on, in words: `ticker_horizon+walk_forward_universe` is the name of the engine. */
+  const calibrationText = (scope) => (scope ? String(scope).split('+').map((part) => (CALIBRATION_SCOPES.includes(part) ? t(`forecasts.scope.${part}`) : esc(part))).join(', ') : t('common.dash'));
+
   async function renderPrevisions() {
     const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200&view=list'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
     const sc = data.scorecard;
@@ -2065,13 +2070,13 @@
             <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
             <tbody>
               ${data.forecasts.map((f) => `<tr>
-                <td class="t-mono">${esc(String(f.issued_at).slice(0, 10))}</td>
+                <td class="t-mono" style="white-space:nowrap;">${esc(String(f.issued_at).slice(0, 10))}</td>
                 <td class="t-mono"><a href="/analyses/${encodeURIComponent(f.ticker)}" data-link style="color:var(--accent);">${esc(f.ticker)}</a></td>
                 <td class="t-mono">${esc(f.horizon)}</td>
                 <td class="is-num">${fmt(f.reference_price)}</td>
                 <td class="is-num t-accent">${fmt(f.p50)}</td>
-                <td class="t-micro">${f.model ? `${esc(String(f.model.version || t('common.dash')))} · ν ${f.model.degrees_of_freedom ?? t('common.dash')} · ${esc(String(f.model.calibration_scope || t('common.dash')))}` : t('common.dash')}</td>
-                <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : t('common.missing')}</td>
+                <td class="t-micro">${f.model ? `${esc(String(f.model.version || t('common.dash')))} · ν ${fmt(f.model.degrees_of_freedom, 1)} · ${calibrationText(f.model.calibration_scope)}` : t('common.dash')}</td>
+                <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : f.status === 'open' ? `<span class="t-micro">${t('forecasts.due', { date: dateFr(f.target_date) })}</span>` : t('common.missing')}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : t('common.dash')}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : t('common.dash')}</td>
                 <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${storedLabel(f.status)}</span>${reviewChip(f)}</td>
@@ -2317,7 +2322,7 @@
       <p>${t('political.summary', { total: esc(result.meta.total), from: offset + (result.data.length ? 1 : 0), to: offset + result.data.length })}</p>
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('political.caption')}</caption>
       <thead><tr><th>${t('political.colPerson')}</th><th>${t('political.colCountryKind')}</th><th>${t('political.colAsset')}</th><th>${t('political.colTransaction')}</th><th>${t('political.colAmount')}</th><th>${t('political.colFiling')}</th><th>${t('political.colSource')}</th></tr></thead>
-      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${storedLabel(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
+      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${r.amount_min === null ? '?' : fmt(r.amount_min)} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : r.amount_max === null ? '?' : fmt(r.amount_max)} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${storedLabel(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
       <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
       <section class="c-card" aria-labelledby="political-import-title"><h2 id="political-import-title" style="margin:0;font-size:16px;">${t('political.importTitle')}</h2>
         <p>${t('political.importIntro')}</p>
@@ -3274,7 +3279,7 @@
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
           <caption>${t('insider.caption')}</caption>
           <thead><tr><th>${t('insider.colCompany')}</th><th>${t('insider.colOwner')}</th><th>${t('insider.colOperation')}</th><th>${t('insider.colCode')}</th><th>${t('insider.colShares')}</th><th>${t('insider.colPrice')}</th><th>${t('insider.colValue')}</th><th>${t('insider.colSource')}</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}${r.ownership_nature === 'Indirect' ? `<br><span class="t-micro">${r.nature_of_ownership ? t('insider.indirectNature', { nature: esc(r.nature_of_ownership) }) : t('insider.indirect')}</span>` : ''}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}${r.transaction_timeliness === 'L' ? `<br><span class="c-chip c-chip--warn">${t('insider.late')}</span>` : ''}</td><td>${esc(r.transaction_code)}${r.acquired_disposed ? ` · ${t(r.acquired_disposed === 'A' ? 'insider.acquired' : 'insider.disposed')}` : ''}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}${r.security_title ? `<br><span class="t-micro">${esc(r.security_title)}</span>` : ''}${insiderFootnotes(r)}</td><td>${fmt(r.shares) ?? t('common.missing')}</td><td>${fmt(r.price_per_share) ?? t('common.missing')}${insiderFootnoted(r, 'transactionPricePerShare') ? `<br><span class="t-micro">${t('insider.seeNote')}</span>` : ''}</td><td>${fmt(r.total_value) ?? t('common.missing')}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}${r.ownership_nature === 'Indirect' ? `<br><span class="t-micro">${r.nature_of_ownership ? t('insider.indirectNature', { nature: esc(r.nature_of_ownership) }) : t('insider.indirect')}</span>` : ''}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}${r.transaction_timeliness === 'L' ? `<br><span class="c-chip c-chip--warn">${t('insider.late')}</span>` : ''}</td><td>${esc(r.transaction_code)}${r.acquired_disposed ? ` · ${t(r.acquired_disposed === 'A' ? 'insider.acquired' : 'insider.disposed')}` : ''}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}${r.security_title ? `<br><span class="t-micro">${esc(r.security_title)}</span>` : ''}${insiderFootnotes(r)}</td><td>${r.shares === null ? t('common.missing') : fmt(r.shares)}</td><td>${r.price_per_share === null ? t('common.missing') : fmt(r.price_per_share)}${insiderFootnoted(r, 'transactionPricePerShare') ? `<br><span class="t-micro">${t('insider.seeNote')}</span>` : ''}</td><td>${r.total_value === null ? t('common.missing') : fmt(r.total_value)}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
         </table></div>
         <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
         <p>${t('insider.coverage')}</p>

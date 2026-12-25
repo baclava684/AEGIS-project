@@ -101,6 +101,10 @@
     </div>`;
   }
 
+  const CALIBRATION_SCOPES = ['ticker_horizon', 'regime', 'global', 'walk_forward_universe'];
+  /** What a forecast was calibrated on, in words: `ticker_horizon+walk_forward_universe` is the name of the engine. */
+  const calibrationText = (scope) => (scope ? String(scope).split('+').map((part) => (CALIBRATION_SCOPES.includes(part) ? t(`forecasts.scope.${part}`) : esc(part))).join(', ') : t('common.dash'));
+
   async function renderPrevisions() {
     const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200&view=list'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
     const sc = data.scorecard;
@@ -123,13 +127,13 @@
             <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
             <tbody>
               ${data.forecasts.map((f) => `<tr>
-                <td class="t-mono">${esc(String(f.issued_at).slice(0, 10))}</td>
+                <td class="t-mono" style="white-space:nowrap;">${esc(String(f.issued_at).slice(0, 10))}</td>
                 <td class="t-mono"><a href="/analyses/${encodeURIComponent(f.ticker)}" data-link style="color:var(--accent);">${esc(f.ticker)}</a></td>
                 <td class="t-mono">${esc(f.horizon)}</td>
                 <td class="is-num">${fmt(f.reference_price)}</td>
                 <td class="is-num t-accent">${fmt(f.p50)}</td>
-                <td class="t-micro">${f.model ? `${esc(String(f.model.version || t('common.dash')))} · ν ${f.model.degrees_of_freedom ?? t('common.dash')} · ${esc(String(f.model.calibration_scope || t('common.dash')))}` : t('common.dash')}</td>
-                <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : t('common.missing')}</td>
+                <td class="t-micro">${f.model ? `${esc(String(f.model.version || t('common.dash')))} · ν ${fmt(f.model.degrees_of_freedom, 1)} · ${calibrationText(f.model.calibration_scope)}` : t('common.dash')}</td>
+                <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : f.status === 'open' ? `<span class="t-micro">${t('forecasts.due', { date: dateFr(f.target_date) })}</span>` : t('common.missing')}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : t('common.dash')}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : t('common.dash')}</td>
                 <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${storedLabel(f.status)}</span>${reviewChip(f)}</td>

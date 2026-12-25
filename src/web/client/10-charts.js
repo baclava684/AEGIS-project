@@ -346,10 +346,10 @@
       if (!caption) return;
       caption.textContent = t('company.candlesCaption', {
         date: dateFr(c.date),
-        open: fmt(c.open) ?? '—',
-        high: fmt(c.high) ?? '—',
-        low: fmt(c.low) ?? '—',
-        close: fmt(c.close) ?? '—',
+        open: fmt(c.open),
+        high: fmt(c.high),
+        low: fmt(c.low),
+        close: fmt(c.close),
       });
     };
     const focus = (i) => {

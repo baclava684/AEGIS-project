@@ -43,8 +43,9 @@
   // ---------------------------------------------------------------------------
   // Utilitaires
   // ---------------------------------------------------------------------------
+  /** A number in the language of the page. An unknown one is a dash: never "null", and never 0. */
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
-    ? null
+    ? t('common.dash')
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
   /** Amount for one share: two decimals, four when it has more. A payment of 0.0158 pounds is not 0.02. */
   const perShare = (n) => fmt(n, Math.abs(Number(n) * 100 - Math.round(Number(n) * 100)) < 1e-6 ? 2 : 4);
