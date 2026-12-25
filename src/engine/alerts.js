@@ -83,7 +83,7 @@ export function validateRuleInput(input) {
     if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 30) throw httpError(400, 'window_days must be an integer between 1 and 30.');
     let codes = null;
     if (p.codes !== undefined && p.codes !== null) {
-      if (!Array.isArray(p.codes) || p.codes.length === 0 || p.codes.some((c) => !INSIDER_CODES.includes(c))) throw httpError(400, `codes : sous-ensemble de ${INSIDER_CODES.join(', ')}.`);
+      if (!Array.isArray(p.codes) || p.codes.length === 0 || p.codes.some((c) => !INSIDER_CODES.includes(c))) throw httpError(400, `codes: non-empty subset of ${INSIDER_CODES.join(', ')}.`);
       codes = [...new Set(p.codes)].sort();
     }
     params = { window_days: windowDays, codes };
@@ -101,11 +101,11 @@ export function validateRuleInput(input) {
     const horizonDays = p.horizon_days === undefined ? 14 : p.horizon_days;
     if (!Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 90) throw httpError(400, 'horizon_days must be an integer between 1 and 90.');
     const sources = p.sources === undefined ? 'any' : p.sources;
-    if (!DIVIDEND_SOURCE_FILTERS.includes(sources)) throw httpError(400, `sources : ${DIVIDEND_SOURCE_FILTERS.join(', ')}.`);
+    if (!DIVIDEND_SOURCE_FILTERS.includes(sources)) throw httpError(400, `sources: ${DIVIDEND_SOURCE_FILTERS.join(', ')}.`);
     params = { horizon_days: horizonDays, sources };
   } else if (input.kind === 'forecast_band_exit') {
     const side = p.side === undefined ? 'either' : p.side;
-    if (!BAND_SIDES.includes(side)) throw httpError(400, `side : ${BAND_SIDES.join(', ')}.`);
+    if (!BAND_SIDES.includes(side)) throw httpError(400, `side: ${BAND_SIDES.join(', ')}.`);
     const horizon = p.horizon === undefined || p.horizon === null ? null : p.horizon;
     if (horizon !== null && !Object.hasOwn(FORECAST_HORIZON_DAYS, horizon)) throw httpError(400, `horizon: ${Object.keys(FORECAST_HORIZON_DAYS).join(', ')} or null.`);
     params = { side, horizon };
@@ -421,8 +421,8 @@ export function evaluateAlerts(db, { asOf, now = new Date(), ownerKeyId = null, 
     const byDate = new Map();
     for (const l of late) byDate.set(l.filing_date, [...(byDate.get(l.filing_date) || []), l]);
     for (const [date, list] of byDate) {
-      // Dédoublonnage par référence de dépôt : plusieurs lignes d'une même déclaration comptent une fois.
-      const unique = [...new Map(list.map((l) => [`${l.kind}:${l.reference}`, l])).values()];
+      // Dédoublonnage par référence de dépôt : plusieurs lignes d'une même déclaration comptent une fois, with the longest of their delays.
+      const unique = [...new Map(list.toSorted((a, b) => a.delay_days - b.delay_days).map((l) => [`${l.kind}:${l.reference}`, l])).values()].sort((a, b) => b.delay_days - a.delay_days);
       record(rule, ticker, date, Math.max(...unique.map((l) => l.delay_days)), params.max_days, {
         late: unique.slice(0, 20), count: unique.length, params,
         note: 'Observed reporting delay (transaction date → filing date). A long delay is not, in itself, an irregularity.',
