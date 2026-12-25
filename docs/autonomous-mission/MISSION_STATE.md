@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-second cycle done. `main` is at `908d3bc` (PR 179 to 196). PR 197 and 198 merge by themselves; no other branch is waiting. Next free numbers: test 251, ADR-052.
+Thirty-second cycle done. `main` is at `908d3bc` (PR 179 to 196). PR 197 merges by itself. PR 198 is open and waits for the owner: its merge was refused by the automatic permission check. Next free numbers: test 251, ADR-052.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.
