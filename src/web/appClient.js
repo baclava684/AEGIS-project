@@ -226,7 +226,8 @@
     if (h.status === 'down') return t('health.downShort');
     const down = (h.sources?.sourcesDown || []).length;
     const jobs = (h.jobs_with_issues || []).length;
-    return [t('health.partial'), jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
+    const drive = h.drive?.state === 'full' ? t('health.driveFull') : h.drive?.state === 'low' ? t('health.driveLow', { n: fmt(h.drive.free_mb, 0) }) : '';
+    return [t('health.partial'), drive, jobs ? t('health.jobs', { n: jobs }) : '', down ? t('health.sources', { n: down }) : ''].filter(Boolean).join(' · ');
   }
 
   let bootPoll = null;
@@ -241,10 +242,12 @@
 
       const banner = document.getElementById('degraded-banner');
       const bootFailed = h.bootstrap === 'failed';
-      if (bootFailed || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
+      const driveFull = h.drive?.state === 'full';
+      if (bootFailed || driveFull || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
           (bootFailed ? t('health.bootNotice') : '')
+          + (driveFull ? t('health.driveFullNotice') : '')
           + (h.demo_data ? t('common.demoDataNotice') : '')
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
           + (h.status === 'down' ? t('health.downNotice') : '');
@@ -3201,7 +3204,7 @@
   const urgency = (job) => ['degraded', 'failed'].indexOf(job.last_status);
 
   function jobReason(job) {
-    if (job.last_error) return t('reason.failed');
+    if (job.last_error && !job.reasons?.length) return t('reason.failed');
     return (job.reasons || []).map(({ code, count, items = [] }) => t(`reason.${code}`, { n: count, items: code === 'sources_down' ? sourceNames(items) : items.map(storedLabel).join(', ') })).join('<br>') || t('common.dash');
   }
 
@@ -3212,7 +3215,7 @@
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}
         ${strip([
-          { k: t('status.global'), v: healthLabel(h), n: `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
+          { k: t('status.global'), v: healthLabel(h), n: ['low', 'full'].includes(h.drive?.state) ? t('status.driveNeeds', { free: fmt(h.drive.free_mb, 0), needed: fmt(h.drive.needed_mb, 0) }) : `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
           { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
           { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${sourceNames(h.sources.sourcesDown) || t('status.noneDown')}`, text: true },
           { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { displayValue } from '../valueLabels.js';
+import { rollBack } from './transaction.js';
 
 export const DEFAULT_LAYERS = [
   { layer: 'fondamentaux', weight: 0.25, decay_days: 90 },
@@ -344,7 +345,7 @@ export function seedDatabase(db, { adminApiKey = '' } = {}) {
 
     db.exec('COMMIT;');
   } catch (err) {
-    db.exec('ROLLBACK;');
+    rollBack(db);
     throw err;
   }
 }

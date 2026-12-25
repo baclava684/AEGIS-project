@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { conditionalFetchText } from './httpCache.js';
+import { rollBack } from '../db/transaction.js';
 
 /**
  * Connecteur officiel AMF BDIF — Déclarations des dirigeants (MAR art. 19 / art. L. 621-18-2 CMF).
@@ -235,7 +236,7 @@ export function persistRegulatoryFilings(db, items = []) {
     }
     if (ownTx) db.exec('COMMIT');
   } catch (err) {
-    if (ownTx && db.isTransaction) db.exec('ROLLBACK');
+    if (ownTx) rollBack(db);
     throw err;
   }
   return written;

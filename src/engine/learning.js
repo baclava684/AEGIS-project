@@ -17,6 +17,7 @@ import { priceInSharesOfForecast } from './stockSplits.js';
 import { partAtFault } from './partAtFault.js';
 import { attestedForecasts, resolvedForecasts } from './resolvedForecasts.js';
 import { readable } from './readable.js';
+import { rollBack } from '../db/transaction.js';
 
 async function replayForecastLessons(db, vault, forecastId) {
   if (!vault || vault.db !== db || typeof vault.replayQueue !== 'function') return false;
@@ -124,7 +125,7 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
     }
     db.exec('COMMIT;');
   } catch (err) {
-    db.exec('ROLLBACK;');
+    rollBack(db);
     throw err;
   }
 
