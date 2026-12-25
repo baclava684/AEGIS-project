@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. A queue runs by itself. `queue.tsv` in the scratchpad lists the complete runs (`tools/q-run.sh`, results in `q-<name>.txt`); `queue3.tsv` lists the pull requests in their order (`tools/q-open3.sh`, after 220 and 221), each opened and merged only when everything is green. Order: `performance-rest-vault` (PR 220), `testing-recorded-answers`, `quant-small-universe`, `frontend-unknown-numbers`, `frontend-long-sync`, `quant-study-taxes`, `reliability-command-line`, `reliability-full-drive`. The second, third and sixth are stacked. To redo one, add its line again under another name in both files.
+1. A queue runs by itself: `queue4.tsv` in the scratchpad (branch, name, text, title, number of the pull request if it is open). Complete runs by `tools/run4.sh`, results in `q-<name>.txt`; pull requests by `tools/open4.sh`, in order, each only when everything is green. In it: `performance-client-weight`, then PR 227 and PR 228, which contain it. To add a branch, add its line. Both scripts stop after two hours: start them again if needed.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
 4. (done) The proposals to the owner are decided: see WORK_LOG, 25 December, 01:45. Left to them, because it needs an account or an address: a Tiingo key ever used?

@@ -144,3 +144,8 @@
 | Quantitative | Strategies and Sweep count the taxes on purchases, at the rate of the day | French stocks, rebalanced each quarter: 0.76 point over three years on average | 219 |
 | Notes | Obsidian through its REST plugin: the index holds for the time of a synchronization; a lock left behind is taken again; no second note | First synchronization of 300 notes: 52,969 requests → 1,967, 12.2 → 1.5 s. Vaults blocked after 40 interruptions: 26 → 0 | 220 |
 | Tests | Real answers of seven free sources replayed without the network | An address or a format that changes by mistake makes a test fail | 221 |
+| Research | The features of one, two or three securities are ranked by their measure over time, no longer by their name | A random feature was kept before the useful one in the trial; not any more | 222 |
+| Notes | A synchronization over one minute is said to be in progress, not failed | It ended well and was shown as a failure | 223 |
+| Quantitative | The validation study counts the taxes on purchases | 40 real stocks: no verdict changes; the learned model of Qlib goes from +0.28 to -0.37 point a year against the benchmark | 224 |
+| Operations | Twelve maintenance commands refuse an unknown or empty option, and fail in one sentence | `backfill --ticker=` collected every company; `admin:key --help` replaced the key | 225 |
+| Interface | An unknown number is a dash, never "null"; an open forecast shows its term | 49 pages read with values missing at random: none shows "null" | 226 |

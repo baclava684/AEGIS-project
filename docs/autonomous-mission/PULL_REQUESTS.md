@@ -154,3 +154,10 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [219](https://github.com/baclava684/AEGIS-project/pull/219) | Strategies and Sweep: the taxes on purchases are counted, at the rate of the day | Merged 12:46 (`16deaa6`) |
 | [220](https://github.com/baclava684/AEGIS-project/pull/220) | Obsidian through its REST plugin: 27 times fewer requests, and no vault blocked for good | Merged 13:03 (`dbcbc74`) |
 | [221](https://github.com/baclava684/AEGIS-project/pull/221) | Sources: real answers replayed in the tests | Merged 13:08 (`f7e2afe`) |
+| [222](https://github.com/baclava684/AEGIS-project/pull/222) | Laboratory: the features of a small universe are ranked by their measure, not by their name | Merged 13:18 (`ea866fd`), delivered |
+| [223](https://github.com/baclava684/AEGIS-project/pull/223) | Obsidian: a long synchronization is said to be in progress, not failed | Merged 13:27 (`f530003`), delivered |
+| [224](https://github.com/baclava684/AEGIS-project/pull/224) | Validation study: the taxes on purchases are counted, old and new figures side by side | Merged 13:36 (`4a8e6eb`), delivered |
+| [225](https://github.com/baclava684/AEGIS-project/pull/225) | Maintenance commands: one written wrong is refused before anything is done | Merged 13:46 (`ec0d7cd`), delivered |
+| [226](https://github.com/baclava684/AEGIS-project/pull/226) | Pages: an unknown number is a dash, never "null", and an open forecast shows its term | Merged 13:55 (`2184099`), delivered |
+| [227](https://github.com/baclava684/AEGIS-project/pull/227) | A drive that fills up is announced before, and named when it is full | Open: refused by two checks at 14:05, corrected, run again |
+| [228](https://github.com/baclava684/AEGIS-project/pull/228) | Pages that can be read on paper | Open: refused by one check at 14:10, corrected, run again |
