@@ -43,8 +43,9 @@ Purchases made before this change keep their amounts. The Portfolio page says ho
 - **Exemptions of small companies in Italy, of growth markets and recent listings in the United Kingdom:** these shares are taxed by default (`assumed`).
 - **Spain and the other countries with such a tax:** not counted.
 - **United Kingdom in the simulated portfolio:** it only accepts shares in euros. The UK tax only appears in decisions.
-- **French lists before 2026:** the rate is that of the day, the companies are those of the list of 2026.
-- **Validation study and laboratory:** they span years with other lists. The study states this limit in its results.
+- **French lists before 2026:** the rate is that of the day, the companies are those of the list of 2026. The strategies and the validation study span such years, and say so.
+- **Confirmation test of the validation study:** its protocol, written before its computation, counts no tax.
+- **Laboratory:** its costs are those entered by the person, without the taxes.
 
 ## Update each December
 

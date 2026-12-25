@@ -101,7 +101,7 @@ export function recordStudy(db, study, { now = new Date() } = {}) {
     const common = { study: study.study_version, evaluated_at: at, data_hash: study.data.hash, test_start: study.data.test_start, test_end: study.data.test_end, risk_free_pct: study.data.risk_free_pct };
     const ids = [];
     for (const s of study.strategies.filter((x) => x.benchmark)) ids.push(upsert(db, {
-      name: s.name, version: study.study_version, kind: 'strategy', training: period, sources: ['quotes_daily', 'macro_observations'], parameters: { ...s.parameters, costs: { fee_bps: study.config.fee_bps, slippage_bps: study.config.slippage_bps } },
+      name: s.name, version: study.study_version, kind: 'strategy', training: period, sources: ['quotes_daily', 'macro_observations'], parameters: { ...s.parameters, costs: { fee_bps: study.config.fee_bps, slippage_bps: study.config.slippage_bps, purchase_taxes: study.config.purchase_taxes === true } },
       validation: { ...common, role: s.role, protection: s.protection, sharpe_gain: s.sharpe_gain, metrics: s.metrics, folds: s.folds, excess: s.excess, curve: s.curve, benchmark: bench.name, benchmark_metrics: bench.metrics, benchmark_curve: bench.curve, benchmark_max_drawdown_pct: bench.metrics.max_drawdown_pct, excluded: study.data.excluded, universe_size: study.data.universe.length }, limitations: study.limitations,
     }, at));
     const r = study.regime;
