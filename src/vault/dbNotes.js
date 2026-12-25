@@ -5,7 +5,9 @@
 import { displayValue } from '../valueLabels.js';
 import { getVerifiedContributorScore } from '../engine/discord.js';
 import { latestBySeries } from '../engine/macroSnapshot.js';
-import { hasVerifiedClose, hasVerifiedOutcome, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { filingCurrency, hasVerifiedClose, hasVerifiedOutcome, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { readable } from '../engine/readable.js';
+import { sameYearBefore } from '../engine/yearBefore.js';
 import { slugify } from './managedNote.js';
 import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 
@@ -156,9 +158,31 @@ function* dividendNotes({ dividends }) {
   }
 }
 
+const COMPACT = new Intl.NumberFormat('en', { notation: 'compact', compactDisplay: 'long', maximumFractionDigits: 2 });
+
+/** What one publication says, then what its source does not give: official accounts hold no expectation, and many hold neither cash flow nor debt. */
+function publishedFacts(e, before, currency) {
+  const known = (value) => value !== null && value !== undefined;
+  const amount = (value) => `${COMPACT.format(value)} ${currency}`.trim();
+  const share = (value) => `${readable(value)} ${currency}`.trim();
+  const growth = e.revenue > 0 && before?.revenue > 0 ? (e.revenue / before.revenue - 1) * 100 : null;
+  const aside = (...parts) => { const said = parts.filter(Boolean); return said.length ? ` (${said.join('; ')})` : ''; };
+  const facts = [
+    ['Revenue', e.revenue, (v) => amount(v) + aside(known(e.revenue_est) && `expected: ${amount(e.revenue_est)}`, growth !== null && `${growth >= 0 ? '+' : ''}${growth.toFixed(1)}% over one year`)],
+    ['Earnings per share', e.eps, (v) => share(v) + aside(known(e.eps_est) && `expected: ${share(e.eps_est)}`)],
+    ['EBIT margin', e.ebit_margin_pct, (v) => `${Number(v.toFixed(2))}%${aside(known(before?.ebit_margin_pct) && `${Number(before.ebit_margin_pct.toFixed(2))}% a year before`)}`],
+    ['Free cash flow', e.fcf, amount], ['Net debt', e.net_debt, amount], ['P/E', e.per, String], ['Guidance', e.guidance || null, String],
+  ];
+  const absent = facts.filter(([, value]) => !known(value)).map(([label]) => label);
+  return [...facts.filter(([, value]) => known(value)).map(([label, value, text]) => `- ${label}: ${text(value)}`), ...(absent.length ? [`- Not given by this source: ${absent.join(', ')}`] : [])].join('\n');
+}
+
 /** Résultats (03_Resultats). */
-function* earningsNotes({ earnings }) {
+function* earningsNotes({ earnings, companies }) {
+  const currencies = new Map(companies.map((company) => [company.ticker, company.currency]));
+  const published = byTicker(earnings);
   for (const e of earnings) {
+    const currency = filingCurrency(e.source) || currencies.get(e.ticker) || '';
     yield {
       id: e.id,
       type: 'earnings',
@@ -171,9 +195,7 @@ function* earningsNotes({ earnings }) {
       autoBody: `# Earnings ${e.ticker} — ${e.period}
 - Source: ${e.source}${isDemoSource(e.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
 - Publication date: ${e.date_publication}
-- Revenue: ${e.revenue ?? 'null'} (estimate: ${e.revenue_est ?? 'null'})
-- FCF: ${e.fcf ?? 'null'} · Net debt: ${e.net_debt ?? 'null'} · P/E: ${e.per ?? 'null'}
-- Guidance: ${e.guidance || 'not disclosed'}`,
+${publishedFacts(e, sameYearBefore(e, published.get(e.ticker), currency), currency)}`,
     };
   }
 }

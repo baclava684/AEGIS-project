@@ -19,7 +19,7 @@
     "src/engine/forecasting.js": 53,
     "src/engine/intelligence/decision.js": 40,
     "src/engine/learning.js": 46,
-    "src/engine/macroFeatures.js": 92,
+    "src/engine/macroFeatures.js": 41,
     "src/engine/macroSnapshot.js": 53,
     "src/engine/marketQuotes.js": 39,
     "src/engine/modelRegistry.js": 41,
