@@ -185,3 +185,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `2a8fd93` | frontend-dividend-rhythm | 1687 | 1686 | 1 | 0 |
 | `375d47e` | quant-review-flag | 1688 | 1687 | 1 | 0 |
 | `753ab0e` | frontend-leaving-a-page | 1689 | 1688 | 1 | 0 |
+| `4922cec` | reliability-odd-requests | 1690 | 1689 | 1 | 0 |
+| `f035f39` | data-impossible-prices | 1692 | 1691 | 1 | 0 |

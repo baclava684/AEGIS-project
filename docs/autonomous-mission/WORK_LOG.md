@@ -328,3 +328,5 @@
 - 17:36 The runner of the complete runs reached its limit of two hours and was started again with the same file.
 - 17:39 PR 240 merged (`c8ce4ee`).
 - 17:40 to 17:43 40,500 damaged answers given to 27 readers of sources. One absurd moment lost the whole history of a stock. In the real data, 4,569 adjusted closes at zero or below (Yahoo, after a dividend larger than the price): not used by any calculation, but exported. Corrected on `improvement/data-impossible-prices` (test 298), without a migration.
+- 17:44 PR 241 (hours of the exchanges) opened.
+- 17:45 to 17:49 Simulated portfolios driven at random, checked every evening by a ledger kept apart: 32 on real prices (5,018 days, 2,326 fills, 62 splits, 55 dividends), 66 on drawn prices. Nothing to correct. Kept as test 299 (`improvement/testing-random-portfolios`): eight errors of ten put into the engine are noticed.
