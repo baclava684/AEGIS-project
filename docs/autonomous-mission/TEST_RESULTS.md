@@ -122,3 +122,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-first-minutes` (193), on `main` `62d2072` | `6f5c71f` | 1393: 1392 pass, 1 skipped | CI only |
 | `improvement/quant-growth-one-year`, first version, on `main` `62d2072` | `874c34b` | 1395: 1394 pass, 1 skipped (refused by the review) | — |
 | `improvement/quant-growth-one-year` (194), joined with `main` `8c924be` | `5eaa5a4` | 1403: 1402 pass, 1 skipped | CI only |
+| `improvement/quant-decision-units` (195), with 194 | `7a169af` | 1407: 1406 pass, 1 skipped | CI only |
+| `improvement/data-payout-ratio`, first version | `5cfea84` | 1410: 1408 pass, 1 skipped, **1 fail**: the first visit weighed 204,924 bytes for a limit of 204,800. Corrected by removing 306 repeated texts | — |

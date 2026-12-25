@@ -191,3 +191,8 @@
 - 01:59 PR 192 merged. 02:04 PR 193 merged.
 - 02:00 Third round of the review of the accounts: approved, two remarks, both applied as proposed. PR 194.
 - 02:01 to 02:06 The whole decision center read, then its figures computed again with pandas and statsmodels on 48 stocks (28 measures, 2 rankings): no gap. Two faults of unit found by reading: a volume always given in euros, and a forecast made before a split compared with a price in new shares. Branch `improvement/quant-decision-units` (`f1e1612`), under independent review.
+- 02:09 PR 194 merged and delivered (02:16).
+- 02:06 to 02:21 Review of the units by a second agent (Opus, high), three rounds: two versions refused, the third approved. The day of a split does not say in which shares a forecast was made: recording it rewrites every price at once, and a live price is ahead of the record. PR 195.
+- 02:08 Found while looking for the same fault elsewhere: the payout ratio of the dividends page was **never** computed for a real company (0 of 9 with real accounts, 0 of 259 in the base of real prices). It asked for four quarters in a row, which nobody publishes. Now 8 of 9, and TotalEnergies refused because it publishes in dollars. Branch `improvement/data-payout-ratio`, five remarks of the review applied, last check under way.
+- 02:15 Texts shown as the code writes them, found by reading the client: rights of a key, research, cross-reference, suspensions, errors. Branch `improvement/frontend-last-codes`.
+- Wrong on the way: I first thought that the texts of the page were downloaded at every visit. They are not (304, checked by the browser journeys), so no separate file was made.
