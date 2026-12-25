@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto';
 import { affordableBuyQuantity, simulateFill, triggeredPrice } from '../engine/simulation/execution.js';
-import { addCalendarDays, attestableFrom, exchangeOf, hasVerifiedClose, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
+import { addCalendarDays, attestableFrom, exchangeOf, hasVerifiedClose, isUntrustedSource, marketDate, sessionOpening } from '../engine/marketQuotes.js';
 import { isTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
 import { purchaseTax, purchaseTaxListOutdated } from '../engine/purchaseTax.js';
 import { stoppedStocks } from '../engine/stoppedStocks.js';
@@ -262,11 +262,30 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
   });
 }
 
+/**
+ * The session that an open order already belongs to: its next one, once it has opened. The prices are then known to whoever looks at them, though the simulation only reads
+ * them in the evening: cancelling would keep the orders that turn out well and drop the others (ADR-051). `null` while the order can still be cancelled. A stock that has
+ * stopped trading has no session.
+ * @param {Database} db @param {OrderRow} order @param {Date} [now]
+ * @returns {string | null}
+ */
+export function openedSession(db, order, now = new Date()) {
+  const pf = openPortfolio(db);
+  if (!pf || pf.id !== order.portfolio_id || !OPEN_STATES.includes(order.status) || stoppedStocks(db, [order.ticker]).length) return null;
+  const after = [order.decision_date, pf.last_session].sort().at(-1) || order.decision_date;
+  for (let date = addCalendarDays(after, 1); sessionOpening(order.ticker, date) <= now; date = addCalendarDays(date, 1)) {
+    if (isTradingDay('PA', date) && isTradingDay(exchangeOf(order.ticker) || 'PA', date)) return date;
+  }
+  return null;
+}
+
 /** @param {Database} db @param {string} id @param {{ now?: Date }} [options] */
 export function cancelOrder(db, id, { now = new Date() } = {}) {
   return inTransaction(db, () => {
     const order = storedOrder(db, id);
     if (order.status === 'cancelled') return order;
+    const session = openedSession(db, order, now);
+    if (session) throw fail(`Session already open, the order can no longer be cancelled: ${session}`, 409, { code: 'PAPER_SESSION_OPENED' });
     transition(db, order, 'cancelled', { detail: 'user_request', at: now.toISOString() });
     return storedOrder(db, id);
   });

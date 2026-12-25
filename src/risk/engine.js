@@ -90,11 +90,12 @@ export function evaluateOrder({ policy, portfolio, order, market }) {
     check('price', null, null, false, { missing: true });
     return { allowed: false, breaches, checks };
   }
-  need('liquidity', isNumber(market.median_turnover) && market.median_turnover > 0 ? pct(value, market.median_turnover) : null, policy.max_adv_participation_pct, (v) => v <= policy.max_adv_participation_pct);
-
   const buys = pending.filter((o) => o.side === 'buy');
   /** @param {(order: PendingOrder) => boolean} test */
   const pendingFor = (test) => buys.filter(test).reduce((s, o) => s + o.value, 0);
+  // Les achats en attente du même titre s'exécuteront à la même séance : ils comptent ensemble (ADR-051).
+  const sameStock = pendingFor((o) => o.ticker === order.ticker) + value;
+  need('liquidity', isNumber(market.median_turnover) && market.median_turnover > 0 ? pct(sameStock, market.median_turnover) : null, policy.max_adv_participation_pct, (v) => v <= policy.max_adv_participation_pct);
   // Trésorerie nécessaire : prix, frais, glissement et taxe d'achat, propre à chaque titre (docs/PURCHASE-TAXES.md).
   /** @param {number} amount @param {number | undefined} taxBps */
   const withCosts = (amount, taxBps) => amount * (1 + (policy.fee_bps + policy.slippage_bps + (taxBps || 0)) / 10_000);
@@ -103,7 +104,7 @@ export function evaluateOrder({ policy, portfolio, order, market }) {
   /** @param {string} rule @param {number} amount @param {number} limit */
   const limitPct = (rule, amount, limit) => { const observed = pct(amount, portfolio.equity); check(rule, observed, limit, observed !== null && observed <= limit + 1e-9); };
   limitPct('order_size', value, policy.max_order_pct);
-  limitPct('position_size', (held?.value || 0) + pendingFor((o) => o.ticker === order.ticker) + value, policy.max_position_pct);
+  limitPct('position_size', (held?.value || 0) + sameStock, policy.max_position_pct);
   limitPct('gross_exposure', portfolio.positions.reduce((s, p) => s + p.value, 0) + pendingFor(() => true) + value, policy.max_gross_exposure_pct);
   // Secteur inconnu : tous les titres non classés partagent la même limite (jamais « hors contrôle »).
   const sector = market.sector || null;

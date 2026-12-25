@@ -156,7 +156,7 @@ export async function handle(c) {
   }
   if (method === 'GET' && pathname === '/api/v1/paper/orders') {
     const pg = parsePagination(urlObj, { defaultLimit: 100, maxLimit: 500 });
-    return sendJson(res, 200, paperOrders(db, pg));
+    return sendJson(res, 200, paperOrders(db, { ...pg, now }));
   }
   if (method === 'POST' && pathname === '/api/v1/paper/orders') {
     const principal = authorizeWrite(req, res, 'write:analyses');
