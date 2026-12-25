@@ -120,22 +120,19 @@ export class VaultSyncService {
   }
 
   /**
-   * Structure initiale au démarrage. Si un réglage enregistré dans l'application rend le vault injoignable
-   * (ex. mode REST alors qu'Obsidian est fermé), l'application démarre quand même sur la configuration
-   * serveur : sinon le réglage fautif ne pourrait plus être corrigé depuis l'interface. When that one does not answer either, AEGIS starts without the notes: they
-   * wait, and the synchronisation is tried again (`retryVaultSync`). Prices, forecasts and the portfolio do not need them to be read.
+   * First look at the notes. When they do not answer (Obsidian not open yet, folder that cannot be written), AEGIS starts without them: they wait in the queue, and the
+   * synchronisation is tried again every minute (`retryVaultSync`). It never writes them in another folder in the meantime: a setting chosen in the application used to
+   * give way to the one of the server for the whole session, and the notes of the day were then in two places. Prices, forecasts and the settings page do not need them.
    */
   async ensureStartupStructure(vault) {
     try {
       await vault.ensureStructure();
     } catch (err) {
-      // Unplugged drive: neither another folder, nor a refusal to start. The notes wait in the queue until it is back.
-      if (vault.getStatus().missing) { this.lastError = err.message; return; }
-      const fromApp = Object.values(this.settings.sources || {}).includes('app');
-      if (!fromApp || this.settings.fallback) { this.#startWithoutNotes(err); return; }
-      this.#fallBackToServer(`Vault configured in the application unreachable at startup (${safeMessage(err)}): server configuration applied.`);
-      vault.reconfigure(vaultClientOptions(this.settings, this.baseConfig));
-      try { await vault.ensureStructure(); } catch (serverErr) { this.#startWithoutNotes(serverErr); }
+      if (vault.getStatus().missing) this.lastError = err.message; // unplugged drive
+      else {
+        this.#startWithoutNotes(err);
+        if (vault.mode === 'rest') this.lastError = await restProblem(vault.storage);
+      }
     }
   }
 
@@ -654,6 +651,13 @@ function safeOrigin(url) {
 }
 
 /** Message d'erreur sans chemin système ni détail interne. */
+/** Why Obsidian gave nothing: closed, or open with a key that it refuses. Only what it answered is asked again, so that a computer that is off is not waited for twice. */
+async function restProblem(storage) {
+  if (storage.unreachable()) return 'Obsidian does not answer: open it, and the notes that wait are written there.';
+  const { authenticated, error } = await storage.ping();
+  return authenticated ? error || 'Obsidian did not accept the notes.' : 'REST key refused by the Obsidian Local REST API plugin.';
+}
+
 function safeMessage(err) {
   if (err?.code === 'VAULT_UNAVAILABLE') return 'vault unavailable';
   if (err?.code === 'VAULT_LOCKED') return 'vault locked';

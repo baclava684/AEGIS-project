@@ -4735,7 +4735,7 @@
       </dl>
       ${s.notes_refused?.length ? `<div role="note" style="margin-top:12px;display:grid;gap:6px;"><span class="c-chip c-chip--warn" style="justify-self:start;">${t('obsidian.refused', { n: s.notes_refused.length })}</span>
         <ul style="margin:0;padding-left:18px;font-size:13px;display:grid;gap:3px;">${s.notes_refused.map((n) => `<li><span class="t-mono">${esc(n.id)}</span> : ${t(`obsidian.refused.${n.code}`)}</li>`).join('')}</ul><p class="t-micro">${t('obsidian.refusedHint')}</p></div>` : ''}
-      ${s.last_error ? `<p role="alert" style="margin-top:12px;"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(s.last_error)}</p>` : ''}`;
+      ${s.last_error ? `<p role="alert" style="margin-top:12px;"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(storedSentence(s.last_error))}</p>` : ''}`;
   }
 
   // État de l'historique Git (ligne mise à jour après une synchronisation).
