@@ -124,6 +124,7 @@ function metricsForDaily(daily, initialCash, orders = [], fills = [], riskFreeRa
     positionsValue: daily.map((row) => row.positions_value),
     turnover: daily.map((row) => (row.turnover_pct ?? 0) / 100),
     fees: daily.map((row) => row.fees),
+    taxes: daily.map((row) => row.taxes ?? 0),
     slippage: daily.map((row) => row.slippage),
     orders,
     fills,
@@ -223,6 +224,7 @@ export function runWalkForwardBacktest({
         cash: row.cash * scale,
         positions_value: row.positions_value * scale,
         fees: row.fees * scale,
+        taxes: row.taxes * scale,
         slippage: row.slippage * scale,
         daily_return: dailyReturn,
       });

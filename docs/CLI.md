@@ -30,3 +30,14 @@ Exit codes: `0` success, `1` execution error (database missing, unknown stock…
 Limits: `ask` does not answer free-form questions (no LLM is called); it analyzes an idea by keywords
 like the terminal assistant. Numbers in `table` output are formatted for reading; use `json` or `csv`
 to process them in a script. No output is investment advice.
+
+## Maintenance commands
+
+The commands that write (`npm run migrate`, `db:backup`, `db:restore`, `admin:key`, `import:market`, `backfill`…) say how they are written with `--help`:
+
+```bash
+npm run backfill -- --help
+```
+
+An option that does not exist, or an empty one, is refused before anything is done. Exit code: 0 done, 1 failed, 2 badly written. A failure is one sentence;
+`AEGIS_TRACE=1` adds the trace of the program, for a developer.

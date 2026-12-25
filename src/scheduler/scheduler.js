@@ -743,7 +743,8 @@ export class JobScheduler {
         UPDATE job_runs SET ended_at = ?, status = 'failed', attempt = ?, error = ? WHERE id = ?
       `).run(endedAt, lastAttempt, lastErr || 'Unknown error', runId);
       await this.#notifyJobHealth({ job: jobName, status: 'failed', attempt: lastAttempt, started_at: startedAt, ended_at: endedAt, correlation_id: cid, error: lastErr || 'Unknown error' });
-      return { id: runId, job: jobName, status: 'failed', error: lastErr, correlation_id: cid };
+      // `in_flight`: over its time, but still at work, and it will finish.
+      return { id: runId, job: jobName, status: 'failed', error: lastErr, correlation_id: cid, in_flight: Boolean(inFlightAfterTimeout) };
     } finally {
       if (inFlightAfterTimeout) {
         // Le même heartbeat reste actif jusqu’à la fin réelle du handler.

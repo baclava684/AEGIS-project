@@ -570,9 +570,14 @@ export class VaultSyncService {
   }
 
   async #runSync({ trigger, git }) {
-    const out = await this.scheduler.runJob(JOB, { customHandler: () => this.#fullSync({ trigger, git }) });
+    const failed = (error) => { this.lastError = `Synchronization failed: ${error || 'unknown error'}`; };
+    let late = false; // the answer was given before the end: what comes after is only seen in the state
+    const work = () => this.#fullSync({ trigger, git }).catch((err) => { if (late) failed(err?.message); throw err; });
+    const out = await this.scheduler.runJob(JOB, { customHandler: work });
     if (out?.skipped) return { status: 'skipped', reason: out.reason, message: 'A synchronization is already in progress.' };
-    if (out?.status === 'failed') this.lastError = `Synchronization failed: ${out.error || 'unknown error'}`;
+    // Thousands of notes to write take more than the minute of the job. It goes on: saying that it failed would be false.
+    if (out?.in_flight) { late = true; this.lastError = this.settings.rest_key_error || null; return { status: 'running', run_id: out.id || null, rows: 0, error: null, details: null }; }
+    if (out?.status === 'failed') failed(out.error);
     else this.lastError = this.settings.rest_key_error || null;
     return { status: out.status, run_id: out.id || null, rows: out.rows ?? 0, error: out.error || null, details: out.details || null };
   }
