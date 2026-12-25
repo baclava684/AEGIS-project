@@ -179,4 +179,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [244](https://github.com/baclava684/AEGIS-project/pull/244) | A forecast asks for a review when there is something to look at | Merged 18:21 (`a9698c5`) |
 | [245](https://github.com/baclava684/AEGIS-project/pull/245) | The end of an action does not bring back the page that was left | Merged 20:37 (`3119a48`) |
 | [246](https://github.com/baclava684/AEGIS-project/pull/246) | An odd request gets an answer, not an internal error | Merged 20:47 (`d1b25fb`) |
-| [247](https://github.com/baclava684/AEGIS-project/pull/247) | A price of zero or less is unknown, and one absurd value loses its own row only | Open, merged as soon as its checks are green |
+| [247](https://github.com/baclava684/AEGIS-project/pull/247) | A price of zero or less is unknown, and one absurd value loses its own row only | Merged 20:56 (`5ce679c`) |
+| [248](https://github.com/baclava684/AEGIS-project/pull/248) | Simulated portfolios driven at random, checked by a ledger kept apart | Open, merged as soon as its checks are green |

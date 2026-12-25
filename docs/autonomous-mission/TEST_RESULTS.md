@@ -206,3 +206,5 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | Server ready | 1,303 ms | 1,203 ms |
 | 33 pages, median | 218 ms | 227 ms |
 | 33 pages, slowest | 2,705 ms | 960 ms |
+| `7448e52` | reliability-restore-command | 1700 | 1699 | 1 | 0 |
+| `aca9a5d` | quant-review-flag-price | 1701 | 1700 | 1 | 0 |
