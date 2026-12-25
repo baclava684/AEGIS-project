@@ -375,7 +375,7 @@ export class DiscoveryEvaluator {
           purged: fitted.purged,
           embargoed: fitted.embargoed,
         });
-        predictions.push(...fitted.predictions);
+        fitted.predictions.forEach((prediction) => predictions.push(prediction));
       } catch (error) {
         failures.push({ fold: fold.fold, error: String(error?.message || error) });
       }

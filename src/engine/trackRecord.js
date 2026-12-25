@@ -121,7 +121,8 @@ function summarizeRows(rows) {
   const byDay = Map.groupBy(rows, (row) => dayNumber(row.issued_at));
   return summarizeCounts(countsFromRows(rows), {
     days: [...byDay].map(([day, issued]) => ({ day, ...countsFromRows(issued) })),
-    horizonDays: Math.max(...rows.map((row) => FORECAST_HORIZON_DAYS[row.horizon]), 1),
+    // The horizons, four at most, and not the rows: a function takes about 120,000 arguments, and a register can be longer.
+    horizonDays: Math.max(...new Set(rows.map((row) => FORECAST_HORIZON_DAYS[row.horizon])), 1),
   });
 }
 
