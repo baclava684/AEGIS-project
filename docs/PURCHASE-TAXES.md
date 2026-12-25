@@ -7,9 +7,12 @@ of a large French share looked 0.4% cheaper than in reality, more than twice the
 
 | Country | Rate | Shares concerned | Sources |
 |---|---:|---|---|
-| France | 0.4% since 1 April 2025 | Companies based in France, worth more than one billion euros on 1 December of the previous year. The tax administration publishes the list | [Tax code, article 235 ter ZD](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000053543343) · [2026 list](https://bofip.impots.gouv.fr/bofip/9789-PGP.html/identifiant=BOI-ANNX-000467-20251217) · [2027 list](https://bofip.impots.gouv.fr/bofip/9789-PGP.html/identifiant=BOI-ANNX-000467-20261216) |
-| Italy | 0.2% since 1 January 2026 | Italian companies | [Ministry of Economy](https://www.mef.gov.it/en/focus/Main-measures-of-the-2026-Budget-Law-00001/) (rates doubled) · [LuxCSD](https://luxcsd.com/luxcsd-en/products-and-services/assetservices/l26002-4893492) (0.1% to 0.2%) |
+| France | 0.4% since 1 April 2025; 0.3% from 2017, 0.2% before | Companies based in France, worth more than one billion euros on 1 December of the previous year. The tax administration publishes the list | [Tax code, article 235 ter ZD](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000053543343) · [2026 list](https://bofip.impots.gouv.fr/bofip/9789-PGP.html/identifiant=BOI-ANNX-000467-20251217) · [2027 list](https://bofip.impots.gouv.fr/bofip/9789-PGP.html/identifiant=BOI-ANNX-000467-20261216) |
+| Italy | 0.2% since 1 January 2026; 0.1% before | Italian companies | [Ministry of Economy](https://www.mef.gov.it/en/focus/Main-measures-of-the-2026-Budget-Law-00001/) (rates doubled) · [LuxCSD](https://luxcsd.com/luxcsd-en/products-and-services/assetservices/l26002-4893492) (0.1% to 0.2%) |
 | United Kingdom | 0.5% | UK companies | [GOV.UK](https://www.gov.uk/tax-buy-shares) |
+
+**To check in the first days of January 2027:** the Italian budget for 2027 doubles the rate again, to 0.4% for purchases on the exchange. The Chamber of Deputies voted it on 22 December 2026 and the final vote of the Senate was
+expected on 29 or 30 December. The rate is not in the configuration: it was not yet law when this page was written. In France, a rise to 0.5% was voted at first reading in November 2026 and then rejected by the Senate: look at the final text too.
 
 A sale pays nothing. In France, the tax applies to the net purchases of the day: shares of the same company sold in the same session are deducted.
 
@@ -30,6 +33,8 @@ comes from the ISIN, or from the exchange when the ISIN is missing.
 - **Simulated portfolio:** taken from the cash at each purchase, part of the cost of the position, shown on the Portfolio page.
 - **Risk check:** part of the cash needed for the order and for pending purchases.
 - **Decisions:** counted once in the round-trip cost. Some opportunities no longer cover their costs.
+- **Strategies and their Sweep:** on the first purchase and on what each rebalancing buys, at the rate of the day, since `aegis-backtest-2.2.0` (25 December 2026). On 60 draws of four French shares of the list, over three years
+  with a rebalancing every quarter, they take 0.76 point of performance on average (0.19 a year). Strategies recorded before keep their figures and are marked "without the taxes on purchases".
 
 Purchases made before this change keep their amounts. The Portfolio page says how many there are.
 
@@ -38,7 +43,8 @@ Purchases made before this change keep their amounts. The Portfolio page says ho
 - **Exemptions of small companies in Italy, of growth markets and recent listings in the United Kingdom:** these shares are taxed by default (`assumed`).
 - **Spain and the other countries with such a tax:** not counted.
 - **United Kingdom in the simulated portfolio:** it only accepts shares in euros. The UK tax only appears in decisions.
-- **Validation study, strategy backtests and laboratory:** they span years with other rates and other lists. The study states this limit in its results.
+- **French lists before 2026:** the rate is that of the day, the companies are those of the list of 2026.
+- **Validation study and laboratory:** they span years with other lists. The study states this limit in its results.
 
 ## Update each December
 

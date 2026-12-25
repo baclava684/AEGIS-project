@@ -16,6 +16,8 @@ const DATA = JSON.parse(fs.readFileSync(new URL('../../config/purchase-taxes.jso
 const COUNTRY_OF_EXCHANGE = Object.freeze({ PA: 'FR', MI: 'IT', L: 'GB' });
 const { list_years: YEARS, companies } = DATA.FR;
 const LAST_YEAR = Math.max(...YEARS);
+/** Before this year, the first list known is used: the companies are those of that year, the rate is that of the day. */
+export const FIRST_LIST_YEAR = Math.min(...YEARS);
 
 const FRENCH = new Map();
 for (const company of companies) for (const key of [`${company.symbol}.PA`, ...company.isin]) FRENCH.set(key, new Set(company.years));

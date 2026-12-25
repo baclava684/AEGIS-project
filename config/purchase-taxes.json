@@ -4,6 +4,14 @@
     "rule": "French financial transaction tax, article 235 ter ZD of the tax code: companies with their registered office in France and a market value above one billion euros on 1 December of the previous year.",
     "rates": [
       {
+        "from": "2012-08-01",
+        "bps": 20
+      },
+      {
+        "from": "2017-01-01",
+        "bps": 30
+      },
+      {
         "from": "2025-04-01",
         "bps": 40
       }
@@ -151,6 +159,10 @@
   "IT": {
     "rule": "Italian financial transaction tax on shares of Italian companies bought on a regulated market. The exemption of companies below 500 million euros is not applied: no list of them is stored here.",
     "rates": [
+      {
+        "from": "2013-03-01",
+        "bps": 10
+      },
       {
         "from": "2026-01-01",
         "bps": 20
