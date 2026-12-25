@@ -47,7 +47,8 @@ The modules concerned are:
 - Annualized volatility: mixture `0.55 × EWMA(λ=0.965) + 0.30 × long-term
   (winsorized 1%/99%) + 0.15 × robust MAD`, bounded to `[5%, 150%]`.
   EWMA captures regime changes; the long term prevents a collapse over a calm
-  window; MAD resists outliers.
+  window; MAD resists outliers. The standard deviations divide by `n`, not `n − 1`:
+  0.2% less over 260 sessions.
 - Trend: linear regression on the logarithm of the last 63 closes, bounded
   annualized slope, `r²` kept as a measure of structure.
 - 21/63/126-session momentum, risk-adjusted 63-session momentum, drawdown from
@@ -74,7 +75,6 @@ At horizon `h` (in sessions), with `σ_h = σ_annual × √(h/252)`:
 mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
      + annualized_slope × (h/365.25) × 0.25 × r² × (0.35 + 0.65 q)
      − 0.25 × ρ₁ × last_return ]
-     × regime_multiplier
      × (0.30 + 0.70 q) × (0.45 + 0.55 coverage)
    − 0.5 σ_h² × (0.5 + 0.5 q)          # volatility drag
 ```
