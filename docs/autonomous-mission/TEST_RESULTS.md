@@ -127,3 +127,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/frontend-last-codes` (196) | `daaa2cf` | 1405: 1404 pass, 1 skipped | CI only |
 | `improvement/data-payout-ratio` (197), with 195 and 196 | `689cbf2` | 1418: 1417 pass, 1 skipped | CI only |
 | PR 195 on GitHub, first run | `7a169af` | all green but `browser`: `answer-fields` refused `split_ratio`, sent only after a split. Now always sent (`3cb6f85`) | 1 fail, corrected |
+| `improvement/data-earlier-splits` (198), with 195 to 197 | `f1e8d71` | 1421: 1420 pass, 1 skipped | 30 of 30, here |

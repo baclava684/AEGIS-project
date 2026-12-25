@@ -120,3 +120,4 @@
 | Quantitative | After a split, a published forecast is judged, watched and shown in the right shares, whatever the moment | Before: 950 % of gain for a split of ten, or a false judgement. Nine moments tested | 195 |
 | Interface | Rights of a key, research, cross-reference, suspensions and errors in the language of the page; 306 repeated texts no longer sent | First visit: 202,637 bytes for a limit of 204,800 | 196 |
 | Dividends | The payout ratio is computed for real companies | Before: 0 of 9 with real accounts. After: 8 of 9 (Coca-Cola 69.7 %, Apple 11.9 %), the ninth refused because of its currency, and says so | 197 |
+| Data | A newly followed stock keeps its earlier splits for its accounts | NVIDIA followed in August 2024: earnings per share of 11.93, now 1.193 against the price of the day | 198 |

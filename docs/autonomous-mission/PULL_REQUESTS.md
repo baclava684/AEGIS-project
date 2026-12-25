@@ -128,5 +128,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [193](https://github.com/baclava684/AEGIS-project/pull/193) | A new installation does not speak of demonstration prices when there are none | Merged `5ce674c` by this session |
 | [194](https://github.com/baclava684/AEGIS-project/pull/194) | Accounts are compared with the same period a year before, in the forecast and in the decision center | Merged `7811e10` by this session, after an independent review |
 | [195](https://github.com/baclava684/AEGIS-project/pull/195) | Decision center: the currency of the stock, and forecasts in the shares of today after a split | Merged `821bda5` by this session, after an independent review; one check red on the way (a field read by the page and sent only after a split) |
-| [196](https://github.com/baclava684/AEGIS-project/pull/196) | French pages: the last texts shown as the code writes them, and a lighter first visit | Open, merges by itself |
+| [196](https://github.com/baclava684/AEGIS-project/pull/196) | French pages: the last texts shown as the code writes them, and a lighter first visit | Merged `908d3bc` by this session |
 | [197](https://github.com/baclava684/AEGIS-project/pull/197) | Dividends: the payout ratio exists for real companies, and says why when it does not | Open, approved by an independent review, merges by itself after 196 |
+| [198](https://github.com/baclava684/AEGIS-project/pull/198) | The splits that came before a stock was followed are remembered for its accounts | Open, merges by itself after 197 |
