@@ -124,3 +124,6 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-growth-one-year` (194), joined with `main` `8c924be` | `5eaa5a4` | 1403: 1402 pass, 1 skipped | CI only |
 | `improvement/quant-decision-units` (195), with 194 | `7a169af` | 1407: 1406 pass, 1 skipped | CI only |
 | `improvement/data-payout-ratio`, first version | `5cfea84` | 1410: 1408 pass, 1 skipped, **1 fail**: the first visit weighed 204,924 bytes for a limit of 204,800. Corrected by removing 306 repeated texts | — |
+| `improvement/frontend-last-codes` (196) | `daaa2cf` | 1405: 1404 pass, 1 skipped | CI only |
+| `improvement/data-payout-ratio` (197), with 195 and 196 | `689cbf2` | 1418: 1417 pass, 1 skipped | CI only |
+| PR 195 on GitHub, first run | `7a169af` | all green but `browser`: `answer-fields` refused `split_ratio`, sent only after a split. Now always sent (`3cb6f85`) | 1 fail, corrected |
