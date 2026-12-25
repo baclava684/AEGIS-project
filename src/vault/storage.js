@@ -164,9 +164,10 @@ export class FsVaultStorage {
    *   machine est forcément mort, même si le système a depuis donné ce numéro à un autre programme ;
    * - verrou mal formé (crash pendant l'écriture, ancien format) : récupéré
    *   uniquement après `staleMs` d'après son mtime, sans voler un verrou actif ;
-   * - verrou de récupération `.reclaim` résiduel : même règle de péremption.
+   * - verrou de récupération `.reclaim` résiduel : même règle de péremption ;
+   * - `left` : locks this process knows it left behind, taken again at once.
    */
-  async acquireLock(rel, value, staleMs) {
+  async acquireLock(rel, value, staleMs, left = new Set()) {
     this.#refuseIfMissing();
     const abs = this.#abs(rel);
     const create = () => {
@@ -195,7 +196,8 @@ export class FsVaultStorage {
     try {
       fd = openRecovery();
       if (fd === null) return false;
-      const abandoned = isAbandonedLock(fs.readFileSync(abs, 'utf8'), staleMs);
+      const held = fs.readFileSync(abs, 'utf8');
+      const abandoned = left.has(held) || isAbandonedLock(held, staleMs);
       if (abandoned ?? isStale(abs)) fs.unlinkSync(abs);
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;

@@ -145,6 +145,32 @@ test('A file listed but never readable stops nothing', async (t) => {
   const { errors, written } = await v.sync(); assert.deepEqual(errors, []); assert.ok(written >= 5); assert.ok(asked <= 4, `${asked} times`);
 });
 
+test('A file absent, empty or cut at the moment it is read may be the note: no second one is created', async (t) => {
+  for (const what of ['absent', 'empty', 'cut']) {
+    const v = await start(t, 12); await v.sync(); const old = v.files().find((f) => f.endsWith('number-5.md')); const mine = path.join(v.remote, path.dirname(old), 'my-own-name.md'); fs.renameSync(path.join(v.remote, old), mine); await v.sync();
+    const text = fs.readFileSync(mine, 'utf8'); let state = 0;
+    // Another program replaces the file while the vault is read, and has finished before the note is written.
+    v.during((file, o) => {
+      if (state === 1) { state = 2; fs.writeFileSync(mine, text); }
+      if (state === 0 && o.method === 'GET' && file.endsWith('my-own-name.md')) { state = 1; if (what === 'absent') fs.rmSync(mine); else fs.writeFileSync(mine, what === 'empty' ? '' : text.slice(0, 60)); }
+    });
+    assert.deepEqual((await v.sync()).errors, [], what); assert.equal(state, 2); assert.equal(fs.readFileSync(mine, 'utf8'), text, what); v.consistent();
+  }
+});
+
+test('A note that disappears between two looks is not written over: another program is replacing it', async (t) => {
+  const v = await start(t, 3); await v.sync(); await v.vault.upsertNote(note('a1', '# a')); const file = v.files().find((f) => f.endsWith('a1.md')); const { storage } = v.vault; const read = storage.read.bind(storage);
+  storage.read = async (rel) => (rel === file ? null : read(rel)); const before = fs.readFileSync(path.join(v.remote, file), 'utf8');
+  assert.equal((await v.vault.upsertNote(note('a1', '# b'))).queued, true); assert.equal(fs.readFileSync(path.join(v.remote, file), 'utf8'), before);
+  storage.read = read; assert.equal((await v.vault.replayQueue()).remaining, 0); assert.match(fs.readFileSync(path.join(v.remote, file), 'utf8'), /# b/); v.consistent();
+});
+
+test('Empty notes, common in a vault, do not slow the others down', async (t) => {
+  const v = await start(t, 60); const plain = await start(t, 60); for (let i = 0; i < 40; i += 1) fs.mkdirSync(path.join(v.remote, 'Mine'), { recursive: true }), fs.writeFileSync(path.join(v.remote, 'Mine', `Untitled ${i}.md`), '');
+  const [a, b] = [await v.count(v.sync), await plain.count(plain.sync)]; assert.deepEqual(a.result.errors, []);
+  assert.ok(a.requests < b.requests + 40 * 12, `${a.requests} requests, ${b.requests} without them`); assert.ok(v.files().filter((f) => f.startsWith('Mine')).every((f) => fs.readFileSync(path.join(v.remote, f), 'utf8') === ''));
+});
+
 test('A note brought from elsewhere during a synchronization is found, though its name is not looked for each time', async (t) => {
   const v = await start(t, 3); await v.sync(); await v.vault.upsertNote(note('z9', '# z')); const [file] = v.files().filter((f) => f.endsWith('z9.md')); const text = fs.readFileSync(path.join(v.remote, file), 'utf8');
   fs.rmSync(path.join(v.remote, file)); await v.sync();
@@ -159,6 +185,28 @@ test('A writing refused in the middle of a synchronization loses nothing of the 
   const v = await start(t, 12); await v.sync(); v.db.exec("UPDATE news SET summary = 'changed'"); let n = 0;
   v.during((file, o) => { if (o.method === 'PUT' && file.includes('title-number') && (n += 1) === 8) closed(); }); await v.sync(); v.calm(); v.consistent();
   v.db.exec("UPDATE news SET summary = 'changed again'"); await v.sync(); assert.deepEqual(v.conflicts(), []); v.consistent();
+});
+
+test('Writings refused one after the other do not make the whole vault be read again each time', async (t) => {
+  const v = await start(t, 60); await v.sync(); v.db.exec("UPDATE news SET summary = 'changed'"); const usual = (await v.count(v.sync)).requests; v.db.exec("UPDATE news SET summary = 'again'");
+  v.during((file, o) => { if (o.method === 'PUT' && /number-1\d\.md$/.test(file)) closed(); }); const { requests } = await v.count(v.sync); assert.equal(v.db.prepare('SELECT COUNT(*) AS n FROM vault_queue').get().n, 10);
+  assert.ok(requests < usual * 1.5, `${requests} requests, ${usual} without a refusal`); v.calm(); await v.sync(); assert.equal(v.db.prepare('SELECT COUNT(*) AS n FROM vault_queue').get().n, 0); assert.deepEqual(v.conflicts(), []); v.consistent();
+});
+
+test('A writing refused, but done all the same, is not taken for a change by hand', async (t) => {
+  const v = await start(t, 2); await v.sync(); await v.vault.batch(async () => {
+    await v.vault.upsertNote(note('a1', '# a')); const file = v.files().find((f) => f.endsWith('a1.md'));
+    v.during((name, o) => { if (o.method === 'PUT' && name.endsWith('a1.md')) { fs.writeFileSync(path.join(v.remote, file), o.body); closed(); } }); assert.equal((await v.vault.upsertNote(note('a1', '# b'))).queued, true);
+    v.calm(); assert.equal((await v.vault.upsertNote(note('a1', '# c'))).conflict, false);
+  });
+  assert.deepEqual(v.conflicts(), []); v.consistent();
+});
+
+test('An index that can no longer be written does not close the company pages', async (t) => {
+  const v = await start(t, 4); await v.sync(); const { total_related_notes: related } = await v.vault.getCompanyContext('AIR.PA');
+  v.during((file, o) => { if (o.method === 'PUT' && file.endsWith('vault_index.json')) closed(); }); assert.equal((await v.vault.upsertNote(note('a1', '# a'))).queued, true);
+  assert.equal((await v.vault.getCompanyContext('AIR.PA')).total_related_notes, related); v.calm(); await v.vault.replayQueue(); v.consistent();
+  assert.equal((await v.vault.getCompanyContext('AIR.PA')).total_related_notes, related + 1);
 });
 
 test('The index is written at the end, even when somebody reads a company at that moment or when Obsidian closes there', async (t) => {
@@ -177,4 +225,22 @@ test('Two series of writings that overlap: the last to end closes them', async (
   const v = await start(t, 2); await v.sync(); let go; const wait = new Promise((resolve) => { go = resolve; });
   const first = v.vault.batch(() => v.vault.upsertNote(note('a1', '# a'))); const second = v.vault.batch(async () => { await wait; await v.vault.upsertNote(note('a2', '# a')); await v.vault.upsertNote(note('a3', '# a')); });
   await first; assert.equal(v.vault.batchDepth, 1); go(); await second; assert.equal(v.vault.batchDepth, 0); v.consistent();
+});
+
+test('A series that begins while the previous one is writing its index goes on with the same one', async (t) => {
+  const v = await start(t, 2); await v.sync(); let page; let next; for (const id of ['a1', 'a2']) await v.vault.upsertNote(note(id, '# first'));
+  await v.vault.batch(async () => {
+    for (const [id, text] of [['a1', '# a'], ['a2', '# b'], ['a1', '# c']]) await v.vault.upsertNote(note(id, text));
+    page = v.vault.getCompanyContext('AIR.PA'); next = page.then(() => v.vault.batch(async () => { for (const [id, text] of [['a1', '# d'], ['a2', '# e']]) assert.equal((await v.vault.upsertNote(note(id, text))).conflict, false); }));
+    await new Promise((resolve) => { setImmediate(resolve); });
+  });
+  await next; assert.equal(v.vault.batchDepth, 0); assert.deepEqual(v.conflicts(), []); v.consistent();
+});
+
+test('In a folder: a lock that could not be removed, held by an antivirus for instance, does not block until the next start', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-left-lock-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const vault = new ObsidianVaultClient({ vaultPath: path.join(dir, 'vault'), logger: quiet }); await vault.upsertNote(note('a1', '# a'));
+  const release = vault.storage.releaseLock; vault.storage.releaseLock = async () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+  await vault.upsertNote(note('a2', '# a')); vault.storage.releaseLock = release; assert.ok(fs.existsSync(path.join(dir, 'vault/.vault.lock')));
+  assert.equal((await vault.upsertNote(note('a3', '# a'))).queued, false); assert.equal(fs.existsSync(path.join(dir, 'vault/.vault.lock')), false);
 });
