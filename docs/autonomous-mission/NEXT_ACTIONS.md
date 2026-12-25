@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. 209 is merged as soon as its checks are green. `improvement/quant-allocation` (test 267): read its full run, then open (text `pr123.md`, tool `open-if-green.sh` in the scratchpad) and merge after 209. Then `src/engine/strategies.js`, and finish the quick measure for the files after `statistics.js` (`rank.txt`).
+1. 210 is merged as soon as its checks are green. `improvement/testing-risk-references` (test 268, no change of code): add the next calculations verified, then one pull request. Read `rank.txt` in the scratchpad for the weakest ones left (`marketSignals.js`, `riskModel.js`, the files of `quant/`).
    Known limits, not corrected: a message posted before the opening on the day of a split is read in the new shares; a forecast made during that session starts from a history that is not yet restated, until 19:05; a history taken from Stooq gives no splits.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
