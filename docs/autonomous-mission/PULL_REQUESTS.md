@@ -134,3 +134,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [199](https://github.com/baclava684/AEGIS-project/pull/199) | Assistant: stocks are recognised by their usual name, and left out by it | Merged `fa21068` by this session |
 | [200](https://github.com/baclava684/AEGIS-project/pull/200) | MCP: answers that an assistant can read | Merged `1b72ab3` by this session |
 | [201](https://github.com/baclava684/AEGIS-project/pull/201) | MCP: a forecast says how many notes it read, not their text | Merged `bdc925d` by this session |
+| [202](https://github.com/baclava684/AEGIS-project/pull/202) | Tests: the exact limits and formulas of the risk engine and of the decisions, and a tool that measures it | Open, merged as soon as its checks are green |

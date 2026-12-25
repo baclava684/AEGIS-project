@@ -218,3 +218,4 @@
 - 05:03 PR 201 delivered.
 - 06:41 to 07:05 The tests put to the test: one error at a time in the calculations that matter, and see whether a test notices. Many were not: wrong formula of the volatility and of the correlation, waiting purchases taken away from the exposure, score multiplied by its weights, no limit tried at its exact value. The code itself was right everywhere. Branch `improvement/testing-exact-limits`: four test files and the tool `npm run check:mutants`.
 - Looked at and put aside: an import of prices from a CSV file (only JSON today). Few people need it while the collection is automatic.
+- 07:11 Full run green, the old tests measured on the six files, PR 202 opened.
