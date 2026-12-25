@@ -423,7 +423,7 @@ export class JobScheduler {
       evaluate_alerts: async () => {
         const report = evaluateAlerts(this.db, { asOf: marketDate(new Date(), this.timezone), allowDemoOwner: this.alertsAllowDemoOwner });
         let webhooks = null;
-        if (this.config?.enableAlertWebhooks && report.new_events?.length) {
+        if (this.config?.enableAlertWebhooks) { // also without a new alert: some may be waiting
           webhooks = await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl });
         }
         const { new_events: _events, ...summary } = report;
@@ -772,7 +772,8 @@ export class JobScheduler {
     try {
       const report = recordJobHealthEvents(this.db, run);
       if (this.config?.enableAlertWebhooks && report.new_events.length) {
-        await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl });
+        // A few seconds at most: this one is waited for outside the time limit of the job.
+        await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl, budgetMs: 5_000 });
       }
       return report;
     } catch (err) {
