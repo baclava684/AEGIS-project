@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withPlainCopy } from './compressedCopy.js';
 import { countOwnRows, lastBeforeLoss, restoreDatabase, SNAPSHOT_PATTERN } from './backup.js';
+import { isDemoSnapshot } from './demoData.js';
 
 const pendingPath = (config) => `${config.dbPath}.restore-pending.json`;
 const resultPath = (config) => `${config.dbPath}.restore-result.json`;
@@ -42,8 +43,8 @@ export function locateSnapshot(given, config) {
   throw new Error(`Backup not found: ${given}. ${known.length ? `The most recent in ${dir}: ${known.slice(0, 5).join(', ')}` : `No backup in ${dir}`}.`);
 }
 
-/** Backup that holds much more of the user's own data than the present database, if there is one. */
-export const snapshotBeforeLoss = (config, db) => lastBeforeLoss(snapshotDir(config), listSnapshots(config), countOwnRows(db));
+/** Backup that holds much more of the user's own data than the present database, if there is one. The demonstration has nothing to lose. */
+export const snapshotBeforeLoss = (config, db) => (isDemoSnapshot(db) ? null : lastBeforeLoss(snapshotDir(config), listSnapshots(config), countOwnRows(db)));
 
 /** Nom strict (aucun chemin) d'une sauvegarde existante → chemin absolu. */
 export function resolveSnapshot(config, name) {
