@@ -11,7 +11,7 @@
  * `ingestDiscordMessage()` (règle stricte §9.5).
  */
 import fs from 'node:fs';
-import { ingestDiscordMessage, resolveDiscordForecast, hasExplicitReferencePrice } from './discord.js';
+import { ingestDiscordMessage, resolveDiscordForecast, matchesItsMessage } from './discord.js';
 import { findClosingQuote, marketDate, hasVerifiedOutcome } from './marketQuotes.js';
 
 function knownTickers(db) {
@@ -187,7 +187,7 @@ export function resolveDueDiscordForecasts(db, { now = new Date(), timezone = 'E
   const pending = [];
   for (const row of due) {
     // A person has to read it first: nothing is late, and no close will change that.
-    if (row.needs_human_review !== 0 || !['bull', 'bear'].includes(row.direction) || !hasExplicitReferencePrice(row)) { toReview += 1; continue; }
+    if (row.needs_human_review !== 0 || !['bull', 'bear'].includes(row.direction) || !matchesItsMessage(row)) { toReview += 1; continue; }
     const quote = findClosingQuote(db, row.ticker, row.deadline, { now, timezone, today });
     if (!quote || !hasVerifiedOutcome({ ...row, updated: now.toISOString(), resolved_price: quote.close, outcome_quote_date: quote.date,
       outcome_quote_source: quote.source, outcome_quote_verified_at: quote.close_verified_at, outcome_quote_verification: quote.close_verification },

@@ -76,6 +76,13 @@ function tickerOf(scan, knownTickers) {
   return null;
 }
 
+/** What was stored is what the message says: its price, and no other stock. Before the tickers were read whole, a message on `74SW.PA` was attached to `SW.PA`: it no longer counts. */
+export function matchesItsMessage(row) {
+  if (!hasExplicitReferencePrice(row)) return false;
+  const named = tickerOf(normalizeWhitespace(row.raw_text), row.ticker ? [row.ticker] : []);
+  return named === null || named === row.ticker;
+}
+
 /** Sense of the operation, from the words of a normalised message. */
 function directionOf(scan) {
   const lower = scan.toLowerCase().replace(HORIZON_RE, ' ');
@@ -288,7 +295,7 @@ export function computeContributorScore({ nResolved, nCorrect, brier = null, bia
 export function getVerifiedContributorScore(db, handle, { now = new Date(), timezone = 'Europe/Paris' } = {}) {
   const closed = db.prepare("SELECT * FROM discord_forecasts WHERE author = ? AND status NOT IN ('open', 'non vérifiable', 'rejected')").all(handle);
   const verified = closed.filter((row) => hasVerifiedOutcome(row, { now, timezone }));
-  const valid = verified.filter((row) => row.needs_human_review === 0 && ['bull', 'bear'].includes(row.direction) && hasExplicitReferencePrice(row));
+  const valid = verified.filter((row) => row.needs_human_review === 0 && ['bull', 'bear'].includes(row.direction) && matchesItsMessage(row));
   const correct = valid.filter((row) => (row.direction === 'bull' && row.resolved_price > row.reference_price) ||
     (row.direction === 'bear' && row.resolved_price < row.reference_price)).length;
   // extraction_confidence mesure la qualité de l'extraction, pas la probabilité de réussite.
@@ -318,7 +325,7 @@ export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedA
   { now: resolvedTime, timezone });
   if ((quoteVerifiedAt !== null || quoteVerification !== null) && !verified) throw httpError(400, 'Close attestation incompatible with the maturity or resolution date.');
   const priceMove = price - row.reference_price;
-  const directional = ['bull', 'bear'].includes(row.direction) && hasExplicitReferencePrice(row);
+  const directional = ['bull', 'bear'].includes(row.direction) && matchesItsMessage(row);
   const dirCorrect = directional ? ((row.direction === 'bull' && priceMove > 0) || (row.direction === 'bear' && priceMove < 0)) : null;
   const targetHit = row.target_price !== null && (
     (row.direction === 'bull' && price >= row.target_price) ||

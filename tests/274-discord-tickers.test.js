@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractDiscordForecast } from '../src/engine/discord.js';
+import { freshDb } from './helpers/market-fixture.js';
+import { extractDiscordForecast, getVerifiedContributorScore, matchesItsMessage } from '../src/engine/discord.js';
 
 /** Ten stocks of Euronext Paris out of 527 carry a digit. `74SW.PA` (74Software) was read `SW.PA`: the message counted for Sodexo, without asking for a review. */
 const read = (text, knownTickers = []) => extractDiscordForecast(text, { author: 'a', postedAt: '2026-12-01T10:00:00Z', knownTickers });
@@ -29,4 +30,22 @@ test('Forms that only a followed stock explains', () => {
     ['$AIR long', ['AIR.PA'], 'AIR.PA'], ['$AAPL long', [], 'AAPL'], ['$AAPL long', ['AAPL'], 'AAPL'], ['$F long', [], null], ['$F long', ['F'], 'F'], ['$BRK-B long', ['BRK-B'], 'BRK-B'],
     ['$S30 long', ['S30.PA'], 'S30.PA'], ['$74SW long', ['SW.PA', '74SW.PA'], '74SW.PA'], ['$5B puis $AAPL', [], 'AAPL'], ['$AAPL puis AIR.PA', ['AAPL'], 'AIR.PA'],
   ]) assert.equal(ticker(text, known), expected, text);
+});
+
+test('A stored message only counts for the stock it names', (t) => {
+  const row = (o = {}) => ({ raw_text: 'Achat 74SW.PA entrée 42 €, 6 mois', ticker: '74SW.PA', reference_price: 42, ...o });
+  assert.equal(matchesItsMessage(row()), true);
+  assert.equal(matchesItsMessage(row({ ticker: 'SW.PA' })), false, 'attached to Sodexo by the former rule');
+  assert.equal(matchesItsMessage(row({ reference_price: 43 })), false);
+  assert.equal(matchesItsMessage(row({ raw_text: 'Achat $AIR entrée 42 €', ticker: 'AIR.PA' })), true);
+  assert.equal(matchesItsMessage(row({ raw_text: 'Achat $AIR entrée 42 €', ticker: null })), false);
+  assert.equal(matchesItsMessage(row({ raw_text: 'Achat Airbus entrée 42 €', ticker: 'AIR.PA' })), true, 'a message without a ticker says nothing against it');
+
+  // The score of an author: the same resolved message, for the stock it names and for the other one.
+  const db = freshDb(); t.after(() => db.close());
+  const add = db.prepare(`INSERT INTO discord_forecasts (id, raw_text, author, posted_at, ticker, direction, reference_price, deadline, extraction_confidence, needs_human_review, status, resolved_price, source, created, updated,
+    outcome_quote_date, outcome_quote_source, outcome_quote_verified_at, outcome_quote_verification) VALUES (?, 'Achat 74SW.PA entrée 42 €', ?, '2026-10-01T08:00:00Z', ?, 'bull', 42, '2026-11-20', 1, 0, 'réalisée', 50, 'live:discord', 'x', '2026-11-20T18:00:00Z', '2026-11-20', 'live:x', '2026-11-20T17:45:00Z', 'attested')`);
+  add.run('right', 'anna', '74SW.PA'); add.run('wrong', 'paul', 'SW.PA');
+  const score = (author) => { const s = getVerifiedContributorScore(db, author, { now: new Date('2026-12-01T10:00:00Z') }); return [s.n_resolved, s.n_correct, s.n_ineligible]; };
+  assert.deepEqual([score('anna'), score('paul')], [[1, 1, 0], [0, 0, 1]]);
 });
