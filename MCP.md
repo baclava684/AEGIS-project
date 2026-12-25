@@ -32,7 +32,7 @@ Rules of the stdio transport: a request without `id` (JSON-RPC notification, e.g
 - **Required scope**: `write:analyses`
 - **Input**: `{ "name": "Europe Cash-Flow", "risk_level": "moderee", "max_drawdown_pct": 15, "sectors": ["Industrie"], "exclusions": ["OR.PA"], "horizon": "3A", "yield_ratio": 45, "reinvest_dividends": true }`
 - **Output**: `{ id, slug, name, source, status: "proposée", allocations[], run: { cagr, volatility, sharpe, max_drawdown, vs_benchmark, methodology } }`. Unavailable values are `null`.
-- **Limits**: historical reconstruction from attested closes with the current allocation, hence look-ahead bias; no invented dividends, fees, taxes, FX, Sharpe or index. The selection may use demo data or data of uncertain provenance, flagged in `source` and `methodology`. A missing selection volatility is flagged and does not allow the requested risk level to be checked.
+- **Limits**: historical reconstruction from attested closes with the current allocation, hence look-ahead bias; fees of 0.10% and the taxes on purchases are counted; no invented dividends, FX, Sharpe or index. The selection may use demo data or data of uncertain provenance, flagged in `source` and `methodology`. A missing selection volatility is flagged and does not allow the requested risk level to be checked.
 
 ### 6. `resolve_forecast`
 - **Required scope**: `write:analyses`

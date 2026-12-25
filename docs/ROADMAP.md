@@ -20,8 +20,8 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 
 | # | Action | Notes |
 |---:|---|---|
-| 1 | Count purchase taxes in the validation study and the backtests | Only the simulated portfolio counts them. It changes published results: old and new figures side by side |
-| 2 | Replay captured answers of the live sources in the tests | TD-A2 |
+| 1 | Count purchase taxes in the validation study | The simulated portfolio, the decisions and the strategies count them. It changes published results: old and new figures side by side |
+| 2 | Replay captured answers of the sources left: company reports (filings.xbrl.org), US Treasury, FRED, World Bank, IMF, BIS, New York Fed | TD-A2. Add them to `tests/helpers/recorded-answers.js`, then `node scripts/record-sources.js`. Not Yahoo nor the press: their answers cannot be published here |
 | 3 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
 
 ## Later
