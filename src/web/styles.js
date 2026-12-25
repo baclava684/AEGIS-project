@@ -24,6 +24,8 @@ export const THEME_TOKENS = Object.freeze({
   },
 });
 
+/** Printed colours win over those a person chose for the screen, set on the page itself. */
+const important = (rules) => rules.replaceAll(';', ' !important;');
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
 const declare = (tokens) => Object.entries(tokens).map(([k, v]) => `--${k}:${v};`).join(' ');
 /** Fonds translucides et filets dérivés des couleurs pleines : jamais saisis à la main. */
@@ -505,5 +507,18 @@ export const APP_CSS = `
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; } .c-login__check circle, .c-login__check path { stroke-dashoffset:0; } }
     [data-motion-pref="reduced"] *, [data-motion-pref="reduced"] *::before, [data-motion-pref="reduced"] *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
     [data-motion-pref="reduced"] .c-login__check circle, [data-motion-pref="reduced"] .c-login__check path { stroke-dashoffset:0; }
-    @media print { .c-header, .c-side, .c-footer, .c-degraded-banner, .c-table-tools { display:none !important; } .l-shell { display:block; } }
+    /* On paper: the light colours whatever the theme (a browser prints no background: light grey stayed on white), nothing that is only there to be clicked, nothing cut.
+       The banner stays: it says that the figures are those of a demonstration. */
+    @media print {
+      @page { margin:14mm 12mm; }
+      html:root { ${important(declare(THEME_TOKENS.light))} ${important(derived(THEME_TOKENS.light, '24,44,34'))} color-scheme:light !important; font-size:93.75%; }
+      html, body { background:none; }
+      .c-header, .c-side, .c-footer, .c-table-tools, .c-table-more, .c-seg, .c-filters, .c-find, .c-toast, .c-viz__tip, .u-skip, .c-splash, .c-btn, .c-page-head__actions, .c-chart__bar button { display:none !important; }
+      .l-shell, .l-content { display:block; } .l-wrap { max-width:none; padding:0; }
+      .c-degraded-banner { border:1px solid var(--warn-line); padding:6px 10px; margin-bottom:12px; }
+      .c-table-wrap { overflow:visible; } .c-table { font-size:10.5px; min-width:0 !important; } .c-table :is(.c-chip, .c-kind) { display:inline-block; white-space:normal; } .c-table :is(th, td) { overflow-wrap:break-word; padding:5px; } .c-table :is(th, td:not(.is-num, .t-num, .t-mono)) { white-space:normal !important; }
+      .c-table td[style*="min-width"] { min-width:120px !important; } .c-table td:is(.t-num, .t-mono) { white-space:nowrap; } .c-table td .t-micro { white-space:normal; font-size:10px; }
+      .c-card:not(:has(.c-table)), .c-strip, .c-viz, .c-chart, .c-panel:has(.c-viz, .c-chart), .c-list__row, tr, figure { break-inside:avoid; } .c-panel__head, h1, h2, h3, .c-card__label { break-after:avoid; }
+      .c-doc { display:block; } .c-doc > aside { position:static; }
+    }
 `;
