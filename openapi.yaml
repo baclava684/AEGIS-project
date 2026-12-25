@@ -1415,7 +1415,7 @@ paths:
     get:
       summary: Enriched market calendar (3 dividend dates + earnings + macro)
       responses:
-        "200": { description: "Calendar events" }
+        "200": { description: "`dividends`, `earnings`, `macro`, and `a_year_later`: the ex-dividend days of the past year of the followed stocks, 364 days later. Not an announcement" }
   /api/v1/discord:
     get:
       summary: Discord observatory (sources, Bayesian-scored contributors, forecasts)

@@ -115,3 +115,19 @@ A yield published by a provider is used first, unless its dividend is more than 
   `get_dividend_yields` (see `MCP.md`).
 - The price is assumed to be quoted in the company's currency (`companies.currency`), for lack of a
   currency column on `quotes_daily`.
+
+## Dates to go by, when nothing is announced (2026-12-25)
+
+The free sources give past dividends only, and the list of the coming ones was always empty. The page Calendar shows, for the followed stocks, the ex-dividend days of the past year moved 364
+days later, with the amount of last year and the number of years in a row (`src/engine/dividendRhythm.js`). It leaves the list once a payment is announced or made within 45 days of it, or a month
+after the day has passed.
+
+It is a fact of last year, shown as such, and not a forecast: nothing is stored, and no forecast, strategy or simulated portfolio uses it. How far it can be trusted was measured on 1,071 real
+payments of 290 stocks of Paris, 2022 to 2026, compared with the year after:
+
+| | Within 7 days | Within 14 days | Did not come back within 45 days | Lower amount |
+|---|---:|---:|---:|---:|
+| All | 76 % | 84 % | 10 % | 17 % |
+| 30 large companies | 89 % | 95 % | 1 % | 8 % |
+
+Only stocks still listed today are counted, which flatters these figures.
