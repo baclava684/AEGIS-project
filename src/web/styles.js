@@ -509,6 +509,11 @@ const RULES = `
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; } .c-login__check circle, .c-login__check path { stroke-dashoffset:0; } }
     [data-motion-pref="reduced"] *, [data-motion-pref="reduced"] *::before, [data-motion-pref="reduced"] *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
     [data-motion-pref="reduced"] .c-login__check circle, [data-motion-pref="reduced"] .c-login__check path { stroke-dashoffset:0; }
+    /* High contrast of the system: it takes the backgrounds away, and with them what was drawn or chosen by a background alone. */
+    @media (forced-colors: active) {
+      .c-burger i, .c-status__dot, .c-bars__fill, .c-meter > * { forced-color-adjust:none; background:CanvasText; }
+      .c-seg__btn:is([aria-pressed="true"], [aria-selected="true"], [aria-current], .is-active), .c-choice__opt input:checked + span, .c-nav a[aria-current="page"] { forced-color-adjust:none; background:Highlight; color:HighlightText; }
+    }
     /* On paper: the light colours whatever the theme (a browser prints no background: light grey stayed on white), nothing that is only there to be clicked, nothing cut.
        The banner stays: it says that the figures are those of a demonstration. */
     @media print {

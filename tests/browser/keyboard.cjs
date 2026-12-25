@@ -40,5 +40,12 @@ const PAGES = ['/', '/movers', '/analyses', '/decisions', '/recommandations', '/
     await page.goto(`${base}/decisions`); await settled(page); await filters.nth(0).focus(); await page.locator('h1').click(); await page.evaluate(() => { document.querySelector('#app-main').append(document.createElement('i')); }); await page.waitForTimeout(600);
     assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BUTTON');
     console.log('ok - a page drawn again keeps the keyboard where it was');
+
+    // High contrast of the system: backgrounds go away, and a button drawn or a choice shown by a background alone went with them.
+    const plain = await (await browser.newContext({ viewport: { width, height: 800 }, locale: 'en-US', forcedColors: 'active', colorScheme: 'dark', reducedMotion: 'reduce' })).newPage();
+    const paint = (selector) => plain.locator(selector).first().evaluate((e) => getComputedStyle(e).backgroundColor); const system = (name) => plain.evaluate((color) => { const e = document.body.appendChild(document.createElement('b')); e.style.cssText = `forced-color-adjust:none;background:${color}`; const seen = getComputedStyle(e).backgroundColor; e.remove(); return seen; }, name);
+    await plain.goto(`${base}/strategies`); await settled(plain); if (width < 980) assert.equal(await paint('.c-burger i'), await system('CanvasText'), 'the button of the menu'); assert.equal(await paint('.c-choice__opt input:checked + span'), await system('Highlight'), 'the choice made');
+    await plain.goto(`${base}/decisions`); await settled(plain); assert.equal(await paint('.c-seg button[aria-pressed="true"]'), await system('Highlight'), 'the filter in use');
+    console.log('ok - high contrast: the menu and the choices are seen');
   } finally { await browser.close(); }
 })().catch((err) => { console.error(err); process.exit(1); });
