@@ -8,7 +8,7 @@
  */
 import crypto from 'node:crypto';
 
-export const DECISION_VERSION = 'aegis-decision-1.1.0';
+export const DECISION_VERSION = 'aegis-decision-1.2.0';
 export const DECISION_STATES = Object.freeze(['no_actionable_conclusion', 'insufficient_information', 'elevated_uncertainty', 'simulation_candidate', 'opportunity_rejected', 'risk_restriction']);
 export const DECISION_POLICY = Object.freeze({
   min_score: 0.2, min_coverage: 0.5, min_directional_modules: 2, max_contradiction: 0.35, max_uncertainty: 0.6,
@@ -40,6 +40,13 @@ export function aggregate(modules, weights) {
 /** Coût aller-retour estimé (%) : frais + glissement de la politique, écart achat-vente estimé, taxe due à l'achat seulement. */
 export function roundTripCostPct({ feeBps, slippageBps, spreadBps, taxBps = 0 }) {
   return { pct: round((2 * (feeBps + slippageBps) + (Number.isFinite(spreadBps) ? spreadBps : 0) + taxBps) / 100), spread_included: Number.isFinite(spreadBps), purchase_tax_pct: round(taxBps / 100) };
+}
+
+/** The forecast behind the scenarios; `split_ratio`: when its prices had to be converted into the shares of today, else `null`. */
+function forecastUsed(forecast) {
+  if (!forecast) return null;
+  const { id, issued_at, target_date, horizon, split_ratio = null } = forecast;
+  return { id, issued_at, target_date, horizon, split_ratio };
 }
 
 export function decide({ ticker, asOf, modules, weights, forecast, facts, costs, risk, regimeUncertainty, policy = DECISION_POLICY }) {
@@ -84,7 +91,7 @@ export function decide({ ticker, asOf, modules, weights, forecast, facts, costs,
     score: agg.score, confidence: round((agg.confidence ?? 0) * agg.coverage * (1 - agg.contradiction)), uncertainty, uncertainty_parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, round(v)])),
     coverage: agg.coverage, contradiction: agg.contradiction, supporting: agg.supporting, contradicting: agg.contradicting,
     reasons, scenarios, costs: cost, net_edge_pct: netEdge,
-    forecast: forecast ? { id: forecast.id, issued_at: forecast.issued_at, target_date: forecast.target_date, horizon: forecast.horizon } : null,
+    forecast: forecastUsed(forecast),
     facts, risk: risk ? { protection: risk.protection, policy_version: risk.policy_version, breaches: risk.breaches } : null, modules,
   };
   return { ...record, input_hash: crypto.createHash('sha256').update(JSON.stringify(record)).digest('hex') };

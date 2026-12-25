@@ -57,7 +57,7 @@ const quantitative = {
 };
 
 const fundamental = {
-  id: 'fundamental', version: VERSION, role: 'directional', weight: 0.25,
+  id: 'fundamental', version: '1.1.0', role: 'directional', weight: 0.25,
   analyse(ctx) {
     const [latest] = ctx.earnings;
     if (!latest) return unavailable('no_fundamentals');
@@ -186,7 +186,7 @@ export function corwinSchultzSpread(bars) {
 }
 
 const liquidity = {
-  id: 'liquidity', version: VERSION, role: 'context',
+  id: 'liquidity', version: '1.1.0', role: 'context',
   analyse(ctx) {
     const missing = barsReady(ctx, 60); if (missing) return missing;
     const recent = ctx.bars.slice(-60);
@@ -198,7 +198,7 @@ const liquidity = {
     return {
       status: 'ok',
       metrics: { median_turnover: turnover, zero_volume_share: zero, estimated_spread_bps: spread === null ? null : spread * 10_000, amihud_per_million: amihud.length ? arithmeticMean(amihud) : null },
-      evidence: [price(ctx, 'median_turnover', turnover, 'EUR'), price(ctx, 'estimated_spread_bps', spread === null ? null : spread * 10_000, 'bps', 'estimated')],
+      evidence: [price(ctx, 'median_turnover', turnover, ctx.currency), price(ctx, 'estimated_spread_bps', spread === null ? null : spread * 10_000, 'bps', 'estimated')],
       warnings: turnover < 250_000 || zero > 0.1 ? ['illiquid'] : [],
     };
   },
