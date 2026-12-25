@@ -3,6 +3,8 @@ import { readJsonBody } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { runBacktestSweep, SWEEP_DEFAULT_COSTS_BPS, SWEEP_REBALANCE } from '../engine/backtestSweep.js';
 import { bySeverity, latestMacros } from '../engine/macroSnapshot.js';
+import { dividendsAYearLater } from '../engine/dividendRhythm.js';
+import { marketDate } from '../engine/marketQuotes.js';
 
 /** Stratégies (liste, proposition) et calendrier (dividendes, résultats, macro). */
 export async function handle(c) {
@@ -50,7 +52,7 @@ export async function handle(c) {
     const dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC').all();
     const earnings = db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
     const macro = latestMacros(db, new Date().toISOString()).sort(bySeverity);
-    return sendJson(res, 200, { dividends, earnings, macro });
+    return sendJson(res, 200, { dividends, a_year_later: dividendsAYearLater(db, { asOf: marketDate(new Date(), config.timezone) }), earnings, macro });
   }
   return false;
 }
