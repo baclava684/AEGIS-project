@@ -142,4 +142,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [207](https://github.com/baclava684/AEGIS-project/pull/207) | The correction of the confidence reaches its best value, and the calibration is held to reference values | Merged 10:07 (`13ed7bc`), delivered 10:12 |
 | [208](https://github.com/baclava684/AEGIS-project/pull/208) | Late filing alerts show the longest delay; the forecast formula, the dividends and the alerts are held to exact values | Merged 10:18 (`f092f1e`), delivered 10:23 |
 | [209](https://github.com/baclava684/AEGIS-project/pull/209) | Forecasts: a yearly dividend counts once, a result of zero counts, and the age of the Discord calls is that of all of them | Merged 10:49 (`138cfbd`), delivered 10:54 |
-| [210](https://github.com/baclava684/AEGIS-project/pull/210) | Allocation: equal shares of risk are always reached, and the weights are held to reference values | Merged 10:59 |
+| [210](https://github.com/baclava684/AEGIS-project/pull/210) | Allocation: equal shares of risk are always reached, and the weights are held to reference values | Merged 10:59 (`dd48d5c`), delivered 11:04 |
