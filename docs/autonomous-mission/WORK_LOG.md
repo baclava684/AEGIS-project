@@ -215,3 +215,6 @@
 - 04:47 Full run green, PR 200 opened.
 - 04:52 PR 200 merged. 04:54 PR 201 opened: `run_forecast` weighed 106,733 characters, of which 90,108 were notes.
 - 04:57 PR 200 delivered. 04:59 PR 201 merged.
+- 05:03 PR 201 delivered.
+- 06:41 to 07:05 The tests put to the test: one error at a time in the calculations that matter, and see whether a test notices. Many were not: wrong formula of the volatility and of the correlation, waiting purchases taken away from the exposure, score multiplied by its weights, no limit tried at its exact value. The code itself was right everywhere. Branch `improvement/testing-exact-limits`: four test files and the tool `npm run check:mutants`.
+- Looked at and put aside: an import of prices from a CSV file (only JSON today). Few people need it while the collection is automatic.

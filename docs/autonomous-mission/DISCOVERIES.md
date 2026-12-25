@@ -212,3 +212,8 @@ chance (Pesaran and Timmermann 1992). Rejected: Bonferroni (too severe for confi
 layers (not defined for one that always says the same thing).
 
 Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`, accuracy of GARCH, coverage of the bootstrap interval of the strategies.
+
+## Mutation testing (25 December)
+
+- Idea of Stryker (stryker-mutator/stryker-js, Apache-2.0) and of PIT: change the program, see whether the tests notice. Rejected as a dependency: a large set of packages for a project that has none at runtime and few for development, and its runners do not know `node --test`. Written again in 120 lines (`scripts/check-mutants.js`), from the idea alone, with the parser of the linter.
+- To remember: an error not noticed is a question, not always a gap. About a third of those left change no result.

@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-fourth cycle. `main` is at `bdc925d` (PR 179 to 201). No pull request is open. Next free numbers: test 252, ADR-052.
+Thirty-fifth cycle. `main` is at `bdc925d` (PR 179 to 201), delivered. `improvement/testing-exact-limits` is being checked. Next free numbers: test 257, ADR-052.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.
