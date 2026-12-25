@@ -29,19 +29,20 @@ export function labelVector(dataset, horizon = 1, field = 'value') {
   });
 }
 
-/** IC par date (cross-section) ou corrélation globale (actif unique). */
+/** One value a day, between the securities; below `minCrossSection` of them, one value for each security, over time (ADR-052). */
 export function informationCoefficientSeries(dataset, featureId, targets, indices, {
   method = 'spearman',
   minCrossSection = 4,
 } = {}) {
   const symbols = new Set(indices.map((index) => dataset.rows[index].symbol));
   const correlation = method === 'spearman' ? spearman : pearson;
-  if (symbols.size <= 1) {
-    const pairs = indices.map((index) => [dataset.rows[index].features[featureId], targets[index]])
-      .filter(([feature, target]) => Number.isFinite(feature) && Number.isFinite(target));
-    if (pairs.length < 4) return [];
-    const value = correlation(pairs.map(([feature]) => feature), pairs.map(([, target]) => target));
-    return Number.isFinite(value) ? [{ date: dataset.rows[indices[0]]?.date || null, date_index: 0, ic: value, n: pairs.length }] : [];
+  if (symbols.size < minCrossSection) {
+    return [...symbols].flatMap((symbol) => {
+      const members = indices.filter((index) => dataset.rows[index].symbol === symbol && Number.isFinite(dataset.rows[index].features[featureId]) && Number.isFinite(targets[index]));
+      if (members.length < 4) return [];
+      const value = correlation(members.map((index) => dataset.rows[index].features[featureId]), members.map((index) => targets[index]));
+      return Number.isFinite(value) ? [{ date: dataset.rows[members[0]].date || null, date_index: 0, ic: value, n: members.length }] : [];
+    });
   }
   const byDate = new Map();
   for (const index of indices) {
@@ -71,9 +72,9 @@ export function univariateFeatureTest(dataset, featureId, targets, indices, {
   const series = informationCoefficientSeries(dataset, featureId, targets, indices, { method, minCrossSection });
   const values = series.map((item) => item.ic);
   const test = neweyWestTest(values, { lag: Math.min(hacLag, Math.max(0, Math.floor(values.length / 4))) });
-  const half = Math.floor(values.length / 2);
+  const half = values.length < 4 ? 0 : Math.floor(values.length / 2);
   const firstMean = half >= 2 ? mean(values.slice(0, half)) : null;
-  const secondMean = values.length - half >= 2 ? mean(values.slice(half)) : null;
+  const secondMean = half >= 2 ? mean(values.slice(half)) : null;
   return {
     feature_id: featureId,
     method,
@@ -81,7 +82,7 @@ export function univariateFeatureTest(dataset, featureId, targets, indices, {
     coverage: profile.coverage,
     constant: profile.constant,
     dates: values.length,
-    ic_mean: test.mean,
+    ic_mean: test.mean ?? (values.length ? mean(values) : null), // too few values to be tested: still what the ranking falls back on
     ic_std: standardDeviationDdof(values, { ddof: 1 }),
     icir: test.mean !== null && standardDeviationDdof(values, { ddof: 1 }) > 1e-12
       ? test.mean / standardDeviationDdof(values, { ddof: 1 }) : null,
