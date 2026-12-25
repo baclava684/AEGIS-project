@@ -147,3 +147,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [212](https://github.com/baclava684/AEGIS-project/pull/212) | Trial of the strategies: a rebalancing pays for what it sells as well, and every figure is held to a reference | Merged 11:30 (`059300f`), delivered |
 | [213](https://github.com/baclava684/AEGIS-project/pull/213) | Decision centre: its modules, the state of the market and the replay of the forecasts are held to values worked out apart (tests only) | Merged (`2897aa6`) |
 | [214](https://github.com/baclava684/AEGIS-project/pull/214) | Discord: a ticker with a digit is read whole, and a message only counts for the stock it names | Merged 11:51 (`2499032`), delivered |
+| [215](https://github.com/baclava684/AEGIS-project/pull/215) | Tests: the limits on a calculation count the processor, not the clock | Open, merged as soon as its checks are green |
