@@ -38,9 +38,12 @@ test('Confidence: on a bound, the other parameter keeps its own best value', () 
   // 2,000 forecasts give 2000 / 2025 of the correction. At 60 and 40 %: always right, `a` stops at 4; always wrong, at 0. At 50 %, always right: `b` stops at 3.
   const fit = (pairs) => { const { a, b } = fitPlattCalibrator(Array.from({ length: 2_000 }, (_, i) => ({ probability: pairs[i % 2][0], outcome: pairs[i % 2][1], weight: 1 }))); return [a, Math.abs(b) < 1e-6 ? 0 : b]; };
   assert.deepEqual([fit([[0.6, 1], [0.4, 0]]), fit([[0.6, 0], [0.4, 1]]), fit([[0.5, 1], [0.5, 1]]), fit([[0.5, 0], [0.5, 0]])], [[3.962963, 0], [0.012346, 0], [1, 2.962963], [1, -2.962963]]);
-  // Unequal forecasts far from the start: cutting the two parts of the step one by one stopped the search at a = 1.5, b = -0.75, with a loss of 938 instead of 863.
-  const uneven = fitPlattCalibrator(Array.from({ length: 1_500 }, (_, i) => { const p = 0.5 + 0.4 * (i / 1_499); return { probability: p, outcome: Number(p > 0.7), weight: 1 }; }));
-  assert.deepEqual([uneven.a, uneven.b], [3.539706, -2.876618]);
+});
+
+test('Confidence: a step too long is shortened, not turned', () => {
+  // Cut on `a` and on `b` one by one, the first step pointed to where the loss grows: the search stopped at a = 1, b = 0, as if nothing had been learned.
+  const { a, b } = fitPlattCalibrator(Array.from({ length: 1_000 }, (_, i) => { const probability = 0.55 + 0.15 * (i / 999); return { probability, outcome: Number(probability > 0.595), weight: 1 }; }));
+  assert.deepEqual([a, b], [3.329341, -0.738221]);
 });
 
 const COLUMNS = ['horizon', 'reference_price', 'p10', 'p50', 'p90', 'outcome_price', 'resolved_at'];
