@@ -26,6 +26,12 @@ const HEADER = `/* AEGIS web terminal — SPA client (zero dependencies, ES2022)
 `;
 const FOOTER = '})();\n';
 
+/**
+ * Comments that fill whole lines stay in the fragments: they were a tenth of what a first visit downloads. Lines only, so that the program itself is never touched;
+ * tests/116 compares both programs symbol by symbol.
+ */
+export const withoutComments = (code) => code.replace(/^[ \t]*\/\/.*\n/gm, '').replace(/^[ \t]*\/\*(?:(?!\*\/)[\s\S])*\*\/[ \t]*\n/gm, '');
+
 /** Texte assemblé à partir des fragments présents. */
 export function assembleClient(partsDir = PARTS_DIR) {
   const parts = fs.readdirSync(partsDir).filter((f) => /^\d{2}-[a-z0-9-]+\.js$/.test(f)).sort();
@@ -33,7 +39,7 @@ export function assembleClient(partsDir = PARTS_DIR) {
   const body = parts.map((name) => {
     const text = fs.readFileSync(path.join(partsDir, name), 'utf8');
     if (!text.endsWith('\n')) throw new Error(`Fragment ${name}: trailing newline required.`);
-    return `  // ===== src/web/client/${name} =====\n${text}`;
+    return `  // ===== src/web/client/${name} =====\n${withoutComments(text)}`;
   }).join('');
   return { text: `${HEADER}${body}${FOOTER}`, parts };
 }
