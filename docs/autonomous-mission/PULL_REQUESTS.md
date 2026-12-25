@@ -144,4 +144,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [209](https://github.com/baclava684/AEGIS-project/pull/209) | Forecasts: a yearly dividend counts once, a result of zero counts, and the age of the Discord calls is that of all of them | Merged 10:49 (`138cfbd`), delivered 10:54 |
 | [210](https://github.com/baclava684/AEGIS-project/pull/210) | Allocation: equal shares of risk are always reached, and the weights are held to reference values | Merged 10:59 (`dd48d5c`), delivered 11:04 |
 | [211](https://github.com/baclava684/AEGIS-project/pull/211) | Risk: stress tests, check of the announced losses and market signals held to values worked out apart (tests only) | Merged 11:20 (`6c7b469`) |
-| [212](https://github.com/baclava684/AEGIS-project/pull/212) | Trial of the strategies: a rebalancing pays for what it sells as well, and every figure is held to a reference | Open, merged as soon as its checks are green |
+| [212](https://github.com/baclava684/AEGIS-project/pull/212) | Trial of the strategies: a rebalancing pays for what it sells as well, and every figure is held to a reference | Merged 11:30 (`059300f`) |
