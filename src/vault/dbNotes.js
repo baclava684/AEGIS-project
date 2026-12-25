@@ -13,6 +13,7 @@ import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 export const COMPANY_INDEX_ID = 'index_entreprises';
 
 const CITED_FORECASTS = 3;
+const ROWS_AT_A_TIME = 200;
 
 /**
  * Forecasts already issued on that day, among a list sorted latest first. A later one has read the news and does not have to be reviewed for it; citing it too would write
@@ -50,8 +51,9 @@ export function readVaultSource(db, timezone) {
     sectors: trackedSectors(companies),
     strategies: db.prepare('SELECT * FROM strategies').all(),
     newsList: db.prepare('SELECT * FROM news ORDER BY date DESC').all(),
-    forecasts: db.prepare('SELECT * FROM forecasts ORDER BY issued_at DESC').all(),
-    recos: db.prepare('SELECT * FROM recommendations ORDER BY created DESC').all(),
+    // What the other notes say of them. Their own notes read the rest, a few at a time (`inFull`).
+    forecasts: db.prepare('SELECT id, ticker, status, issued_at FROM forecasts ORDER BY issued_at DESC').all(),
+    recos: db.prepare('SELECT id, ticker FROM recommendations ORDER BY created DESC').all(),
     dividends: db.prepare('SELECT * FROM dividends ORDER BY ex_date DESC').all(),
     earnings: db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all(),
     lessons: db.prepare('SELECT * FROM lessons ORDER BY date DESC').all(),
@@ -262,9 +264,22 @@ ${n.summary}`,
   }
 }
 
+/**
+ * The same rows, in the same order, with all their columns. They are read when their notes are about to be written: a year of forecasts for 48 stocks weighs 145 MB, and
+ * reading them in one go made the whole application wait. A row removed in the meantime has no note to write.
+ */
+function* inFull(db, table, rows) {
+  const read = db.prepare(`SELECT * FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`);
+  for (let from = 0; from < rows.length; from += ROWS_AT_A_TIME) {
+    const ids = rows.slice(from, from + ROWS_AT_A_TIME).map((row) => row.id);
+    const found = new Map(read.all(JSON.stringify(ids)).map((row) => [row.id, row]));
+    for (const id of ids) if (found.has(id)) yield found.get(id);
+  }
+}
+
 /** Prévisions (05_Previsions). */
-function* forecastNotes({ forecasts, timezone }) {
-  for (const f of forecasts) {
+function* forecastNotes({ db, forecasts, timezone }) {
+  for (const f of inFull(db, 'forecasts', forecasts)) {
     const invalidation = JSON.parse(f.invalidation_json || '[]');
     const drivers = JSON.parse(f.drivers_json || '[]');
     yield {
@@ -293,8 +308,8 @@ ${invalidation.map((inv) => `- Invalidation: ${inv.condition} → ${inv.action}`
 }
 
 /** Recommandations (06_Recommandations). */
-function* recommendationNotes({ recos }) {
-  for (const r of recos) {
+function* recommendationNotes({ db, recos }) {
+  for (const r of inFull(db, 'recommendations', recos)) {
     const args = JSON.parse(r.arguments_json || '[]');
     yield {
       id: r.id,
