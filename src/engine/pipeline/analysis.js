@@ -24,6 +24,12 @@ function latestConsensusOf(db, ticker) {
     : null;
 }
 
+/**
+ * The price itself is in doubt: too old, or the sources disagree. That a first source did not answer (`degraded`) says nothing of a verified close given by the next one: Stooq rarely
+ * answers, and every forecast asked for a review for that alone.
+ */
+const priceInDoubt = ({ sourcesDown = [], consensus = null }) => sourcesDown.includes('quote_stale') || consensus?.status === 'disputed';
+
 /** ÉTAGE 3, synthèse : score composite, couverture, leçons, et diagnostics qui ne pèsent jamais dans le score. */
 export function summarizeAnalysis(db, run, { market, inputs, drivers, missingLayers, lessons }) {
   const { marketFeatures, quoteRes, quotes } = market;
@@ -42,7 +48,7 @@ export function summarizeAnalysis(db, run, { market, inputs, drivers, missingLay
   // pour la transparence, mais ne marque pas à elle seule la prévision comme dégradée.
   const STRUCTURALLY_UNAVAILABLE = new Set(['secteur']);
   const degraded = quoteRes.degraded || missingLayers.some((layer) => !STRUCTURALLY_UNAVAILABLE.has(layer)) || marketFeatures.quality.status === 'insufficient';
-  const unreliable = quoteRes.degraded || missingLayers.some((layer) => UNRELIABLE_DATA.has(layer));
+  const unreliable = priceInDoubt(quoteRes) || missingLayers.some((layer) => UNRELIABLE_DATA.has(layer));
   // A layer is always missing with free sources: this alone does not ask a person to look (ADR-053). Less than half of the information does, as for a decision.
   const reviewReasons = [unreliable && 'data', signalCoverage < DECISION_POLICY.min_coverage && 'coverage'].filter(Boolean);
 
