@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. No pull request is open. Next: the same measure (`npm run check:mutants`) on `src/paper/engine.js`, `src/paper/dividends.js`, `src/paper/splits.js`.
+1. `improvement/testing-simulated-portfolio` (`7fad788`): full run, then open and merge (text `pr116.md` in the scratchpad, three figures to fill).
    Known limits, not corrected: a message posted before the opening on the day of a split is read in the new shares; a forecast made during that session starts from a history that is not yet restated, until 19:05; a history taken from Stooq gives no splits.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.

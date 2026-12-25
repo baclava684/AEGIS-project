@@ -220,3 +220,5 @@
 - Looked at and put aside: an import of prices from a CSV file (only JSON today). Few people need it while the collection is automatic.
 - 07:11 Full run green, the old tests measured on the six files, PR 202 opened.
 - 07:16 PR 202 merged.
+- 07:21 PR 202 delivered.
+- 08:41 to 09:00 The same measure on the simulated portfolio. Its engine was the least protected: 285 errors noticed out of 446. Four sessions worked out by hand: every amount is right to the cent, but the test failed two times out of six. Orders sent at the same instant were served at random (`ORDER BY created, id`, with a random `id`). Corrected. Branch `improvement/testing-simulated-portfolio` (`7fad788`).
