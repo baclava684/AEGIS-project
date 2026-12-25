@@ -1,5 +1,4 @@
-// Contrôle navigateur optionnel de la vue mensuelle des dividendes (instance isolée avec au moins une ex-date éligible
-// dans le mois courant). Usage : DIV_MONTH_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/dividends-month.cjs [capture.png]
+// Contrôle navigateur de la vue mensuelle des dividendes, lancé par `npm run check:browser` (données : `fixtures.dividends`). Usage : DIV_MONTH_UI_BASE_URL=http://127.0.0.1:3093 node tests/browser/dividends-month.cjs [capture.png]
 const fs = require('node:fs'); const assert = require('node:assert/strict');
 const { loadAxe, launch } = require('./support.cjs');
 const base = process.env.DIV_MONTH_UI_BASE_URL;

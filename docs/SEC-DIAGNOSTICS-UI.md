@@ -56,7 +56,7 @@ of losing focus on a removed button.
 
 ## Checks performed
 
-`tests/browser/sec-diagnostics.cjs` keeps the optional browser check:
+`tests/browser/sec-diagnostics.cjs`, run on each pull request by `npm run check:browser`:
 
 - isolated instance with 5001 synthetic observations and a test key read from a
   local file, never written to the report;
@@ -79,19 +79,8 @@ keeping the existing login, approval and revocation flows.
 
 `npm run verify:all` passed at delivery. It does not include the four browser combinations.
 
-Optional run of the check, with external tools and fixture instance prepared:
-
-```sh
-BROWSER_TOOLS_DIR="$TOOLS_DIR" \
-SEC_UI_BASE_URL="$ISOLATED_BASE_URL" \
-SEC_UI_KEY_FILE="$LOCAL_TEST_KEY_FILE" \
-node tests/browser/sec-diagnostics.cjs
-```
-
-The script expects 5001 discovered test observations, not real financial data; do
-not run it against a user/production instance. The Playwright/Chromium/axe
-dependencies are not added to the runtime. The required system libraries remain
-specific to the test environment.
+Alone: `npm run check:browser -- --only "sec diagnostics"`. The runner prepares an isolated instance with 5,001
+synthetic observations (`tests/browser/fixtures.mjs`).
 
 ## Failures observed and fixed
 

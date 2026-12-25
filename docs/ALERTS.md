@@ -102,7 +102,7 @@ correction of an earlier price does not rewrite an already recorded trigger.
   insufficient history, read/write/mark-as-read isolation, cascading deletion, limit of 50
   rules; API 401/403/404, ownership by key, session CSRF, audit, page served.
 - Tests 11 and 13: 18 jobs, window of the new job.
-- `tests/browser/alerts.cjs` on an isolated instance (`fixture:browser-check` prices, not real): invitation to
+- `tests/browser/alerts.cjs`, run on each pull request, on an isolated instance (`fixture:browser-check` prices, not real): invitation to
   sign in without a session, fields by type, creation, evaluation (AIR.PA +6% and MC.PA −6%
   trigger, ASML.AS +1% does not), re-evaluation with no duplicate, mark as read, unconfirmed deletion with no
   write; axe WCAG 2.2 AA, 1440/390 px, light and dark themes — `docs/verification/alerts-browser.json`.

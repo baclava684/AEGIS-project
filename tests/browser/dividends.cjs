@@ -1,4 +1,4 @@
-// Contrôle navigateur optionnel de /dividendes (instance isolée peuplée de fixtures explicites).
+// Contrôle navigateur de /dividendes, lancé par `npm run check:browser` (données : `fixtures.dividends`).
 // Usage : DIVIDENDS_UI_BASE_URL=http://127.0.0.1:3091 node tests/browser/dividends.cjs [rapport.json]
 // Les fixtures attendues (source « fixture:browser-check ») sont décrites dans docs/DIVIDENDS.md ; aucune n'est une donnée réelle.
 const fs = require('node:fs');
@@ -28,8 +28,10 @@ if (!base) throw new Error('DIVIDENDS_UI_BASE_URL required (isolated instance).'
         const calendarText = await calendar.innerText();
         assert.ok(/upcoming/i.test(calendarText), 'future fixture event listed');
         assert.ok(/missing data/i.test(calendarText), 'record date shown as missing');
-        // Onglets au clavier : flèche droite → Rendements, panneau calendrier masqué.
+        // Onglets au clavier : flèche droite → Mois, puis Rendements ; panneau calendrier masqué.
         await page.getByRole('tab', { name: 'Calendar' }).focus();
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await page.getByRole('tab', { name: 'Month' }).getAttribute('aria-selected'), 'true');
         await page.keyboard.press('ArrowRight');
         assert.equal(await page.getByRole('tab', { name: 'Yields' }).getAttribute('aria-selected'), 'true');
         assert.equal(await page.evaluate(() => document.activeElement.id), 'div-tab-yields');
