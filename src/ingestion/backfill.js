@@ -1,3 +1,4 @@
+import { sortOutImpossible } from '../engine/marketQuotes.js';
 import { persistRegulatoryFilings } from './amfBdif.js';
 import { getProviderUsageSummary } from './providerQuota.js';
 import { pruneHttpCache } from './httpCache.js';
@@ -28,11 +29,11 @@ export const BACKFILL_SECTIONS = Object.freeze([
   'political',
 ]);
 
-/** Bars of a provider that can be stored: no copy of the day before on a holiday, and never a price whose unit is not known. */
+/** Bars of a provider that can be stored: no copy of the day before on a holiday, no close that its own session contradicts, and never a price whose unit is not known. */
 function usableBars(ticker, answer) {
   if (!Array.isArray(answer)) return [];
   // London, Johannesburg, Tel Aviv: without a currency, pence and pounds cannot be told apart.
-  return dropPhantomHolidayBars(quotedInSubunit(ticker) ? answer.filter((row) => row.currency) : answer, ticker).bars;
+  return dropPhantomHolidayBars(sortOutImpossible(answer.filter((row) => row.currency || !quotedInSubunit(ticker))).kept, ticker).bars;
 }
 
 /** Choisit la fenêtre Yahoo minimale nécessaire selon la dernière date stockée en base. */

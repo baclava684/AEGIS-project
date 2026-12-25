@@ -14,7 +14,7 @@ import { Logger } from '../src/logger.js';
 const config = { enableLiveFetch: true, backfillConcurrency: 2 };
 const down = async () => { throw new Error('503 Service Unavailable'); };
 const day = (i) => new Date(Date.UTC(2023, 0, 2) + i * 86_400_000).toISOString().slice(0, 10);
-const series = (ticker, from, to, source = 'check') => Array.from({ length: to - from }, (_, i) => ({ ticker, date: day(from + i), open: 10, high: 12, low: 9, close: 10 + ((from + i) % 5), volume: 100, source }));
+const series = (ticker, from, to, source = 'check') => Array.from({ length: to - from }, (_, i) => ({ ticker, date: day(from + i), open: 10, high: 15, low: 9, close: 10 + ((from + i) % 5), volume: 100, source }));
 
 function setup(t, adapters = {}, configuredSources = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-backfill-')); const db = openDatabase(path.join(dir, 'db.sqlite')); migrateUp(db);
@@ -73,7 +73,7 @@ test('A source switched off is never called', async (t) => {
 });
 
 test('Duplicate days are counted once; a second run changes nothing', async (t) => {
-  const { db, run } = setup(t, { history_yahoo: async (ticker) => [...series(ticker, 0, 4), { ...series(ticker, 3, 4)[0], close: 99, volume: null }] });
+  const { db, run } = setup(t, { history_yahoo: async (ticker) => [...series(ticker, 0, 4), { ...series(ticker, 3, 4)[0], high: 99, close: 99, volume: null }] });
   const content = () => JSON.stringify(db.prepare('SELECT id, date, open, close, volume, source, created FROM quotes_daily ORDER BY id').all());
   const first = await run({ tickers: ['AIR.PA'] }); assert.equal(first.totals.written, 4); const before = content();
   assert.deepEqual({ ...db.prepare('SELECT close, volume FROM quotes_daily WHERE date=?').get(day(3)) }, { close: 99, volume: 100 }, 'last value, known volume kept');

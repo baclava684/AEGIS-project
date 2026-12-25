@@ -7,10 +7,10 @@ import { matchStoredFilings, persistRegulatoryFilings } from './amfBdif.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { reserveRatio } from '../config.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
-import { hasVerifiedClose, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { contradictsItsSession, hasVerifiedClose, isValidCivilDate, sortOutImpossible, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
 import { persistMacroObservations } from './macroSeries.js';
-import { attestClose, attestConsensusClose, hasMissingSessions, persistQuoteHistory } from './quoteHistory.js';
+import { attestClose, attestConsensusClose, dropContradictedCloses, hasMissingSessions, persistQuoteHistory } from './quoteHistory.js';
 import { rankQuoteSources, computeQuoteConsensus, persistQuoteConsensusResult, SOURCE_TO_PROVIDER } from './quoteRouter.js';
 import { recordProviderCall } from './providerMetrics.js';
 import { webAddress } from './webAddress.js';
@@ -229,6 +229,7 @@ export class IngestionService {
         date > marketDate(new Date(), marketSchedule(ticker)?.timezone || this.timezone)) {
       throw new Error(`Invalid or undated price for ${ticker}`);
     }
+    if (contradictsItsSession(q)) throw new Error(`Close of ${ticker} far outside the prices of its own session (${date}): not read.`);
     if (quotedInSubunit(ticker) && !q.currency) throw new Error(`Price of ${ticker} without a currency: pence or pounds, it is not known.`);
     if ((q.close_verified_at != null || q.close_verification != null) && !hasVerifiedClose(q, { timezone: this.timezone })) {
       throw new Error(`Invalid close attestation for ${ticker}`);
@@ -903,12 +904,19 @@ export class IngestionService {
       const stored = count.get(ticker);
       const today = marketDate(new Date(), marketSchedule(ticker)?.timezone || 'Europe/Paris');
       let reason = (marketSchedule(ticker) ? stored.verified : stored.n) < 200 ? 'first_history' : hasMissingSessions(this.db, ticker, today) ? 'missing_sessions' : null;
-      let history = await this.adapters[name](ticker, { range: reason ? '10y' : '1mo' });
+      const leftOut = (closes, what) => closes.length && this.logger.warn(`Close far outside the prices of its own session (${ticker}): ${what}`, { job: 'ingest_quote_history', errorClass: 'transient', context: { ticker, closes: closes.map(({ date, close, low, high }) => ({ date, close, low, high })) } });
+      leftOut(dropContradictedCloses(this.db, ticker), 'taken out of the history');
+      const read = async (range) => {
+        const answer = await this.adapters[name](ticker, { range }); const first = answer.bars.map((bar) => bar.date).sort()[0];
+        const before = first ? this.db.prepare("SELECT close FROM quotes_daily WHERE ticker = ? AND date < ? AND close > 0 AND source NOT LIKE 'seed:%' ORDER BY date DESC LIMIT 1").get(ticker, first)?.close ?? null : null;
+        const { kept, refused } = sortOutImpossible(answer.bars, before); leftOut(refused, 'not recorded'); return { ...answer, bars: kept, refused };
+      };
+      let history = await read(reason ? '10y' : '1mo');
       const restatement = measureRestatement(this.db, ticker, history.bars);
       if (restatement && !reason) {
         // Nothing is written if this second request fails: the difference is still there tomorrow, and seen again.
         reason = 'restated';
-        history = await this.adapters[name](ticker, { range: '10y' });
+        history = await read('10y');
       }
       const result = restatement ? persistRestatedHistory(this.db, ticker, history, restatement) : reason ? persistWholeHistory(this.db, ticker, history) : persistQuoteHistory(this.db, history.bars);
       if (restatement) this.logger.warn(`Past prices changed by the provider (${ticker})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { ticker, splits: result.splits } });

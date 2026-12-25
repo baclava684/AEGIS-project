@@ -47,7 +47,7 @@ test('Mode consensus de bout en bout : la ligne enregistrée est attestée (déf
     assert.ok(row.close_verified_at, 'ligne de consensus attestée');
     assert.match(row.close_verification, /distinct providers/);
 
-    ctx.ingestion.adapters.quotes_fallback = async (ticker) => ({ ticker, date: day, open: 100, high: 102, low: 99, close: 140, volume: 1000, currency: 'EUR', source: 'mock2' });
+    ctx.ingestion.adapters.quotes_fallback = async (ticker) => ({ ticker, date: day, open: 100, high: 142, low: 99, close: 140, volume: 1000, currency: 'EUR', source: 'mock2' });
     const disputed = await ctx.ingestion.fetchQuote('AIR.PA', { forceRefresh: true, mode: 'consensus', maxSources: 2 });
     assert.equal(disputed.consensus.status, 'disputed');
     assert.equal(disputed.degraded, true);

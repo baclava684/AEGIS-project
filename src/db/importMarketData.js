@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { contradictsItsSession, hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { isCivilDate } from '../civilDate.js';
 import { rollBack } from './transaction.js';
 
@@ -43,6 +43,7 @@ export function importMarketData(db, payload, { now = new Date(), timezone = 'Eu
       low: optionalNumber(q.low, 'low', { min: Number.MIN_VALUE }), adj_close: optionalNumber(q.adj_close, 'adj_close', { min: Number.MIN_VALUE }),
       volume: optionalNumber(q.volume, 'volume', { integer: true }),
       close_verified_at: q.close_verified_at ?? null, close_verification: q.close_verification ?? null };
+    if (contradictsItsSession(quote)) throw new Error(`The close of ${ticker} on ${q.date} is far outside its lowest and highest prices.`);
     const hasEvidence = quote.close_verified_at !== null || quote.close_verification !== null;
     if (hasEvidence) {
       quote.close_verification = requiredText(quote.close_verification, 'close_verification', 500);
