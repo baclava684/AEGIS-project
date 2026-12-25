@@ -198,7 +198,7 @@ const liquidity = {
     return {
       status: 'ok',
       metrics: { median_turnover: turnover, zero_volume_share: zero, estimated_spread_bps: spread === null ? null : spread * 10_000, amihud_per_million: amihud.length ? arithmeticMean(amihud) : null },
-      evidence: [price(ctx, 'median_turnover', turnover, 'EUR'), price(ctx, 'estimated_spread_bps', spread === null ? null : spread * 10_000, 'bps', 'estimated')],
+      evidence: [price(ctx, 'median_turnover', turnover, ctx.currency), price(ctx, 'estimated_spread_bps', spread === null ? null : spread * 10_000, 'bps', 'estimated')],
       warnings: turnover < 250_000 || zero > 0.1 ? ['illiquid'] : [],
     };
   },

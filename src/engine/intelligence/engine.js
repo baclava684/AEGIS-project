@@ -4,6 +4,7 @@ import { runModule } from './contract.js';
 import { createDefaultRegistry } from './modules.js';
 import { DECISION_POLICY, decide } from './decision.js';
 import { isUntrustedSource } from '../marketQuotes.js';
+import { inSharesOf } from '../stockSplits.js';
 import { evaluateOrder } from '../../risk/engine.js';
 import { currentPolicy } from '../../risk/policy.js';
 import { annualVolatilityPct, loadBars, marketFacts, returnsOf } from '../../risk/marketFacts.js';
@@ -39,6 +40,13 @@ function macroAt(db, asOf) {
 }
 
 const eligible = (rows) => rows.filter((r) => !isUntrustedSource(r.source));
+
+/** The forecast in the shares of the price it is compared with: a split may have come between them. */
+function inSharesOfPrice(db, ticker, forecast, day) {
+  if (!forecast || !day) return forecast;
+  const convert = (/** @type {number} */ value) => inSharesOf(db, ticker, { value, from: forecast.issued_at, to: day });
+  return { ...forecast, p10: convert(forecast.p10), p50: convert(forecast.p50), p90: convert(forecast.p90) };
+}
 
 export function defaultTickers(db) {
   return db.prepare(`SELECT ticker FROM companies WHERE watchlist = 1 UNION
@@ -77,7 +85,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
       const verdict = quantity > 0 ? evaluateOrder({ policy: riskPolicy, portfolio: view, order: { ticker, side: 'buy', quantity }, market: facts }) : { breaches: [{ rule: 'order_size', observed: null, limit: riskPolicy.max_order_pct }] };
       risk = { protection: view.protection, policy_version: version, breaches: verdict.breaches };
     }
-    return decide({ ticker, asOf, modules, weights, forecast: ctx.forecast, facts, risk, costs: { feeBps: riskPolicy.fee_bps, slippageBps: riskPolicy.slippage_bps, taxBps: facts.purchase_tax_bps }, regimeUncertainty: regime.uncertainty });
+    return decide({ ticker, asOf, modules, weights, forecast: inSharesOfPrice(db, ticker, ctx.forecast, facts.price_date), facts, risk, costs: { feeBps: riskPolicy.fee_bps, slippageBps: riskPolicy.slippage_bps, taxBps: facts.purchase_tax_bps }, regimeUncertainty: regime.uncertainty });
   });
   return { as_of: asOf, regime, decisions, cross_section: cross ? { size: cross.size } : null };
 }
