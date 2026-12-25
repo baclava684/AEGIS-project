@@ -15,6 +15,10 @@
 - Merged without waiting: documentation, tests, CI, tooling, and interface or performance changes with every CI job green.
 - Left open for the owner: risk rules, financial mathematics, authentication, secrets, security boundaries, migrations, removal of features.
 
+## Decision of the owner, 25 December, 01:04 UTC
+
+"Débrouille-toi tout seul et arrête de me demander la permission." From then on, this session merges its own pull requests without asking, when every check is green, there is no conflict nor comment, and the code is the one tested. The limits of the brief stay: no live trading, no broker, no protection turned off, no destructive migration, and an independent review before a change of financial mathematics, of security or of access rights. A merge that the automatic check of permissions refuses is not worked around.
+
 ## Limits of this environment
 
 - The session works while a turn is running, then sleeps until the next scheduled wake-up. It does not work continuously for 72 hours, and time asleep is never reported as work.
