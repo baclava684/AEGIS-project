@@ -170,7 +170,7 @@ export async function handle(c) {
     const days = RANGE_DAYS[range];
     const from = rangeStart(db, ticker, days, quoteToday);
     // Valeurs inconnues conservées à null (jamais 0) ; bornées à 10 000 barres.
-    const bars = db.prepare(`SELECT date, open, high, low, close, volume, adj_close, source FROM quotes_daily
+    const bars = db.prepare(`SELECT date, open, high, low, close, volume, CASE WHEN adj_close > 0 THEN adj_close END AS adj_close, source FROM quotes_daily
       WHERE ticker = ? AND date >= ? AND date <= ? AND close IS NOT NULL AND close > 0 ORDER BY date ASC LIMIT 10000`).all(ticker, from, quoteToday)
       .map((b) => ({ ...b, open: b.open > 0 ? b.open : null, high: b.high > 0 ? b.high : null, low: b.low > 0 ? b.low : null, volume: b.volume >= 0 ? b.volume : null }));
     const dividends = db.prepare('SELECT ex_date, amount, currency, status FROM dividends WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date >= ? AND ex_date <= ? ORDER BY ex_date ASC')

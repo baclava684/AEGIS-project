@@ -170,8 +170,8 @@ const ROUTES = new Map([
     if (!['csv', 'json', 'excel'].includes(format)) return sendJson(res, 400, { error: 'format must be csv, excel or json.' });
     const queries = {
       quotes: ticker
-        ? ['SELECT ticker, date, open, high, low, close, volume, adj_close, source FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 5000', [ticker]]
-        : ['SELECT ticker, date, open, high, low, close, volume, adj_close, source FROM quotes_daily ORDER BY date DESC, ticker ASC LIMIT 5000', []],
+        ? ['SELECT ticker, date, open, high, low, close, volume, CASE WHEN adj_close > 0 THEN adj_close END AS adj_close, source FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 5000', [ticker]]
+        : ['SELECT ticker, date, open, high, low, close, volume, CASE WHEN adj_close > 0 THEN adj_close END AS adj_close, source FROM quotes_daily ORDER BY date DESC, ticker ASC LIMIT 5000', []],
       dividends: ticker
         ? ['SELECT ticker, fiscal_year, label, amount, currency, announce_date, ex_date, pay_date, status, source FROM dividends WHERE ticker = ? ORDER BY ex_date DESC LIMIT 2000', [ticker]]
         : ['SELECT ticker, fiscal_year, label, amount, currency, announce_date, ex_date, pay_date, status, source FROM dividends ORDER BY ex_date DESC LIMIT 2000', []],
