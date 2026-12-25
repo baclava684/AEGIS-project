@@ -160,7 +160,7 @@ export function parseFinnhubCompanyNews(payload, ticker, { now = new Date(), sou
   return data.slice(0, 30).map((entry) => {
     const title = String(entry?.headline || '').trim().slice(0, 240);
     const ts = numOrNull(entry?.datetime);
-    if (!title || ts === null || ts <= 0) return null;
+    if (!title || ts === null || ts <= 0 || ts >= 8.64e12) return null; // one absurd moment must not lose the others
     const date = new Date(ts * 1000).toISOString().slice(0, 10);
     if (!isValidCivilDate(date) || date > today) return null;
     const url = typeof entry.url === 'string' && /^https:\/\//i.test(entry.url) ? entry.url : null;

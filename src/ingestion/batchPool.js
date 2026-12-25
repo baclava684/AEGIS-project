@@ -1,3 +1,4 @@
+import { isYetToCome, withoutImpossible } from '../engine/marketQuotes.js';
 import { rollBack } from '../db/transaction.js';
 /**
  * Moteur de traitement concurrent borné & écritures SQLite par lots (« Hyper-Scale Processing Engine »).
@@ -243,17 +244,18 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
       for (const r of chunk) {
         const ticker = (r?.ticker || defaultTicker || '').toUpperCase();
         const close = givenNumber(r?.close);
-        if (!ticker || !r?.date || !Number.isFinite(close) || close <= 0) continue;
+        if (!ticker || !r?.date || isYetToCome(r.date, now) || !Number.isFinite(close) || close <= 0) continue;
+        const { open, high, low, volume, adj_close: adjusted } = withoutImpossible(r);
         const { changes } = stmt.run(
           `q_${ticker}_${r.date}`,
           ticker,
           r.date,
-          r.open ?? null,
-          r.high ?? null,
-          r.low ?? null,
+          open,
+          high,
+          low,
           close,
-          r.volume ?? null,
-          r.adj_close ?? null,
+          volume,
+          adjusted,
           r.source || 'bulk',
           ts,
           ts,

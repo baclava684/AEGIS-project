@@ -8,7 +8,7 @@
  * source nommée au moins une heure après la clôture de la place (règle `hasVerifiedClose`). Elle n'est
  * jamais apposée sur la séance en cours ni sur une source de démonstration.
  */
-import { addCalendarDays, contradictsItsSession, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { addCalendarDays, contradictsItsSession, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, isYetToCome, marketDate, marketSchedule, withoutImpossible } from '../engine/marketQuotes.js';
 import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
 import { closeBefore, currencyUnit, dividendInMajorUnit, quotedInSubunit } from './currencyUnits.js';
@@ -81,6 +81,9 @@ export function attestClose(quote, { now = new Date() } = {}) {
 }
 
 /** Date de séance d'un horodatage, dans le fuseau de la place (jamais en UTC brut). */
+/** A moment in seconds that a date can hold. One absurd moment among a thousand made the whole history unreadable, and null was read as 1970. */
+const isMoment = (value) => num(value) !== null && Number(value) > 0 && Number(value) < 8.64e12;
+
 function sessionDate(epochSeconds, timezone) {
   return marketDate(new Date(epochSeconds * 1000), timezone);
 }
@@ -102,7 +105,7 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
   const byDate = new Map();
   for (let i = 0; i < ts.length && i < MAX_BARS * 2; i += 1) {
     const close = price(q.close?.[i]);
-    if (!Number.isFinite(Number(ts[i])) || close === null || close <= 0) continue; // barre vide : ignorée, jamais 0
+    if (!isMoment(ts[i]) || close === null || close <= 0) continue; // barre vide : ignorée, jamais 0
     const date = sessionDate(Number(ts[i]), timezone);
     if (!isValidCivilDate(date) || date > today) continue;
     if (byDate.has(date)) continue; // doublon de date : première barre conservée (yfinance keep='first')
@@ -112,7 +115,7 @@ export function parseYahooHistory(payload, ticker, { now = new Date(), sourceNam
     });
   }
   const dividends = Object.values(result.events?.dividends || {})
-    .map((d) => ({ date: Number.isFinite(Number(d?.date)) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) === null ? null : dividendInMajorUnit(num(d.amount), result.meta?.currency, closeBefore(result, Number(d.date))) }))
+    .map((d) => ({ date: isMoment(d?.date) ? sessionDate(Number(d.date), timezone) : null, amount: num(d?.amount) === null ? null : dividendInMajorUnit(num(d.amount), result.meta?.currency, closeBefore(result, Number(d.date))) }))
     .filter((d) => d.date && isValidCivilDate(d.date) && d.date <= today && d.amount !== null && d.amount > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
   const holidays = dropPhantomHolidayBars([...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)), ticker);
@@ -240,8 +243,8 @@ export function persistQuoteHistory(db, bars, { now = new Date(), alsoWrite = nu
   db.exec('BEGIN');
   try {
     for (const bar of bars || []) {
-      if (!bar?.ticker || !isValidCivilDate(bar.date) || !Number.isFinite(bar.close) || bar.close <= 0 || contradictsItsSession(bar)) continue;
-      const row = attestClose(bar, { now });
+      if (!bar?.ticker || !isValidCivilDate(bar.date) || isYetToCome(bar.date, now) || !Number.isFinite(bar.close) || bar.close <= 0 || contradictsItsSession(bar)) continue;
+      const row = attestClose(withoutImpossible(bar), { now });
       if (row.close_verified_at) attested += 1;
       stmt.run(`q_${row.ticker}_${row.date}`, row.ticker, row.date, row.open ?? null, row.high ?? null, row.low ?? null, row.close,
         row.volume ?? null, row.adj_close ?? null, row.source, stamp, stamp, row.close_verified_at ?? null, row.close_verification ?? null);

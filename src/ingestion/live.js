@@ -461,8 +461,8 @@ export function parseYahooDividends(payload, ticker) {
   const rawCurrency = result.meta?.currency;
   const { currency } = currencyUnit(rawCurrency);
   return Object.values(dividends).map((dividend) => {
-    const timestamp = Number(dividend.date);
-    if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+    const timestamp = Number(dividend?.date);
+    if (!(timestamp > 0 && timestamp < 8.64e12)) return null;
     const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
     const amount = dividendInMajorUnit(Number(dividend.amount), rawCurrency, closeBefore(result, timestamp));
     return {

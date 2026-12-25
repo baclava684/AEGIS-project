@@ -58,7 +58,7 @@ export function dividendInMajorUnit(amount, rawCurrency, price) {
 export function closeBefore(result, at) {
   const closes = result?.indicators?.quote?.[0]?.close ?? [];
   let last = null;
-  for (const [i, time] of (result?.timestamp ?? []).entries()) {
+  for (const [i, time] of (Array.isArray(result?.timestamp) ? result.timestamp : []).entries()) {
     if (time >= at) break;
     if (closes[i] > 0) last = closes[i];
   }

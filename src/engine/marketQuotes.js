@@ -93,6 +93,19 @@ export function isUntrustedSource(value) {
  * seven closes are 55 % to 99.99 % away (Agripower, 2026-11-23: traded between 4.60 and 5.10, close given at 0.0402), and all the others less than 2 % (closing auction, rounding).
  */
 const CLOSE_BESIDE_ITS_SESSION = 0.1;
+/**
+ * What a provider writes beside the close, before it is stored. A price of zero or less was never quoted: it stands for "unknown", which is null here. The adjusted close of Yahoo goes below
+ * zero after a dividend larger than the price: 4,569 of them in the real histories of 527 stocks (25 December 2026).
+ * @template {{ open?: any, high?: any, low?: any, adj_close?: any, volume?: any }} T @param {T} bar
+ */
+export function withoutImpossible(bar) {
+  const above = (value) => { const n = value === null || value === '' ? NaN : Number(value); return n > 0 && n < Infinity ? n : null; };
+  const volume = bar.volume === null || bar.volume === undefined || bar.volume === '' ? NaN : Number(bar.volume);
+  return { ...bar, open: above(bar.open), high: above(bar.high), low: above(bar.low), adj_close: above(bar.adj_close), volume: volume >= 0 && volume <= Number.MAX_SAFE_INTEGER ? volume : null };
+}
+/** A day that has not begun anywhere on Earth: its price would be the last one until that day. */
+export const isYetToCome = (date, now = new Date()) => date > new Date(now.getTime() + 14 * 3_600_000).toISOString().slice(0, 10);
+
 /** @param {{ close?: any, high?: any, low?: any }} bar */
 export const contradictsItsSession = ({ close, high, low }) => high > 0 && low > 0 && (close < low * (1 - CLOSE_BESIDE_ITS_SESSION) || close > high * (1 + CLOSE_BESIDE_ITS_SESSION));
 

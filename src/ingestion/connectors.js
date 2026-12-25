@@ -7,7 +7,7 @@ import { matchStoredFilings, persistRegulatoryFilings } from './amfBdif.js';
 import { CircuitBreaker } from './circuitBreaker.js';
 import { reserveRatio } from '../config.js';
 import { StaleWhileRevalidateCache, CACHE_TTLS } from './cache.js';
-import { contradictsItsSession, hasVerifiedClose, isValidCivilDate, sortOutImpossible, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { contradictsItsSession, hasVerifiedClose, isValidCivilDate, sortOutImpossible, marketDate, marketSchedule, withoutImpossible } from '../engine/marketQuotes.js';
 import { persistRegulatoryPublications } from './amf.js';
 import { persistMacroObservations } from './macroSeries.js';
 import { attestClose, attestConsensusClose, dropContradictedCloses, hasMissingSessions, persistQuoteHistory } from './quoteHistory.js';
@@ -190,6 +190,7 @@ export class IngestionService {
 
   #persistQuoteRow(ticker, quote, srcName) {
     const now = new Date().toISOString();
+    const { open, high, low, volume, adj_close: adjusted } = withoutImpossible(quote);
     this.db.prepare(`
       INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, adj_close, source, schema_version, created, updated, close_verified_at, close_verification)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
@@ -202,8 +203,8 @@ export class IngestionService {
           WHEN quotes_daily.close=excluded.close AND quotes_daily.source=excluded.source THEN quotes_daily.close_verification ELSE NULL END
     `).run(
       `q_${ticker}_${quote.date}`, ticker, quote.date,
-      quote.open ?? null, quote.high ?? null, quote.low ?? null,
-      quote.close, quote.volume ?? null, quote.adj_close ?? null, quote.source || srcName, now, now,
+      open, high, low,
+      quote.close, volume, adjusted, quote.source || srcName, now, now,
       quote.close_verified_at ?? null, quote.close_verification ?? null,
     );
   }
