@@ -113,33 +113,94 @@ export function buildFrontmatter(meta, own = []) {
     if (orderedKeys.includes(k) || v === undefined) continue;
     lines.push(`${k}: ${serializeYamlValue(v)}`);
   }
-  lines.push(...own, '---');
-  return lines.join('\n');
+  return lines.concat(own, '---').join('\n');
 }
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 /** Space, tab or dash: the line goes on with the property above. */
 const goesOn = (line) => { const code = line.charCodeAt(0); return code === 32 || code === 9 || code === 45; };
 
-function yamlValue(rawVal) {
-  if (rawVal === 'null') return null;
-  if (rawVal === 'true') return true;
-  if (rawVal === 'false') return false;
-  if (/^-?\d+(\.\d+)?$/.test(rawVal)) return Number(rawVal);
-  if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
-    try { return JSON.parse(rawVal); } catch { return rawVal.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean); }
+/** Where the comment of a line begins, how many brackets it leaves open, and the commas of a list. What is between quotes counts for nothing. */
+function scan(text) {
+  const commas = []; let depth = 0; let quote = ''; let start = true;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\' && quote === '"') i += 1;
+      else if (c === quote && quote === "'" && text[i + 1] === "'") i += 1;
+      else if (c === quote) quote = '';
+    } else if (c === '#' && (i === 0 || /\s/.test(text[i - 1]))) return { end: i, depth, commas };
+    else if (start && (c === '"' || c === "'")) { quote = c; start = false; }
+    else if (c === '[' || c === '{') { depth += 1; start = true; }
+    else if (c === ']' || c === '}') depth -= 1;
+    else if (c === ',') { if (depth <= 1) commas.push(i); start = true; }
+    else if (c !== ' ' && c !== '\t') start = false;
   }
-  if (rawVal.startsWith('"') && rawVal.endsWith('"')) {
-    try { return JSON.parse(rawVal); } catch { return rawVal.slice(1, -1); }
-  }
-  return rawVal;
+  return { end: text.length, depth, commas };
+}
+const withoutComment = (text) => (text.includes('#') ? text.slice(0, scan(text).end).trim() : text);
+const commentOf = (text) => (text.includes('#') ? text.slice(scan(text).end).trim() : '');
+/** Brackets that a value leaves open. Those of AEGIS are always closed on their line. */
+const leftOpen = (value) => ((value[0] === '[' && value.at(-1) === ']') || (value[0] === '{' && value.at(-1) === '}') || !'[{'.includes(value[0] ?? ' ') ? 0 : scan(value).depth);
+
+/** `key: value`, the key without its quotes. A colon inside a key is followed by neither a space nor the end of the line. */
+function splitProperty(line) {
+  const quoted = line[0] === '"' || line[0] === "'" ? /^(["'])(.*?)\1\s*:(?=\s|$)/.exec(line) : null;
+  if (quoted) return [quoted[2], line.slice(quoted[0].length).trim()];
+  let at = line.indexOf(':');
+  while (at !== -1 && at + 1 < line.length && line[at + 1] !== ' ' && line[at + 1] !== '\t') at = line.indexOf(':', at + 1);
+  if (at === -1) at = line.indexOf(':');
+  return at === -1 ? null : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
 }
 
-/** Item of a list written on several lines, always a text. */
+/** The properties of a front matter, each with its lines. A comment at the margin belongs to the list that goes on after it; otherwise it stands alone, without a key. */
+function propertiesOf(head) {
+  const list = []; let current = null; let comments = [];
+  const alone = () => { if (comments.length) list.push({ key: null, value: '', lines: comments, open: 0 }); comments = []; };
+  for (const line of head.split(/\r?\n/)) {
+    if (current && (current.open > 0 || goesOn(line) || !line.trim())) {
+      for (const comment of comments) current.lines.push(comment);
+      comments = []; current.lines.push(line);
+      if (current.open > 0) current.open += scan(line).depth;
+    } else if (line[0] === '#') comments.push(line);
+    else {
+      alone(); const property = splitProperty(line);
+      current = { key: property?.[0] ?? null, value: property?.[1] ?? '', lines: [line], open: property ? leftOpen(property[1]) : 0 };
+      list.push(current);
+    }
+  }
+  alone();
+  return list;
+}
+
+/** A text of a list, without its quotes. */
 function yamlItem(raw) {
   const value = raw.trim();
   if (/^".*"$/.test(value)) { try { return String(JSON.parse(value)); } catch { return value.slice(1, -1); } }
   return /^'.*'$/.test(value) ? value.slice(1, -1).replaceAll("''", "'") : value;
+}
+
+function yamlList(text) {
+  try { return JSON.parse(text); } catch { /* not written by AEGIS */ }
+  const { commas } = scan(text); const last = text.endsWith(']') ? text.length - 1 : text.length;
+  return [0, ...commas].map((at, i) => yamlItem(text.slice(at + 1, commas[i] ?? last))).filter(Boolean);
+}
+
+function yamlValue({ value, lines }) {
+  const text = withoutComment(value);
+  if (text === '') {
+    const items = lines.slice(1).map((line) => /^\s*-(?:\s+(.*))?$/.exec(line)).filter(Boolean);
+    return items.length ? items.map((item) => yamlItem(withoutComment(item[1] ?? ''))).filter(Boolean) : '';
+  }
+  if (text === 'null') return null;
+  if (text === 'true') return true;
+  if (text === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+  if (text[0] === '[') {
+    const whole = lines.length === 1 ? text : [text, ...lines.slice(1).map((line) => withoutComment(line.trim()))].join(' ').trim();
+    if (whole.endsWith(']')) return yamlList(whole);
+  }
+  return yamlItem(text);
 }
 
 /**
@@ -150,30 +211,16 @@ export function parseFrontmatter(markdown) {
   const match = markdown.match(FRONT_MATTER);
   if (!match) return { meta: null, body: markdown };
   const meta = {};
-  let list = null; // property without a value, whose items may follow
-  for (const line of match[1].split(/\r?\n/)) {
-    if (goesOn(line)) {
-      const item = list === null ? null : /^\s*-(?:\s+(.*))?$/.exec(line);
-      if (item) { if (!Array.isArray(meta[list])) meta[list] = []; if (item[1]?.trim()) meta[list].push(yamlItem(item[1])); }
-      continue;
-    }
-    const idx = line.indexOf(':');
-    if (idx === -1) continue;
-    const key = line.slice(0, idx).trim();
-    const rawVal = line.slice(idx + 1).trim();
-    meta[key] = yamlValue(rawVal);
-    list = rawVal === '' ? key : null;
-  }
+  for (const property of propertiesOf(match[1])) if (property.key !== null) meta[property.key] = yamlValue(property);
   return { meta, body: markdown.slice(match[0].length) };
 }
 
-/** What the user has added to the front matter, line for line: their properties, whatever their form, and their comments. */
+/** What the user has added to the front matter, line for line: their properties, whatever their form, and their comments, also those beside a property of AEGIS. */
 export function ownProperties(markdown) {
   const own = [];
-  let mine = false;
-  for (const line of markdown.match(FRONT_MATTER)?.[1].split(/\r?\n/) ?? []) {
-    if (line.trim() && !goesOn(line)) { const idx = line.indexOf(':'); mine = line.startsWith('#') || idx === -1 || !MANAGED_PROPERTIES.has(line.slice(0, idx).trim()); }
-    if (mine) own.push(line);
+  for (const { key, value, lines } of propertiesOf(markdown.match(FRONT_MATTER)?.[1] ?? '')) {
+    const theirs = key === null || !MANAGED_PROPERTIES.has(key) ? lines : [commentOf(value), ...lines.slice(1).map(commentOf)].filter(Boolean);
+    for (const line of theirs) own.push(line);
   }
   while (own.length && !own.at(-1).trim()) own.pop();
   return own;

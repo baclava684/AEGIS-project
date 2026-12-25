@@ -39,6 +39,22 @@ test('A front matter written again by Obsidian is read in full, and a note of an
   assert.deepEqual(parseFrontmatter(fs.readFileSync(file, 'utf8')).meta.tags, ['prevision', 'air.pa', 'resolved', 'mine']);
 });
 
+/** Forms that Obsidian accepts, found by an independent review: a comment inside a list, brackets on several lines, a key between quotes, a text in place of a list. */
+test('A front matter written in another way stays readable, and keeps what was added', async (t) => {
+  const forms = [
+    ['tags:\n  - prevision\n# mine\n  - perso', '# mine'], ['tags:\n  - prevision\n# mine: x\n  - perso # beside', '# mine: x\n# beside'], ['tags: [\n  prevision, # first\n  "perso"\n]', '# first'], ['"tags": [prevision, perso] # note', '# note'], ["'tags': ['prevision', 'perso']", ''], ['tags: prevision perso', ''], ['tags: prevision, perso', ''],
+    ['tags:\n- prevision\n- perso\n"ma clé: longue": oui\nliste: [\n  un, # a ] here\n  deux\n]\nfin: "a # b"', '"ma clé: longue": oui\nliste: [\n  un, # a ] here\n  deux\n]\nfin: "a # b"'],
+  ];
+  for (const [form, kept] of forms) {
+    const dir = folder(t); const vault = open(dir); const { path: rel } = await vault.upsertNote(forecast()); const file = path.join(dir, 'v', rel);
+    edit(file, (text) => text.replace(/\ntags: .*/, () => `\n${form}`).replace(/\nauto_tags: .*/, '').replace('\nid: fc_1', "\n'id': 'fc_1'").replace(/\naliases: .*/, '\naliases: Mon Airbus, SE'));
+    for (const autoBody of ['a', 'b', 'c']) await vault.upsertNote(forecast({ autoBody })); const text = fs.readFileSync(file, 'utf8'); const { meta } = parseFrontmatter(text);
+    assert.deepEqual(meta.tags, ['prevision', 'air.pa', 'open', 'perso'], form); assert.deepEqual(meta.aliases, ['Mon Airbus, SE', 'fc_1'], form); assert.equal(text.slice(4, text.indexOf('\n---\n', 4)).split(/\nauto_hash: .*\n?/)[1], kept, form); assert.equal(text.match(/^["']?tags/gm).length, 1, form);
+    assert.equal((await vault.upsertNote(forecast({ autoBody: 'c' }), { skipUnchanged: true })).unchanged, true, form);
+  }
+  assert.deepEqual(parseFrontmatter("---\ntags: ['Airbus, SE', l'avion, C# net]\na:b: 1\ntitre: l'eau # c\n---\n").meta, { tags: ['Airbus, SE', "l'avion", 'C# net'], 'a:b': 1, titre: "l'eau" });
+});
+
 test('Each change to the managed part is saved in its own file, once; line ends alone are not a change', async (t) => {
   const dir = folder(t); const vault = open(dir); const { path: rel } = await vault.upsertNote(forecast()); const file = path.join(dir, 'v', rel); const saved = () => files(dir).filter((name) => name.includes('CONFLICT')).map((name) => fs.readFileSync(name, 'utf8'));
   for (const word of ['one', 'two', 'two', 'three']) { edit(file, (text) => text.replace('first', `first\n${word} by hand`)); assert.equal((await vault.upsertNote(forecast())).conflict, true); }

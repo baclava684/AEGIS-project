@@ -79,11 +79,11 @@ export function composeManagedNote(regions, markers, autoBody) {
 /** Properties written by AEGIS. All the others belong to the user, and are written back as they were. */
 export const MANAGED_PROPERTIES = new Set(['id', 'type', 'ticker', 'created', 'updated', 'source', 'status', 'confidence', 'links', 'aliases', 'tags', 'auto_tags', 'schema_version', 'generated_by', 'auto_hash', 'hash']);
 
-/** Tags as the user may have written them: a list, or a text with commas. */
-const tagsOf = (value) => (Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []).map((tag) => String(tag).trim()).filter(Boolean);
+/** Tags as the user may have written them: a list, or a text with commas or spaces. */
+const tagsOf = (value) => (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,\s]+/) : []).map((tag) => String(tag).trim()).filter(Boolean);
 
 /** Tags that AEGIS changes as time goes by, in the notes written before `auto_tags` existed. That of a forecast is its state. */
-const MOVING_TAGS = { recommendation: ['acheter', 'conserver', 'vendre', 'surveiller'], discord_contributor: ['insufficient_sample', 'weak', 'neutral', 'reliable'] };
+const MOVING_TAGS = { forecast: ['1m', '3m', '6m', '1a'], recommendation: ['acheter', 'conserver', 'vendre', 'surveiller'], discord_contributor: ['insufficient_sample', 'weak', 'neutral', 'reliable'] };
 
 /** Tags added by the user. `auto_tags` says which ones AEGIS had written: those of a forecast follow its state, and `open` must go when it is resolved. */
 function ownTags(old, written) {
@@ -93,7 +93,8 @@ function ownTags(old, written) {
 
 /** Listes de la note, sans doublon. Frontmatter standardisé : toute note générée porte au moins une étiquette (son type). `old`: what the file says now. */
 export function noteLists(note, old = null) {
-  const autoTags = (Array.isArray(note.tags) && note.tags.length ? [...new Set(note.tags)] : [slugify(note.type || 'note')]).map(String);
+  const autoTags = Array.isArray(note.tags) ? [...new Set(tagsOf(note.tags))] : [];
+  if (!autoTags.length) autoTags.push(slugify(note.type || 'note'));
   return {
     links: Array.isArray(note.links) ? [...new Set(note.links)] : [],
     autoTags,
@@ -114,13 +115,13 @@ export function isUnchanged(note, { meta: old, regions }, { markers, autoHash, l
     old.status === (note.status || 'open') && (old.confidence ?? null) === (note.confidence ?? null) &&
     old.schema_version === 1 && old.generated_by === engineId;
   if (!sameText || !sameState || !sameList(old.links, lists.links) || !sameTags(old.tags, lists.tags)) return false;
-  const known = Array.isArray(old.aliases) ? old.aliases.map(String) : [];
+  const known = [old.aliases ?? []].flat().map(String);
   return [String(note.id), ...lists.aliases.map(String)].every((alias) => known.includes(alias));
 }
 
 /** Métadonnées d'une note. Obsidian résout [[id]] par l'alias, pas par le champ YAML id. */
 export function noteMeta(note, oldMeta, { now, engineId, lists, autoHash, body }) {
-  const knownAliases = Array.isArray(oldMeta?.aliases) ? oldMeta.aliases : [];
+  const knownAliases = [oldMeta?.aliases ?? []].flat().map(String).filter(Boolean); // a list, or the text of a single one
   return {
     id: note.id,
     type: note.type,
