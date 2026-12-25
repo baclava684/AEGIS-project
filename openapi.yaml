@@ -1217,7 +1217,7 @@ paths:
         "401": { description: "Authentification requise" }
         "403": { description: "write:analyses scope required" }
         "404": { description: "Ordre introuvable" }
-        "409": { description: "Order already completed" }
+        "409": { description: "Order already completed, or its session has opened (PAPER_SESSION_OPENED)" }
   /api/v1/paper/process:
     post:
       summary: "Process pending closed sessions (idempotent)"

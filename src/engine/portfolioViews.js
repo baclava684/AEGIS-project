@@ -1,4 +1,4 @@
-import { lastFinalDate, openPortfolio, portfolioReport, portfolioView } from '../paper/engine.js';
+import { lastFinalDate, openPortfolio, openedSession, portfolioReport, portfolioView } from '../paper/engine.js';
 import { currentPolicy, POLICY_FIELDS } from '../risk/policy.js';
 import { correlationMatrix, stressPortfolio } from '../risk/stress.js';
 import { defaultTickers } from './intelligence/engine.js';
@@ -8,11 +8,12 @@ const ORDER_FIELDS = 'id, client_order_id, ticker, side, type, quantity, filled_
 const SIMULATION = Object.freeze({ mode: 'simulation', live_trading: false });
 
 /** Latest orders of the open portfolio, newest first. */
-export function paperOrders(db, { limit, offset = 0 }) {
+export function paperOrders(db, { limit, offset = 0, now = new Date() }) {
   const pf = openPortfolio(db);
   if (!pf) return { total: 0, limit, offset, orders: [] };
   return { total: db.prepare('SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ?').get(pf.id).c, limit, offset,
-    orders: db.prepare(`SELECT ${ORDER_FIELDS} FROM paper_orders WHERE portfolio_id = ? ORDER BY created DESC, rowid DESC LIMIT ? OFFSET ?`).all(pf.id, limit, offset) };
+    orders: db.prepare(`SELECT ${ORDER_FIELDS} FROM paper_orders WHERE portfolio_id = ? ORDER BY created DESC, rowid DESC LIMIT ? OFFSET ?`).all(pf.id, limit, offset)
+      .map((order) => ({ ...order, opened_session: openedSession(db, { ...order, portfolio_id: pf.id }, now) })) };
 }
 
 export const paperPortfolio = (db, options) => ({ ...SIMULATION, portfolio: portfolioReport(db, options) });
