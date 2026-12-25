@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { companyNotes, dividendEvents, openForecasts } from '../src/mcp/readings.js';
+import { companyNotes, dividendEvents, notesRead, openForecasts } from '../src/mcp/readings.js';
 import { addCompany, freshDb } from './helpers/market-fixture.js';
 
 const day = (n) => new Date(Date.UTC(2026, 0, 5 + n)).toISOString().slice(0, 10);
@@ -56,4 +56,10 @@ test('MCP: a note keeps its text and what finds it again, once', () => {
   const context = companyNotes({ ticker: 'AIR.PA', total_related_notes: 1, lessons: [note, { ...note, meta: undefined }] });
   assert.deepEqual(context.lessons[0], { id: 'n', path: 'a/n.md', type: 'lesson', status: 'active', updated: 'u', links: ['AIR.PA'], tags: ['t'], human_notes: 'mine', excerpt: 'text' });
   assert.deepEqual([context.lessons[1].tags, context.counts, context.total_related_notes], [[], { lessons: 1 + 1 }, 1]);
+});
+
+test('MCP: a forecast says how many notes it read, never their text', () => {
+  const note = { id: 'n', human_notes: 'private', excerpt: 'text' };
+  const context = { ticker: 'AIR.PA', vault_path: '/home/someone/vault', read_at: 'now', total_related_notes: 14, lessons: Array.from({ length: 12 }, () => note), recent_news: [] };
+  assert.deepEqual(notesRead(context), { read_at: 'now', total_related_notes: 14, counts: { lessons: 12, recent_news: 0 } });
 });

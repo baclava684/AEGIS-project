@@ -55,8 +55,11 @@ test('A key that may start an analysis but not read the notes does not receive t
     const res = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/companies/AIR.PA/analyze`, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(res.status, 201);
     assert.equal((await res.text()).includes(secret), seen, `HTTP, ${scopes}`);
-    const answer = await invokeMcpTool({ toolName: 'run_forecast', args: { ticker: 'AIR.PA' }, principal: ctx.security.verifyApiKey(key), ctx });
-    assert.equal(JSON.stringify(answer).includes(secret), seen, `MCP, ${scopes}`);
-    assert.ok(answer.forecast.p50 > 0);
+    const call = (toolName) => invokeMcpTool({ toolName, args: { ticker: 'AIR.PA' }, principal: ctx.security.verifyApiKey(key), ctx });
+    const answer = await call('run_forecast');
+    assert.equal(JSON.stringify(answer).includes(secret), false, `MCP, ${scopes}: a forecast only says how many notes it read`);
+    assert.ok(answer.forecast.p50 > 0 && answer.vaultContext.total_related_notes > 0);
+    if (seen) assert.ok(JSON.stringify(await call('get_company_context')).includes(secret), 'the tool of the notes gives them to a key that may read them');
+    else await assert.rejects(call('get_company_context'), { statusCode: 403 });
   }
 });

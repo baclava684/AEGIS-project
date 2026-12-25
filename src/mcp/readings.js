@@ -46,3 +46,8 @@ export function companyNotes(context) {
   const light = ({ id, path, type, status, updated, links, meta, human_notes: human, excerpt }) => ({ id, path, type, status, updated, links, tags: meta?.tags ?? [], human_notes: human, excerpt });
   return Object.fromEntries(Object.entries(latestNotes(context)).map(([key, value]) => [key, Array.isArray(value) ? value.map(light) : value]));
 }
+
+/** What a forecast read before being made: how many notes of each kind. Their text needs another right (`read:vault`), and weighed ten times the forecast itself. */
+export function notesRead(context) {
+  return { read_at: context.read_at, total_related_notes: context.total_related_notes, counts: latestNotes(context).counts };
+}
