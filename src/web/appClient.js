@@ -1137,6 +1137,7 @@
 
   /** Matrice de corrélation : deux teintes, milieu neutre ; la valeur est écrite dans chaque case. */
   function correlationHeat({ tickers, matrix }, label) {
+    if (!matrix.some((row, i) => row.some((v, j) => i !== j && num(v) !== null))) return emptyState(t('market.correlationNone'));
     const cell = (v, i, j) => {
       if (i === j) return `<td class="t-low">1</td>`;
       if (num(v) === null) return `<td class="t-low" title="${t('kind.missing')}">${t('common.dash')}</td>`;

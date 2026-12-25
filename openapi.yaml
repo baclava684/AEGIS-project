@@ -941,7 +941,7 @@ paths:
   /api/v1/charts/{ticker}:
     get:
       summary: OHLC candlestick series + technical indicators (SMA, EMA, RSI, MACD, Bollinger)
-      description: Public read. Eligible local prices take priority; otherwise explicit mode=demo fallback (demo prices excluded from research). Descriptive indicators aligned on sessions (null during warm-up), never a forecast.
+      description: Public read. Eligible local prices take priority; otherwise explicit mode=demo fallback (demo prices excluded from research), or mode=empty without any price. Descriptive indicators aligned on sessions (null during warm-up), never a forecast.
       parameters:
         - name: ticker
           in: path

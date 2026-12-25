@@ -5,7 +5,8 @@
  * Règles de provenance :
  * - Priorité aux cours « éligibles » (marqueurs d'exclusion absents, cf. sourcePolicy) ;
  * - à défaut, repli explicite sur les cours de démonstration avec `mode: 'demo'`
- *   et un avertissement — aucune donnée fictive n'est présentée comme réelle ;
+ *   et un avertissement — aucune donnée fictive n'est présentée comme réelle, ni l'inverse ;
+ * - sans aucun cours, `mode: 'empty'` ;
  * - les indicateurs sont descriptifs (visualisation), jamais une prévision.
  */
 import { isUntrustedSource } from './marketQuotes.js';
@@ -65,16 +66,15 @@ export function buildChartSeries(db, rawTicker, { sessions = CHART_SESSIONS.defa
   let mode;
   let chosen;
   let excluded = 0;
-  if (eligible.length >= 2) {
+  if (eligible.length) {
     mode = 'eligible';
     chosen = eligible;
     excluded = rows.length - eligible.length;
     if (excluded > 0) warnings.push(`${excluded} ineligible quotes discarded (demo or uncertain provenance).`);
   } else {
-    mode = 'demo';
     chosen = rows.filter((r) => finite(r.close) && r.close > 0);
-    warnings.push('No eligible quote: showing demo quotes, excluded from research and calibration.');
-    if (chosen.length === 0) warnings.push('No quote available for this stock.');
+    mode = chosen.length ? 'demo' : 'empty';
+    warnings.push(chosen.length ? 'No eligible quote: showing demo quotes, excluded from research and calibration.' : 'No quote available for this stock.');
   }
   // Les lignes sont en ordre décroissant : on garde les `sessions` plus récentes, plus
   // l'amorçage des indicateurs, puis on remonte.
@@ -124,7 +124,7 @@ export function buildChartSeries(db, rawTicker, { sessions = CHART_SESSIONS.defa
     meta: {
       first_date: candles[0]?.date ?? null,
       last_date: candles[candles.length - 1]?.date ?? null,
-      source: mode === 'eligible' ? 'local eligible quotes' : 'demo quotes',
+      source: { eligible: 'local eligible quotes', demo: 'demo quotes', empty: null }[mode],
       excluded_rows: excluded,
       indicator_warmup_sessions: warmup,
       computed_at: new Date().toISOString(),
