@@ -95,6 +95,17 @@ analyze prices to choose the direction of the correction.
 - The time zone is valid only if Yahoo provides `exchangeTimezoneName`; without it, the date stays
   in UTC.
 
+## A close that its own session contradicts (2026-12-25)
+
+One case is not left to a human, because it needs no interpretation: a close more than 10 % below the lowest price of its session, or above the highest (`contradictsItsSession`,
+`src/engine/marketQuotes.js`). On 1,206,217 real sessions of 527 stocks, seven are 55 % to 99.99 % away and all the others less than 2 % (closing auction, rounding).
+
+- Such a close is **not recorded**, by any source: the session stays unknown, as when the source leaves it empty, and the next source is asked. An import file that holds one is refused.
+- One that AEGIS recorded before is **taken out** at the next daily collection. A price imported by the person is left as it is.
+- Each one is written in the journal, with its date, its close and the prices of the session. The source is asked again each day: a corrected close is recorded.
+
+What was done with such a price before (a forecast judged, a simulated trade, an alert) is not rewritten.
+
 ## A split, seen by the daily collection
 
 These checks only flag. Since [ADR-041](adr/041-stock-splits.md), the collection also recognises a change of the past prices, reads the whole history again, and applies an

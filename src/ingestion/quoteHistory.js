@@ -8,7 +8,7 @@
  * source nommée au moins une heure après la clôture de la place (règle `hasVerifiedClose`). Elle n'est
  * jamais apposée sur la séance en cours ni sur une source de démonstration.
  */
-import { addCalendarDays, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { addCalendarDays, contradictsItsSession, exchangeOf, hasVerifiedClose, isUntrustedSource, isValidCivilDate, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
 import { closeBefore, currencyUnit, dividendInMajorUnit, quotedInSubunit } from './currencyUnits.js';
@@ -183,6 +183,17 @@ export async function fetchQuoteHistory({ ticker, range = '1mo', fetchText, fetc
   throw new Error(`History unavailable for ${ticker} (${errors.join(', ')}).`);
 }
 
+/**
+ * Closes that AEGIS stored from its sources and that their own session contradicts: taken out, as if the source had given none. A single one, divided by a hundred, takes the volatility
+ * of a stock from 27 % to 1,352 % a year, sets alerts off and can value or trade a simulated position at that price. The source is asked again each day, and may have corrected it.
+ * @returns {Array<{ date: string, close: number, low: number, high: number }>}
+ */
+export function dropContradictedCloses(db, ticker) {
+  const rows = db.prepare("SELECT id, date, close, low, high FROM quotes_daily WHERE ticker = ? AND high > 0 AND low > 0 AND (close < low OR close > high) AND substr(source, 1, 7) = 'quotes_'").all(ticker).filter(contradictsItsSession);
+  const remove = db.prepare('DELETE FROM quotes_daily WHERE id = ?');
+  return rows.map(({ id, ...bar }) => { remove.run(id); return bar; });
+}
+
 /** No exchange that AEGIS follows closes for so long: beyond, sessions are missing. */
 const LONGEST_CLOSURE_DAYS = 10;
 
@@ -222,7 +233,7 @@ export function persistQuoteHistory(db, bars, { now = new Date(), alsoWrite = nu
   db.exec('BEGIN');
   try {
     for (const bar of bars || []) {
-      if (!bar?.ticker || !isValidCivilDate(bar.date) || !Number.isFinite(bar.close) || bar.close <= 0) continue;
+      if (!bar?.ticker || !isValidCivilDate(bar.date) || !Number.isFinite(bar.close) || bar.close <= 0 || contradictsItsSession(bar)) continue;
       const row = attestClose(bar, { now });
       if (row.close_verified_at) attested += 1;
       stmt.run(`q_${row.ticker}_${row.date}`, row.ticker, row.date, row.open ?? null, row.high ?? null, row.low ?? null, row.close,
