@@ -13,7 +13,7 @@ import {
 import { summarizeBinaryCalibration } from './calibration.js';
 import { recalibrateLayerWeights } from './recalibration.js';
 import { forecastError } from './forecastError.js';
-import { priceInSharesOf } from './stockSplits.js';
+import { priceInSharesOfForecast } from './stockSplits.js';
 import { partAtFault } from './partAtFault.js';
 import { attestedForecasts, resolvedForecasts } from './resolvedForecasts.js';
 import { readable } from './readable.js';
@@ -40,7 +40,7 @@ export async function resolveForecast(db, vault, forecastId, outcomePrice, { res
   const givenPrice = assertOutcomePrice(outcomePrice);
   const fc = db.prepare('SELECT * FROM forecasts WHERE id = ?').get(forecastId);
   if (!fc) throw httpError(404, `Forecast not found: ${forecastId}`);
-  const price = priceInSharesOf(db, fc.ticker, fc.issued_at, givenPrice);
+  const price = priceInSharesOfForecast(db, fc, givenPrice);
   if (fc.status !== 'open') {
     const vaultQueued = await replayForecastLessons(db, vault, forecastId);
     const outcomeVerified = hasVerifiedOutcome(fc, { timezone });

@@ -29,12 +29,40 @@ export function recordSplit(db, { ticker, date, ratio, source, at }) {
 }
 
 /**
- * A price of today in the shares of an earlier day. A published forecast is never rewritten: the price that judges it is brought back to its shares.
- * @param {string} since day on which the forecast was made
+ * A price of today in the shares of an earlier day, for a price that someone read on the market that day (a message).
+ * @param {string} since day on which the price was read
  */
 export function priceInSharesOf(db, ticker, since, price) {
   const rows = db.prepare('SELECT ratio FROM stock_splits WHERE ticker = ? AND ex_date > ?').all(ticker, String(since).slice(0, 10));
   return rows.length ? Number(rows.reduce((value, row) => value * row.ratio, price).toFixed(6)) : price;
+}
+
+const productOf = (rows) => rows.reduce((product, row) => product * row.ratio, 1);
+
+/**
+ * How many shares of today one share of a published forecast is worth.
+ * - Made after a split was recorded: nothing to convert, since the record rewrote every stored price at once.
+ * - Made before the day on which the split takes effect: in the old shares.
+ * - Made between the two, on the very day most often: a live price was already in the new shares, a stored one still in the old ones. The dates cannot tell, the reference price
+ *   of the forecast does: it is near the price of that day in one of the two units.
+ * @param {{ ticker: string, issued_at: string, reference_price?: number | null }} forecast
+ */
+export function sharesSince(db, { ticker, issued_at: issuedAt, reference_price: reference }) {
+  const rows = db.prepare('SELECT ex_date, ratio FROM stock_splits WHERE ticker = ? AND julianday(detected_at) > julianday(?)').all(ticker, issuedAt);
+  const day = String(issuedAt).slice(0, 10);
+  const before = productOf(rows.filter((row) => row.ex_date > day));
+  const unsure = productOf(rows.filter((row) => row.ex_date <= day));
+  if (unsure === 1) return before;
+  const close = db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, day)?.close;
+  if (!close || !(Number(reference) > 0)) return before * unsure;
+  const seen = Math.log(Number(reference) / (close * before));
+  return Math.abs(seen) < Math.abs(seen - Math.log(unsure)) ? before : before * unsure;
+}
+
+/** A price of today in the shares of a published forecast, which is never rewritten. */
+export function priceInSharesOfForecast(db, forecast, price) {
+  const shares = sharesSince(db, forecast);
+  return shares === 1 ? price : Number((price * shares).toFixed(6));
 }
 
 /** An amount per share published on a day (`from`), in the shares of a later day (`to`): after a split of 10 for 1, 12 per share is 1.2. */

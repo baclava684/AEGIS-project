@@ -4,6 +4,7 @@ import { runModule } from './contract.js';
 import { createDefaultRegistry } from './modules.js';
 import { DECISION_POLICY, decide } from './decision.js';
 import { isUntrustedSource } from '../marketQuotes.js';
+import { sharesSince } from '../stockSplits.js';
 import { evaluateOrder } from '../../risk/engine.js';
 import { currentPolicy } from '../../risk/policy.js';
 import { annualVolatilityPct, loadBars, marketFacts, returnsOf } from '../../risk/marketFacts.js';
@@ -40,6 +41,12 @@ function macroAt(db, asOf) {
 
 const eligible = (rows) => rows.filter((r) => !isUntrustedSource(r.source));
 
+/** The forecast in the shares of today, like the price it is compared with. The published forecast is not rewritten. */
+function inSharesOfToday(db, ticker, forecast) {
+  const shares = forecast ? sharesSince(db, { ...forecast, ticker }) : 1;
+  return shares === 1 ? forecast : { ...forecast, p10: forecast.p10 / shares, p50: forecast.p50 / shares, p90: forecast.p90 / shares, split_ratio: shares };
+}
+
 export function defaultTickers(db) {
   return db.prepare(`SELECT ticker FROM companies WHERE watchlist = 1 UNION
     SELECT p.ticker FROM paper_positions p JOIN paper_portfolios f ON f.id = p.portfolio_id WHERE f.archived_at IS NULL ORDER BY 1`).all().map((r) => r.ticker);
@@ -61,7 +68,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
 
   const decisions = (tickers || defaultTickers(db)).map((ticker) => {
     const bars = loadBars(db, ticker, { asOf, limit: 760 }).filter((b) => !isUntrustedSource(b.source));
-    const forecasts = eligible(db.prepare("SELECT id, issued_at, target_date, horizon, p10, p50, p90, source FROM forecasts WHERE ticker = ? AND status = 'open' AND target_date > ? ORDER BY issued_at DESC LIMIT 5").all(ticker, asOf));
+    const forecasts = eligible(db.prepare("SELECT id, issued_at, target_date, horizon, reference_price, p10, p50, p90, source FROM forecasts WHERE ticker = ? AND status = 'open' AND target_date > ? ORDER BY issued_at DESC LIMIT 5").all(ticker, asOf));
     const ctx = {
       ticker, asOf, currency: db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(ticker)?.currency ?? null, bars, returns: returnsOf(bars), regime, crossSection: cross, macro, marketReturns, validation, policy: DECISION_POLICY,
       held: held.filter((h) => h.ticker !== ticker), forecast: forecasts[0] || null,
@@ -77,7 +84,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
       const verdict = quantity > 0 ? evaluateOrder({ policy: riskPolicy, portfolio: view, order: { ticker, side: 'buy', quantity }, market: facts }) : { breaches: [{ rule: 'order_size', observed: null, limit: riskPolicy.max_order_pct }] };
       risk = { protection: view.protection, policy_version: version, breaches: verdict.breaches };
     }
-    return decide({ ticker, asOf, modules, weights, forecast: ctx.forecast, facts, risk, costs: { feeBps: riskPolicy.fee_bps, slippageBps: riskPolicy.slippage_bps, taxBps: facts.purchase_tax_bps }, regimeUncertainty: regime.uncertainty });
+    return decide({ ticker, asOf, modules, weights, forecast: inSharesOfToday(db, ticker, ctx.forecast), facts, risk, costs: { feeBps: riskPolicy.fee_bps, slippageBps: riskPolicy.slippage_bps, taxBps: facts.purchase_tax_bps }, regimeUncertainty: regime.uncertainty });
   });
   return { as_of: asOf, regime, decisions, cross_section: cross ? { size: cross.size } : null };
 }

@@ -416,6 +416,7 @@ const ROWS = [
   ['decision.scenarios', 'Scénarios de prix', 'Price scenarios'],
   ['decision.taxNote', 'Taxe d’achat comprise : {tax} %.', 'Purchase tax included: {tax} %.'],
   ['decision.scenariosNote', 'Prévision émise le {issued}, échéance {target}. Frais aller-retour estimés : {costs} %.', 'Forecast issued {issued}, target {target}. Estimated round-trip costs: {costs} %.'],
+  ['decision.splitNote', 'Les prix sont convertis en actions d’aujourd’hui : l’action a été divisée depuis.', 'The prices are converted into the shares of today: the stock has been split since.'],
   ['decision.scenario.adverse', 'Défavorable (P10)', 'Adverse (P10)'],
   ['decision.scenario.central', 'Central (P50)', 'Central (P50)'],
   ['decision.scenario.favourable', 'Favorable (P90)', 'Favourable (P90)'],
