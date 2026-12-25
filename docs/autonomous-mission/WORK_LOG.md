@@ -342,3 +342,5 @@
 - to 20:40 The track record reads the replayed forecasts once: same answers to the byte, 154 → 105 ms (`improvement/performance-track-record`).
 - 20:41 filings.xbrl.org still cuts the connections (3 of 3) and GDELT still answers 429 from here.
 - 20:41 to 20:45 The guide followed to the letter on a new clone of `main` (`3119a48`), as a new user: demo page after 3 s, administrator key, readiness check, backup, import, study, command line. One command failed as written, the restore of a backup; `status` and `forecasts` of the command line gave different numbers on the demo. Both corrected on `improvement/reliability-restore-command` (test 301). The loading of real data (`bootstrap:real`) is running.
+- 20:47 PR 246 merged (`d1b25fb`).
+- 20:47 to 20:52 The 33 pages timed on the real database, against the version of 23 December: slowest page 2,705 → 960 ms (data), market movers 2,201 → 606 ms, median 218 → 227 ms, no block of the page beyond 124 ms.

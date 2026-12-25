@@ -190,3 +190,19 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `8f35f1f` | testing-random-portfolios | 1693 | 1692 | 1 | 0 |
 | `6b6a355` | data-own-properties | 1697 | 1696 | 1 | 0 |
 | `2a3f905` | data-own-properties, corrected after its review | 1698 | 1697 | 1 | 0 |
+| `2dfcecd` | performance-track-record | 1698 | 1697 | 1 | 0 |
+| `fc39fed` | reliability-restore-command (first two commits) | 1699 | 1698 | 1 | 0 |
+
+### Speed against the first day, 25 December, 20:35 to 20:50 UTC
+
+Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed forecasts), same computer, one after the other.
+
+| Measure | `eebdd56`, 23 December | `6b6a355` to `9573e30`, 25 December |
+|---|---|---|
+| 68 readings of the API, sum of the medians | 5,269 ms | 1,366 ms |
+| The same, sum of the first calls | 5,325 ms | 1,633 ms |
+| Slowest reading (data quality) | 2,665 ms | 455 ms |
+| Memory of the server after them | 576 MB | 435 MB |
+| Server ready | 1,303 ms | 1,203 ms |
+| 33 pages, median | 218 ms | 227 ms |
+| 33 pages, slowest | 2,705 ms | 960 ms |
