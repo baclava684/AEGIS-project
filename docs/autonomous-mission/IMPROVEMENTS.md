@@ -127,3 +127,4 @@
 | Tests | The calculations that matter are held to exact values; `npm run check:mutants` measures it | Errors noticed in six files, out of 587 tried: 350 before, 532 now. Risk 122 → 177 of 192, market measures 55 → 86 of 93, decisions 93 → 168 of 187, splits 32 → 44 of 54, accounts 20 → 27 of 27, taxes 28 → 30 of 34 | 202 |
 | Simulation | Orders sent at the same instant are served in the order of arrival, no longer at random | The same test failed 2 times out of 6 before, never after. Errors noticed by the tests: engine 285 → 362 of 446, execution 91 → 143 of 170 | 203 |
 | Forecasts, research | A register of more than 125,000 judged forecasts, and folds of 300 stocks over ten years, are read to the end | Failure reproduced, then passes. Check of a fold: 214 → 13 ms for 48 stocks over ten years | 204 |
+| Developer experience | A run of the tests has a temporary folder of its own and removes it | Folders left by a full run: 39 → 0 | 205 |
