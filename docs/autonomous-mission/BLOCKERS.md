@@ -8,4 +8,4 @@
 | GDELT (429) and filings.xbrl.org (no answer) on 2026-12-23 | To try again later |
 | BIS (503) and one feed of the AMF (503), from GitHub too | Not confirmed. To be tried on the computer of the owner |
 | amf-france.org (register and feed) answers 503 to GitHub; the feed also from here | To be tried on the computer of the owner |
-- 25 December, 02:37: merge of PR 198 refused by the automatic permission check of the environment. It needs the owner's word.
+- 25 December, 02:37: merge of PR 198 refused by the automatic permission check of the environment. It needs the owner's word. Lifted: the owner asked for the merge at 03:51.

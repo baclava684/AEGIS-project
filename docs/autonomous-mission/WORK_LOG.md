@@ -207,3 +207,5 @@
 - 02:42 to 02:46 The command line tried for the first time as a user would: `aegis report` never showed anything, and the assistant did not understand "Airbus", nor "3 months", nor "without Airbus". Branch `improvement/frontend-assistant-names`.
 - 02:48 PR 197 delivered. 02:52 PR 199 opened, after the full run and the browser checks.
 - 02:57 PR 199 merged.
+- 03:01 PR 199 delivered.
+- 03:51 The owner asked for the merge of PR 198. Joined with `main` without a conflict, checks under way.
