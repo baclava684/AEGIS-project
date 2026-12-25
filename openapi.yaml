@@ -1083,7 +1083,7 @@ paths:
   /api/v1/command-center:
     get:
       summary: "Summary of the complete system state"
-      description: "Simulation only (`mode: simulation`, `live_trading: false`). An item never computed is null."
+      description: "Simulation only (`mode: simulation`, `live_trading: false`). An item never computed is null. `system.exchanges` says whether the exchanges of the followed stocks are open, why not (`closed_for`: hours, weekend, holiday) and when that changes (`changes_at`)."
       responses:
         "200": { description: "{ system, alerts, regime, decisions, portfolio, risk, models }" }
   /api/v1/regime:
