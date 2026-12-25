@@ -11,3 +11,4 @@
 - 25 December, 02:37: merge of PR 198 refused by the automatic permission check of the environment. It needs the owner's word. Lifted: the owner asked for the merge at 03:51.
 - Before every commit in a folder of work: `git diff --cached --stat` (against the last commit, not `origin/main`, which can have moved on). A branch moved from elsewhere leaves old files behind, and the next commit undoes `main` (happened twice in this mission, caught both times before a merge).
 - After any change of `src/engine/`, run tests 147 to 149 (recorded answers) before pushing: they take twenty seconds, the full run that would find it takes five minutes.
+- After any change of a page (`src/web/client/`), run `tests/12-spa-pages.test.js` and `tests/78-repo-hygiene.test.js` (it forbids French text outside `t()`).
