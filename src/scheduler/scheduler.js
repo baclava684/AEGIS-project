@@ -772,7 +772,8 @@ export class JobScheduler {
     try {
       const report = recordJobHealthEvents(this.db, run);
       if (this.config?.enableAlertWebhooks && report.new_events.length) {
-        await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl });
+        // A few seconds at most: this one is waited for outside the time limit of the job.
+        await dispatchAlertWebhooks({ db: this.db, config: this.config, events: report.new_events, fetchImpl: this.fetchImpl, budgetMs: 5_000 });
       }
       return report;
     } catch (err) {
