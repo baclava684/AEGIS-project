@@ -1,6 +1,7 @@
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
 import { filingCurrency, isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 import { inSharesOf } from './stockSplits.js';
+import { provider } from './yearBefore.js';
 
 /**
  * Dividendes (cahier des charges §5.4) : calendrier et rendement glissant **descriptifs**.
@@ -127,22 +128,34 @@ export function trailingEps(rows, asOf) {
   return { value: last4.reduce((sum, r) => sum + r.eps, 0), reason: null, periods: last4.map((r) => r.period), published_through: last4[0].date_publication };
 }
 
-const FINANCIAL_YEAR = /^(?:FY\d{4}|\d{4}-FY)$/;
-/** Between two annual reports, plus the months a late one takes. */
+const FINANCIAL_YEAR = /^(?:FY(\d{4})|(\d{4})-FY)$/;
+const financialYear = (period) => { const found = FINANCIAL_YEAR.exec(String(period || '')); return found ? Number(found[1] ?? found[2]) : null; };
+/** Between two annual reports, plus the months a late one takes; and the same between two quarterly ones. */
 const FINANCIAL_YEAR_MAX_AGE_DAYS = 460;
+const QUARTERS_MAX_AGE_DAYS = 200;
 
 /**
- * EPS of twelve months: the last four quarters when all of them are published, else the last financial year. A European company often publishes one year at a time, and an
- * American one gives its fourth quarter only inside the annual report: without the second rule, almost no company would have a payout ratio.
+ * EPS of twelve months: the last four quarters when one provider gives all of them, else the last financial year. A European company often publishes one year at a time, and
+ * an American one gives its fourth quarter only inside the annual report: without the second rule, almost no company would have a payout ratio.
  */
 export function yearlyEps(rows, asOf) {
   const quarters = trailingEps(rows, asOf);
-  if (quarters.value !== null) return { ...quarters, basis: 'last_4_quarters' };
-  const year = rows.filter((r) => r.date_publication <= asOf && isEligibleIntelligenceSource(r.source) && FINANCIAL_YEAR.test(r.period) && daysBetween(r.date_publication, asOf) <= FINANCIAL_YEAR_MAX_AGE_DAYS)
-    .sort((a, b) => b.date_publication.localeCompare(a.date_publication))[0];
-  if (!year) return { ...quarters, basis: null };
+  const sources = new Set(rows.filter((r) => quarters.periods.includes(r.period)).map(provider));
+  if (quarters.value !== null && sources.size === 1 && daysBetween(quarters.published_through, asOf) <= QUARTERS_MAX_AGE_DAYS) return { ...quarters, basis: 'last_4_quarters' };
+  // The latest year, not the latest publication: an old year can be published again.
+  const year = rows.filter((r) => r.date_publication <= asOf && isEligibleIntelligenceSource(r.source) && financialYear(r.period) && daysBetween(r.date_publication, asOf) <= FINANCIAL_YEAR_MAX_AGE_DAYS)
+    .sort((a, b) => financialYear(b.period) - financialYear(a.period) || b.date_publication.localeCompare(a.date_publication))[0];
+  if (!year) return { value: null, reason: quarters.reason ?? 'quarters_not_usable', periods: quarters.periods, basis: null };
   const found = Number.isFinite(year.eps);
   return { value: found ? year.eps : null, reason: found ? null : 'missing_eps', periods: [year.period], published_through: year.date_publication, basis: 'last_financial_year' };
+}
+
+/** `yearlyEps` of a company, in the shares of today; `declared`: the currencies that its filings give, `null` for a source that gives none. */
+export function epsOfTwelveMonths(db, ticker, asOf) {
+  const rows = db.prepare('SELECT period, date_publication, eps, source FROM earnings WHERE ticker = ?').all(ticker)
+    .map((r) => (Number.isFinite(r.eps) ? { ...r, eps: inSharesOf(db, ticker, { value: r.eps, from: r.date_publication }) } : r));
+  const eps = yearlyEps(rows, asOf);
+  return { ...eps, declared: [...new Set(rows.filter((r) => eps.periods.includes(r.period)).map((r) => filingCurrency(r.source)))] };
 }
 
 function validateCommon({ asOf, country, currency, ticker, limit, offset }) {
@@ -236,9 +249,8 @@ export function listDividendEvents(db, {
  * Calculé seulement si le rendement l'est (mêmes versements, même devise de versement que la cotation) et si le BPA est dans cette devise :
  * TotalEnergies publie en dollars et verse des euros, les diviser l'un par l'autre ne voudrait rien dire.
  */
-function sustainabilityFor(trailingSum, earningsRows, asOf, yieldReason, currency) {
-  const eps = yearlyEps(earningsRows, asOf);
-  const declared = [...new Set(earningsRows.filter((r) => eps.periods.includes(r.period)).map((r) => filingCurrency(r.source)))];
+function sustainabilityFor(trailingSum, eps, yieldReason, currency) {
+  const { declared } = eps;
   const other = declared.find((code) => code !== null && code !== currency);
   const base = {
     trailing_eps: eps.value, eps_basis: eps.basis, eps_periods: eps.periods, eps_published_through: eps.published_through ?? null, eps_currency: other ?? currency,
@@ -276,7 +288,6 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
   const firstStmt = db.prepare(`SELECT MIN(ex_date) AS first FROM dividends
     WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND aegis_source_eligible(source) = 1 AND amount > 0`);
   const ineligibleStmt = db.prepare(`SELECT COUNT(*) AS n FROM dividends WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND aegis_source_eligible(source) = 0`);
-  const earningsStmt = db.prepare('SELECT period, date_publication, eps, source FROM earnings WHERE ticker = ?');
   const quoteStmt = db.prepare(`SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily
     WHERE ticker = ? AND date <= ? AND aegis_source_eligible(source) = 1 AND close > 0 ORDER BY date DESC LIMIT 1`);
   let excludedIneligible = 0;
@@ -334,8 +345,7 @@ export function computeDividendYields(db, { asOf = new Date().toISOString().slic
       },
       observed_frequency: frequency,
       flags,
-      sustainability: sustainabilityFor(trailingSum, earningsStmt.all(company.ticker)
-        .map((r) => (Number.isFinite(r.eps) ? { ...r, eps: inSharesOf(db, company.ticker, { value: r.eps, from: r.date_publication }) } : r)), asOf, reason, company.currency),
+      sustainability: sustainabilityFor(trailingSum, epsOfTwelveMonths(db, company.ticker, asOf), reason, company.currency),
     });
   }
   const ranked = rows.filter((r) => r.yield_pct !== null).sort((a, b) => b.yield_pct - a.yield_pct || a.ticker.localeCompare(b.ticker));

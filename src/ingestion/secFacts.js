@@ -134,6 +134,9 @@ function pickFactsByPeriod(factsRoot, tagList, { unitMatches, ends, instant = fa
   return out;
 }
 
+/** The currency of the accounts goes with their source, as for the European filings (`filingCurrency`). */
+const sourceIn = (currency) => ['sec_edgar:companyfacts', ...(currency ? [currency] : [])].join(':');
+
 /**
  * Transforme une réponse `companyfacts` JSON en lignes compatibles avec la table `earnings`.
  * Limite aux `maxPeriods` périodes les plus récentes.
@@ -213,7 +216,7 @@ export function parseSecCompanyFacts(payload, ticker, { maxPeriods = 16 } = {}) 
       net_debt: netDebt !== null && Number.isFinite(netDebt) ? netDebt : null,
       per: null,
       ebit_margin_pct: ebitMarginPct,
-      source: 'sec_edgar:companyfacts',
+      source: sourceIn(currency),
     });
   }
   return rows;
