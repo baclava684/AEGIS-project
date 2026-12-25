@@ -226,3 +226,10 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 
 - Source: `developers/resources/webhook.mdx`, `resources/message.mdx` and `topics/rate-limits.mdx` of the public repository `discord/discord-api-docs`. Up to ten embeds and 6,000 characters for a message; `Retry-After` in seconds; limits not to be written in a program; addresses that send 10,000 refused requests in ten minutes are restricted for a time.
 - Adopted: a table of what waits to be sent, emptied once the message is accepted ("outbox"). Rejected: a library of queues, for one table and one loop.
+
+### Real data as a test (25 December)
+
+- Running the project's own checks on the 1.2 million real sessions already collected found in a few minutes what 1,600 tests with made-up data could not: a close outside its own session, and dividends of a quarter of the price.
+- Two older tests held impossible sessions by accident (a close of 140 between 99 and 102): made-up data hides this kind of defect.
+- Noted, not done: features and volatility computed on prices adjusted for dividends (`adj_close` is stored). To be measured by the replay before any change.
+- Noted, not done: the texts of both languages are sent with each page (94,633 bytes compressed, of 193,261). A file kept by the browser would avoid it, but AEGIS runs mostly on the computer of the person.

@@ -162,4 +162,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [227](https://github.com/baclava684/AEGIS-project/pull/227) | A drive that fills up is announced before, and named when it is full | Merged 15:40 (`187ce8c`) from the account of the owner, delivered |
 | [228](https://github.com/baclava684/AEGIS-project/pull/228) | Pages that can be read on paper | Merged 15:50 (`55e04c1`) |
 | [229](https://github.com/baclava684/AEGIS-project/pull/229) | A first visit downloads 11 KB less: the comments stay in the sources | Merged 15:40, with 227 which contained it |
-| [230](https://github.com/baclava684/AEGIS-project/pull/230) | Without a mouse: what is reached is seen, and a page drawn again keeps its place | Open, merged as soon as its checks are green |
+| [230](https://github.com/baclava684/AEGIS-project/pull/230) | Without a mouse: what is reached is seen, and a page drawn again keeps its place | Merged 16:00 (`940516d`) |
+| [231](https://github.com/baclava684/AEGIS-project/pull/231) | A source is shown by its name, not by its code | Merged 16:08 (`5258a4a`) |
