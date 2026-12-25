@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, isAbandonedLock, isLockFromHere, newLock, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
-import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
+import { MANAGED_PROPERTIES, autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
 import { AI_NOTE_TYPE } from './noteNames.js';
 import { COMPANY_INDEX_ID, NOTE_SECTIONS, readVaultSource } from './dbNotes.js';
 import {
@@ -98,7 +98,8 @@ function serializeYamlValue(val) {
   return s;
 }
 
-export function buildFrontmatter(meta) {
+/** @param {object} meta @param {string[]} [own] lines of the user (`ownProperties`), written back as they were */
+export function buildFrontmatter(meta, own = []) {
   const orderedKeys = [
     'id', 'type', 'ticker', 'created', 'updated', 'source',
     'status', 'confidence', 'links', 'tags', 'schema_version', 'generated_by', 'hash',
@@ -112,32 +113,117 @@ export function buildFrontmatter(meta) {
     if (orderedKeys.includes(k) || v === undefined) continue;
     lines.push(`${k}: ${serializeYamlValue(v)}`);
   }
-  lines.push('---');
-  return lines.join('\n');
+  return lines.concat(own, '---').join('\n');
 }
 
-export function parseFrontmatter(markdown) {
-  const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!match) return { meta: null, body: markdown };
-  const meta = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const idx = line.indexOf(':');
-    if (idx === -1) continue;
-    const key = line.slice(0, idx).trim();
-    const rawVal = line.slice(idx + 1).trim();
-    if (rawVal === 'null') meta[key] = null;
-    else if (rawVal === 'true') meta[key] = true;
-    else if (rawVal === 'false') meta[key] = false;
-    else if (/^-?\d+(\.\d+)?$/.test(rawVal)) meta[key] = Number(rawVal);
-    else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
-      try { meta[key] = JSON.parse(rawVal); } catch { meta[key] = rawVal.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean); }
-    } else if (rawVal.startsWith('"') && rawVal.endsWith('"')) {
-      try { meta[key] = JSON.parse(rawVal); } catch { meta[key] = rawVal.slice(1, -1); }
-    } else {
-      meta[key] = rawVal;
+const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+/** Space, tab or dash: the line goes on with the property above. */
+const goesOn = (line) => { const code = line.charCodeAt(0); return code === 32 || code === 9 || code === 45; };
+
+/** Where the comment of a line begins, how many brackets it leaves open, and the commas of a list. What is between quotes counts for nothing. */
+function scan(text) {
+  const commas = []; let depth = 0; let quote = ''; let start = true;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\' && quote === '"') i += 1;
+      else if (c === quote && quote === "'" && text[i + 1] === "'") i += 1;
+      else if (c === quote) quote = '';
+    } else if (c === '#' && (i === 0 || /\s/.test(text[i - 1]))) return { end: i, depth, commas };
+    else if (start && (c === '"' || c === "'")) { quote = c; start = false; }
+    else if (c === '[' || c === '{') { depth += 1; start = true; }
+    else if (c === ']' || c === '}') depth -= 1;
+    else if (c === ',') { if (depth <= 1) commas.push(i); start = true; }
+    else if (c !== ' ' && c !== '\t') start = false;
+  }
+  return { end: text.length, depth, commas };
+}
+const withoutComment = (text) => (text.includes('#') ? text.slice(0, scan(text).end).trim() : text);
+const commentOf = (text) => (text.includes('#') ? text.slice(scan(text).end).trim() : '');
+/** Brackets that a value leaves open. Those of AEGIS are always closed on their line. */
+const leftOpen = (value) => ((value[0] === '[' && value.at(-1) === ']') || (value[0] === '{' && value.at(-1) === '}') || !'[{'.includes(value[0] ?? ' ') ? 0 : scan(value).depth);
+
+/** `key: value`, the key without its quotes. A colon inside a key is followed by neither a space nor the end of the line. */
+function splitProperty(line) {
+  const quoted = line[0] === '"' || line[0] === "'" ? /^(["'])(.*?)\1\s*:(?=\s|$)/.exec(line) : null;
+  if (quoted) return [quoted[2], line.slice(quoted[0].length).trim()];
+  let at = line.indexOf(':');
+  while (at !== -1 && at + 1 < line.length && line[at + 1] !== ' ' && line[at + 1] !== '\t') at = line.indexOf(':', at + 1);
+  if (at === -1) at = line.indexOf(':');
+  return at === -1 ? null : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
+}
+
+/** The properties of a front matter, each with its lines. A comment at the margin belongs to the list that goes on after it; otherwise it stands alone, without a key. */
+function propertiesOf(head) {
+  const list = []; let current = null; let comments = [];
+  const alone = () => { if (comments.length) list.push({ key: null, value: '', lines: comments, open: 0 }); comments = []; };
+  for (const line of head.split(/\r?\n/)) {
+    if (current && (current.open > 0 || goesOn(line) || !line.trim())) {
+      for (const comment of comments) current.lines.push(comment);
+      comments = []; current.lines.push(line);
+      if (current.open > 0) current.open += scan(line).depth;
+    } else if (line[0] === '#') comments.push(line);
+    else {
+      alone(); const property = splitProperty(line);
+      current = { key: property?.[0] ?? null, value: property?.[1] ?? '', lines: [line], open: property ? leftOpen(property[1]) : 0 };
+      list.push(current);
     }
   }
+  alone();
+  return list;
+}
+
+/** A text of a list, without its quotes. */
+function yamlItem(raw) {
+  const value = raw.trim();
+  if (/^".*"$/.test(value)) { try { return String(JSON.parse(value)); } catch { return value.slice(1, -1); } }
+  return /^'.*'$/.test(value) ? value.slice(1, -1).replaceAll("''", "'") : value;
+}
+
+function yamlList(text) {
+  try { return JSON.parse(text); } catch { /* not written by AEGIS */ }
+  const { commas } = scan(text); const last = text.endsWith(']') ? text.length - 1 : text.length;
+  return [0, ...commas].map((at, i) => yamlItem(text.slice(at + 1, commas[i] ?? last))).filter(Boolean);
+}
+
+function yamlValue({ value, lines }) {
+  const text = withoutComment(value);
+  if (text === '') {
+    const items = lines.slice(1).map((line) => /^\s*-(?:\s+(.*))?$/.exec(line)).filter(Boolean);
+    return items.length ? items.map((item) => yamlItem(withoutComment(item[1] ?? ''))).filter(Boolean) : '';
+  }
+  if (text === 'null') return null;
+  if (text === 'true') return true;
+  if (text === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+  if (text[0] === '[') {
+    const whole = lines.length === 1 ? text : [text, ...lines.slice(1).map((line) => withoutComment(line.trim()))].join(' ').trim();
+    if (whole.endsWith(']')) return yamlList(whole);
+  }
+  return yamlItem(text);
+}
+
+/**
+ * Obsidian writes the whole front matter again as soon as one property is changed on the screen, with its lists on several lines. These were read as empty: the links and the aliases of
+ * the note were lost until its next update.
+ */
+export function parseFrontmatter(markdown) {
+  const match = markdown.match(FRONT_MATTER);
+  if (!match) return { meta: null, body: markdown };
+  const meta = {};
+  for (const property of propertiesOf(match[1])) if (property.key !== null) meta[property.key] = yamlValue(property);
   return { meta, body: markdown.slice(match[0].length) };
+}
+
+/** What the user has added to the front matter, line for line: their properties, whatever their form, and their comments, also those beside a property of AEGIS. */
+export function ownProperties(markdown) {
+  const own = [];
+  for (const { key, value, lines } of propertiesOf(markdown.match(FRONT_MATTER)?.[1] ?? '')) {
+    const theirs = key === null || !MANAGED_PROPERTIES.has(key) ? lines : [commentOf(value), ...lines.slice(1).map(commentOf)].filter(Boolean);
+    for (const line of theirs) own.push(line);
+  }
+  while (own.length && !own.at(-1).trim()) own.pop();
+  return own;
 }
 
 function lockedError() {
@@ -762,9 +848,17 @@ Space reserved for the user: never modified by the engine.
 
   /** Vérification de conflit sur bloc AUTO : si quelqu'un l'a modifié à la main, sa version est d'abord mise à l'abri. */
   async #saveManualEdit(note, { relPath, sectionName, now, auto, expected }) {
-    if (!expected || auto === null || sha256(auto.trim()) === expected) return false;
-    const { filename, text } = conflictNote(note, { relPath, sectionName, auto, now, engineId: this.engineId, link: path.posix.basename(relPath, '.md') });
-    await this.storage.write(`00_Inbox/conflicts/${filename}`, text);
+    // An editor on Windows may write every line end again: that is not a change of the text.
+    if (!expected || auto === null || [auto, auto.replaceAll('\r\n', '\n')].some((text) => sha256(text.trim()) === expected)) return false;
+    const { name, text, excerpt } = conflictNote(note, { relPath, sectionName, auto, now, engineId: this.engineId, link: path.posix.basename(relPath, '.md') });
+    // A second change on the same day took the file of the first one, and its text with it. The same text, saved just before a failure, is not saved again.
+    let filename = `${name}.md`;
+    for (let n = 2; ; n += 1) {
+      const saved = await this.storage.read(`00_Inbox/conflicts/${filename}`);
+      if (saved === null) { await this.storage.write(`00_Inbox/conflicts/${filename}`, text); break; }
+      if (saved.includes(excerpt)) break;
+      filename = `${name}--${n}.md`;
+    }
     this.logger?.warn(`Conflict detected and logged for ${note.id}`, {
       job: 'vault_sync',
       errorClass: 'transient',
@@ -779,7 +873,7 @@ Space reserved for the user: never modified by the engine.
     // les marqueurs réservés sont neutralisés avant toute écriture.
     const autoBodyTrimmed = escapeVaultStructuralMarkers(String(note.autoBody || '').trim());
     const autoHash = sha256(autoBodyTrimmed);
-    const lists = noteLists(note);
+    const lists = noteLists(note, previous?.meta);
 
     if (skipUnchanged && previous && !conflict && isUnchanged(note, previous, { markers, autoHash, lists, engineId: this.engineId })) {
       // Aucune écriture de note : seul l'index est réaligné si une édition HUMAN a changé l'empreinte.
@@ -794,7 +888,7 @@ Space reserved for the user: never modified by the engine.
 
     const composedBody = composeManagedNote(previous?.regions, markers, autoBodyTrimmed);
     const meta = noteMeta(note, previous?.meta, { now, engineId: this.engineId, lists, autoHash, body: composedBody });
-    const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
+    const fullDoc = `${buildFrontmatter(meta, previous?.own)}\n${composedBody}`;
     await this.storage.write(relPath, fullDoc);
     if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
     this.#known.add(String(note.id));
@@ -856,7 +950,7 @@ Space reserved for the user: never modified by the engine.
           throw err;
         }
         // Régions non administrées : conservées octet pour octet autour des blocs gérés.
-        previous = { meta: oldMeta, regions: splitManagedNote(oldBody, relPath) };
+        previous = { meta: oldMeta, regions: splitManagedNote(oldBody, relPath), own: ownProperties(diskText) };
       }
       const conflict = previous !== null && await this.#saveManualEdit(note, { relPath, sectionName, now, auto: previous.regions.auto, expected: existingEntry?.auto_hash });
 

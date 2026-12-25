@@ -11,7 +11,7 @@ No existing folder or note path is renamed or moved.
 | Folders | 16 numbered folders `00_Inbox` … `15_Journal` (+ `00_Inbox/conflicts`, `99_Archive`) | Identical, **plus** `00_Home/` (added to `VAULT_FOLDERS`, created by `ensureStructure()`) |
 | Entry point | None; navigation by folders and `01_Entreprises/_Index.md` | `00_Home/MOC--Accueil.md` then one map of content (MOC) per domain |
 | Templates | `13_Templates/TEMPLATE--note-aegis.md` | The same, **plus** 11 topic templates |
-| Frontmatter | `id`, `type`, `ticker`, `created`, `updated`, `source`, `status`, `confidence`, `links`, `aliases`, `tags`, `schema_version`, `generated_by`, `auto_hash`, `hash` | Unchanged, with two additions: `tags` is never empty any more (a tag derived from `type` by default); conflict notes also carry `source`, `tags` and `generated_by` |
+| Frontmatter | `id`, `type`, `ticker`, `created`, `updated`, `source`, `status`, `confidence`, `links`, `aliases`, `tags`, `auto_tags`, `schema_version`, `generated_by`, `auto_hash`, `hash` | Unchanged, with two additions: `tags` is never empty any more (a tag derived from `type` by default); conflict notes also carry `source`, `tags` and `generated_by` |
 | Checks | `integrityCheck()` (lock, index) | Unchanged, plus `npm run vault:audit` (read-only, no lock and no index) |
 
 Why `00_Home` rather than `00_Inbox`: `00_Inbox` is a sorting area (conflicts, notes to file);
@@ -74,6 +74,10 @@ The rest of the historical schema (`status`, `confidence`, `links`, `aliases`, `
 `auto_hash`, `hash`) is kept as is: no field has been renamed or removed. Notes created by hand
 are not rewritten; the audit only flags them if they have no frontmatter (`missing_frontmatter`).
 
+**Your own properties stay.** AEGIS writes the sixteen properties of `MANAGED_PROPERTIES` (`src/vault/managedNote.js`) and gives back all the others line for line, whatever their form.
+Tags and aliases that you add are kept beside those of AEGIS; `auto_tags` says which tags are its own, so that `open` goes when a forecast is resolved. A change to another managed property
+(`status`, `links`…) is replaced at the next update. The lists that Obsidian writes on several lines are read like the others.
+
 ## 4. Preserved invariants
 
 - **HUMAN blocks**: the maps go exclusively through `upsertNote()`, which preserves the `HUMAN`
@@ -89,7 +93,7 @@ are not rewritten; the audit only flags them if they have no frontmatter (`missi
   `00_Home/` and `13_Templates/` identical and create no duplicate. The other producers do not use
   this option (behaviour unchanged).
 - **Conflicts**: a manual change to a map's `AUTO` block follows the common rule (copy into
-  `00_Inbox/conflicts/`, then regeneration).
+  `00_Inbox/conflicts/`, then regeneration). Each change has its own file, also the second one of the same day.
 - **Prior vault reading**, Discord threshold, confined paths, REST mode: not modified. The maps add
   no frontmatter link to company notes, which leaves `getCompanyContext()` unchanged.
 
