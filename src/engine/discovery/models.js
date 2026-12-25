@@ -23,14 +23,19 @@ function featureCount(X) {
   return X[0]?.length || 0;
 }
 
+/**
+ * A missing value takes the median, then the column is centred as it is after that: its mean is zero on the training rows, and the constant of a linear model is the mean of the target. Centred on
+ * the known values alone, a column with holes shifted every prediction.
+ */
 function fitPreprocessing(X, indices, { standardize = true } = {}) {
   const count = featureCount(X);
   const medians = new Array(count).fill(0);
   const means = new Array(count).fill(0);
   const scales = new Array(count).fill(1);
   for (let feature = 0; feature < count; feature += 1) {
-    const values = indices.map((index) => X[index][feature]).filter(Number.isFinite);
-    medians[feature] = values.length ? quantileLerp(values, 0.5) : 0;
+    const known = indices.map((index) => X[index][feature]).filter(Number.isFinite);
+    medians[feature] = known.length ? quantileLerp(known, 0.5) : 0;
+    const values = known.length ? indices.map((index) => (Number.isFinite(X[index][feature]) ? X[index][feature] : medians[feature])) : [];
     means[feature] = values.length ? mean(values) : 0;
     if (standardize) {
       const sd = standardDeviationDdof(values, { ddof: 0 });
@@ -53,9 +58,11 @@ function sigmoid(value) {
   return exp / (1 + exp);
 }
 
-function solveRidge(matrix, vector, diagonalPenalty) {
+/** `free`: how many of the first unknowns are not penalised, such as the constant of a logistic regression. */
+function solveRidge(matrix, vector, diagonalPenalty, { free = 0 } = {}) {
   const size = vector.length;
-  const penalized = matrix.map((row, index) => row.map((value, column) => value + (index === column ? diagonalPenalty : 0)));
+  const penaltyAt = (index) => (index < free ? 0 : diagonalPenalty);
+  const penalized = matrix.map((row, index) => row.map((value, column) => value + (index === column ? penaltyAt(index) : 0)));
   try {
     return solveLinearSystem(penalized, vector);
   } catch {
@@ -64,7 +71,7 @@ function solveRidge(matrix, vector, diagonalPenalty) {
     for (let attempt = 1; attempt <= 6; attempt += 1) {
       const jitter = 10 ** (-12 + attempt * 2);
       try {
-        return solveLinearSystem(matrix.map((row, index) => row.map((value, column) => value + (index === column ? diagonalPenalty + jitter : 0))), vector);
+        return solveLinearSystem(matrix.map((row, index) => row.map((value, column) => value + (index === column ? penaltyAt(index) + jitter : 0))), vector);
       } catch { /* tentative suivante */ }
     }
     return new Array(size).fill(0);
@@ -176,8 +183,8 @@ export class ElasticNetModel {
           maxChange = Math.max(maxChange, Math.abs(change));
         }
       }
-      intercept = mean(residuals.map((residual, index) => residual + intercept)) ?? intercept;
-      // Recentrer le résidu sur l'intercept courant.
+      this.iterations_ = iteration + 1;
+      // What is left on average goes to the constant, once.
       const newMeanResidual = mean(residuals) ?? 0;
       intercept += newMeanResidual;
       for (let index = 0; index < n; index += 1) residuals[index] -= newMeanResidual;
@@ -186,7 +193,6 @@ export class ElasticNetModel {
     this.coefficients_ = coefficients;
     this.intercept_ = intercept;
     this.training_rows_ = n;
-    this.iterations_ = this.maxIterations;
     this.complexity_ = coefficients.filter((value) => Math.abs(value) > 1e-8).length + 1;
     return this;
   }
@@ -245,7 +251,8 @@ export class LogisticModel {
         for (let right = 0; right < left; right += 1) xtwx[left][right] = xtwx[right][left];
       }
       const penalty = Math.max(this.l2 * n, 1e-8);
-      const solution = solveRidge(xtwx, xtwz, penalty);
+      // The constant is not penalised: it carries the share of the rises, which the penalty would pull towards one half.
+      const solution = solveRidge(xtwx, xtwz, penalty, { free: 1 });
       const change = Math.max(...solution.map((value, index) => Math.abs(value - (index === 0 ? intercept : coefficients[index - 1]))));
       intercept = solution[0];
       for (let feature = 0; feature < count; feature += 1) coefficients[feature] = solution[feature + 1];
