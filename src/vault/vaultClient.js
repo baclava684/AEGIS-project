@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, isAbandonedLock, isLockFromHere, newLock, normalizeVaultRelPath } from './storage.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
-import { autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
+import { MANAGED_PROPERTIES, autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
 import { AI_NOTE_TYPE } from './noteNames.js';
 import { COMPANY_INDEX_ID, NOTE_SECTIONS, readVaultSource } from './dbNotes.js';
 import {
@@ -98,7 +98,8 @@ function serializeYamlValue(val) {
   return s;
 }
 
-export function buildFrontmatter(meta) {
+/** @param {object} meta @param {string[]} [own] lines of the user (`ownProperties`), written back as they were */
+export function buildFrontmatter(meta, own = []) {
   const orderedKeys = [
     'id', 'type', 'ticker', 'created', 'updated', 'source',
     'status', 'confidence', 'links', 'tags', 'schema_version', 'generated_by', 'hash',
@@ -112,32 +113,70 @@ export function buildFrontmatter(meta) {
     if (orderedKeys.includes(k) || v === undefined) continue;
     lines.push(`${k}: ${serializeYamlValue(v)}`);
   }
-  lines.push('---');
+  lines.push(...own, '---');
   return lines.join('\n');
 }
 
+const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+/** Space, tab or dash: the line goes on with the property above. */
+const goesOn = (line) => { const code = line.charCodeAt(0); return code === 32 || code === 9 || code === 45; };
+
+function yamlValue(rawVal) {
+  if (rawVal === 'null') return null;
+  if (rawVal === 'true') return true;
+  if (rawVal === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(rawVal)) return Number(rawVal);
+  if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
+    try { return JSON.parse(rawVal); } catch { return rawVal.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean); }
+  }
+  if (rawVal.startsWith('"') && rawVal.endsWith('"')) {
+    try { return JSON.parse(rawVal); } catch { return rawVal.slice(1, -1); }
+  }
+  return rawVal;
+}
+
+/** Item of a list written on several lines, always a text. */
+function yamlItem(raw) {
+  const value = raw.trim();
+  if (/^".*"$/.test(value)) { try { return String(JSON.parse(value)); } catch { return value.slice(1, -1); } }
+  return /^'.*'$/.test(value) ? value.slice(1, -1).replaceAll("''", "'") : value;
+}
+
+/**
+ * Obsidian writes the whole front matter again as soon as one property is changed on the screen, with its lists on several lines. These were read as empty: the links and the aliases of
+ * the note were lost until its next update.
+ */
 export function parseFrontmatter(markdown) {
-  const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const match = markdown.match(FRONT_MATTER);
   if (!match) return { meta: null, body: markdown };
   const meta = {};
+  let list = null; // property without a value, whose items may follow
   for (const line of match[1].split(/\r?\n/)) {
+    if (goesOn(line)) {
+      const item = list === null ? null : /^\s*-(?:\s+(.*))?$/.exec(line);
+      if (item) { if (!Array.isArray(meta[list])) meta[list] = []; if (item[1]?.trim()) meta[list].push(yamlItem(item[1])); }
+      continue;
+    }
     const idx = line.indexOf(':');
     if (idx === -1) continue;
     const key = line.slice(0, idx).trim();
     const rawVal = line.slice(idx + 1).trim();
-    if (rawVal === 'null') meta[key] = null;
-    else if (rawVal === 'true') meta[key] = true;
-    else if (rawVal === 'false') meta[key] = false;
-    else if (/^-?\d+(\.\d+)?$/.test(rawVal)) meta[key] = Number(rawVal);
-    else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
-      try { meta[key] = JSON.parse(rawVal); } catch { meta[key] = rawVal.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean); }
-    } else if (rawVal.startsWith('"') && rawVal.endsWith('"')) {
-      try { meta[key] = JSON.parse(rawVal); } catch { meta[key] = rawVal.slice(1, -1); }
-    } else {
-      meta[key] = rawVal;
-    }
+    meta[key] = yamlValue(rawVal);
+    list = rawVal === '' ? key : null;
   }
   return { meta, body: markdown.slice(match[0].length) };
+}
+
+/** What the user has added to the front matter, line for line: their properties, whatever their form, and their comments. */
+export function ownProperties(markdown) {
+  const own = [];
+  let mine = false;
+  for (const line of markdown.match(FRONT_MATTER)?.[1].split(/\r?\n/) ?? []) {
+    if (line.trim() && !goesOn(line)) { const idx = line.indexOf(':'); mine = line.startsWith('#') || idx === -1 || !MANAGED_PROPERTIES.has(line.slice(0, idx).trim()); }
+    if (mine) own.push(line);
+  }
+  while (own.length && !own.at(-1).trim()) own.pop();
+  return own;
 }
 
 function lockedError() {
@@ -762,9 +801,17 @@ Space reserved for the user: never modified by the engine.
 
   /** Vérification de conflit sur bloc AUTO : si quelqu'un l'a modifié à la main, sa version est d'abord mise à l'abri. */
   async #saveManualEdit(note, { relPath, sectionName, now, auto, expected }) {
-    if (!expected || auto === null || sha256(auto.trim()) === expected) return false;
-    const { filename, text } = conflictNote(note, { relPath, sectionName, auto, now, engineId: this.engineId, link: path.posix.basename(relPath, '.md') });
-    await this.storage.write(`00_Inbox/conflicts/${filename}`, text);
+    // An editor on Windows may write every line end again: that is not a change of the text.
+    if (!expected || auto === null || [auto, auto.replaceAll('\r\n', '\n')].some((text) => sha256(text.trim()) === expected)) return false;
+    const { name, text, excerpt } = conflictNote(note, { relPath, sectionName, auto, now, engineId: this.engineId, link: path.posix.basename(relPath, '.md') });
+    // A second change on the same day took the file of the first one, and its text with it. The same text, saved just before a failure, is not saved again.
+    let filename = `${name}.md`;
+    for (let n = 2; ; n += 1) {
+      const saved = await this.storage.read(`00_Inbox/conflicts/${filename}`);
+      if (saved === null) { await this.storage.write(`00_Inbox/conflicts/${filename}`, text); break; }
+      if (saved.includes(excerpt)) break;
+      filename = `${name}--${n}.md`;
+    }
     this.logger?.warn(`Conflict detected and logged for ${note.id}`, {
       job: 'vault_sync',
       errorClass: 'transient',
@@ -779,7 +826,7 @@ Space reserved for the user: never modified by the engine.
     // les marqueurs réservés sont neutralisés avant toute écriture.
     const autoBodyTrimmed = escapeVaultStructuralMarkers(String(note.autoBody || '').trim());
     const autoHash = sha256(autoBodyTrimmed);
-    const lists = noteLists(note);
+    const lists = noteLists(note, previous?.meta);
 
     if (skipUnchanged && previous && !conflict && isUnchanged(note, previous, { markers, autoHash, lists, engineId: this.engineId })) {
       // Aucune écriture de note : seul l'index est réaligné si une édition HUMAN a changé l'empreinte.
@@ -794,7 +841,7 @@ Space reserved for the user: never modified by the engine.
 
     const composedBody = composeManagedNote(previous?.regions, markers, autoBodyTrimmed);
     const meta = noteMeta(note, previous?.meta, { now, engineId: this.engineId, lists, autoHash, body: composedBody });
-    const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
+    const fullDoc = `${buildFrontmatter(meta, previous?.own)}\n${composedBody}`;
     await this.storage.write(relPath, fullDoc);
     if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
     this.#known.add(String(note.id));
@@ -856,7 +903,7 @@ Space reserved for the user: never modified by the engine.
           throw err;
         }
         // Régions non administrées : conservées octet pour octet autour des blocs gérés.
-        previous = { meta: oldMeta, regions: splitManagedNote(oldBody, relPath) };
+        previous = { meta: oldMeta, regions: splitManagedNote(oldBody, relPath), own: ownProperties(diskText) };
       }
       const conflict = previous !== null && await this.#saveManualEdit(note, { relPath, sectionName, now, auto: previous.regions.auto, expected: existingEntry?.auto_hash });
 

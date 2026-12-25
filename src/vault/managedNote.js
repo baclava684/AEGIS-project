@@ -76,16 +76,35 @@ export function composeManagedNote(regions, markers, autoBody) {
   return `${prefix}${markers.start}\n${autoBody}\n${markers.end}${middle}${HUMAN_START}${human}${HUMAN_END}${suffix}`;
 }
 
-/** Listes de la note, sans doublon. Frontmatter standardisé : toute note générée porte au moins une étiquette (son type). */
-export function noteLists(note) {
+/** Properties written by AEGIS. All the others belong to the user, and are written back as they were. */
+export const MANAGED_PROPERTIES = new Set(['id', 'type', 'ticker', 'created', 'updated', 'source', 'status', 'confidence', 'links', 'aliases', 'tags', 'auto_tags', 'schema_version', 'generated_by', 'auto_hash', 'hash']);
+
+/** Tags as the user may have written them: a list, or a text with commas. */
+const tagsOf = (value) => (Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []).map((tag) => String(tag).trim()).filter(Boolean);
+
+/** Tags that AEGIS changes as time goes by, in the notes written before `auto_tags` existed. That of a forecast is its state. */
+const MOVING_TAGS = { recommendation: ['acheter', 'conserver', 'vendre', 'surveiller'], discord_contributor: ['insufficient_sample', 'weak', 'neutral', 'reliable'] };
+
+/** Tags added by the user. `auto_tags` says which ones AEGIS had written: those of a forecast follow its state, and `open` must go when it is resolved. */
+function ownTags(old, written) {
+  const theirs = new Set([...written, ...(old?.auto_tags === undefined ? [String(old?.status), ...(MOVING_TAGS[old?.type] ?? [])] : tagsOf(old.auto_tags))]);
+  return tagsOf(old?.tags).filter((tag) => !theirs.has(tag));
+}
+
+/** Listes de la note, sans doublon. Frontmatter standardisé : toute note générée porte au moins une étiquette (son type). `old`: what the file says now. */
+export function noteLists(note, old = null) {
+  const autoTags = (Array.isArray(note.tags) && note.tags.length ? [...new Set(note.tags)] : [slugify(note.type || 'note')]).map(String);
   return {
     links: Array.isArray(note.links) ? [...new Set(note.links)] : [],
-    tags: Array.isArray(note.tags) && note.tags.length ? [...new Set(note.tags)] : [slugify(note.type || 'note')],
+    autoTags,
+    tags: [...new Set([...autoTags, ...ownTags(old, autoTags)])],
     aliases: Array.isArray(note.aliases) ? note.aliases : [],
   };
 }
 
 const sameList = (a, b) => Array.isArray(a) && JSON.stringify(a) === JSON.stringify(b);
+/** Whatever their order: the user may have put theirs first. */
+const sameTags = (a, b) => { const known = new Set(tagsOf(a)); return known.size === b.length && b.every((tag) => known.has(tag)); };
 
 /** Vrai si réécrire la note ne changerait ni son bloc AUTO ni une métadonnée gérée par le moteur. */
 export function isUnchanged(note, { meta: old, regions }, { markers, autoHash, lists, engineId }) {
@@ -94,7 +113,7 @@ export function isUnchanged(note, { meta: old, regions }, { markers, autoHash, l
   const sameState = old.type === note.type && (old.ticker ?? null) === (note.ticker ?? null) &&
     old.status === (note.status || 'open') && (old.confidence ?? null) === (note.confidence ?? null) &&
     old.schema_version === 1 && old.generated_by === engineId;
-  if (!sameText || !sameState || !sameList(old.links, lists.links) || !sameList(old.tags, lists.tags)) return false;
+  if (!sameText || !sameState || !sameList(old.links, lists.links) || !sameTags(old.tags, lists.tags)) return false;
   const known = Array.isArray(old.aliases) ? old.aliases.map(String) : [];
   return [String(note.id), ...lists.aliases.map(String)].every((alias) => known.includes(alias));
 }
@@ -114,6 +133,7 @@ export function noteMeta(note, oldMeta, { now, engineId, lists, autoHash, body }
     links: lists.links,
     aliases: [...new Set([...knownAliases, ...lists.aliases, String(note.id)])],
     tags: lists.tags,
+    auto_tags: lists.autoTags,
     schema_version: 1,
     generated_by: engineId,
     auto_hash: autoHash,
@@ -123,8 +143,8 @@ export function noteMeta(note, oldMeta, { now, engineId, lists, autoHash, body }
 
 /** Copie, dans `00_Inbox/conflicts`, d'un bloc AUTO modifié à la main : rien de ce que l'utilisateur a écrit n'est perdu. */
 export function conflictNote(note, { relPath, sectionName, auto, now, engineId, link }) {
-  const filename = `CONFLICT--${now.slice(0, 10)}--${slugify(note.id)}.md`;
-  return { filename, text: `---
+  const excerpt = `\n${auto.trim()}\n`;
+  return { name: `CONFLICT--${now.slice(0, 10)}--${slugify(note.id)}`, excerpt, text: `---
 id: conflict_${slugify(note.id)}_${Date.now()}
 type: conflict
 ticker: ${note.ticker || 'null'}
@@ -142,8 +162,6 @@ The \`AUTO:${sectionName}\` block was modified manually outside the engine.
 The manual version has been saved below without any loss; the \`HUMAN\` block of the original note was preserved byte for byte.
 
 ## Manual excerpt detected in AUTO:${sectionName}
-\`\`\`markdown
-${auto.trim()}
-\`\`\`
+\`\`\`markdown${excerpt}\`\`\`
 ` };
 }
