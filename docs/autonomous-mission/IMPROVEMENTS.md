@@ -149,3 +149,5 @@
 | Quantitative | The validation study counts the taxes on purchases | 40 real stocks: no verdict changes; the learned model of Qlib goes from +0.28 to -0.37 point a year against the benchmark | 224 |
 | Operations | Twelve maintenance commands refuse an unknown or empty option, and fail in one sentence | `backfill --ticker=` collected every company; `admin:key --help` replaced the key | 225 |
 | Interface | An unknown number is a dash, never "null"; an open forecast shows its term | 49 pages read with values missing at random: none shows "null" | 226 |
+| Reliability | A drive that fills up is announced before, and named when it is full; a backup that would fill it is refused | On a real full drive: "cannot rollback" in 18 files → the cause; 5 files left after 5 failed backups → 0 | 227 |
+| Performance | Comment lines stay in the sources of the interface | First visit, compressed: 204,487 → 193,261 bytes; same program symbol by symbol | 229 |
