@@ -448,6 +448,24 @@ momentum premium: a single DGP, no significance test between strategies,
 simplified OHLC/volume, no real market. The result serves as a check of correct
 operation and as a comparison point for future multi-DGP experiments.
 
+### 7.12 Taking the coming dividend off a forecast: not kept — `scripts/experiment-dividends.js`
+
+A price falls by its dividend on the ex-dividend day, and a forecast says nothing of it. At first sight this is a defect: among the stocks of a same day, those that pay a dividend before the
+term end lower, by about half of the dividend (slope −0.53). Taking the dividend off the three values was therefore tried on the replayed forecasts at three months: 21,992 forecasts of real
+stocks of Paris since 2023, of which 3,106 with a dividend expected from the year before. Loss: mean of the quantile losses of P10, P50 and P90; errors grouped by quarter of issue.
+
+| Taken off | Change of the loss | t |
+|---|---:|---:|
+| Half of the expected dividend | +1.74 % | 2.0 |
+| The expected dividend | **+6.55 %** | 3.5 |
+| The dividend really paid, which nobody knew | +3.01 % | 2.1 |
+
+The loss **increases**, even with a dividend known in advance. The central value is already in its place before a dividend: 49.9 % of the prices end below it, against 36.7 % once the dividend
+is taken off. The difference comes from the other stocks, which ended higher than forecast in these years of rise. 2023 and 2024 are neutral, 2025 and 2026 clearly worse.
+
+**Decision**: the model does not change. To be tried again with a falling market in the data, or if the drift of the model changes. Limits: stocks still listed today, dividends from one source,
+one horizon.
+
 ## 8. Discovery engine (2026-12-03)
 
 Bench: `npm run benchmark:discovery` (`scripts/benchmark-discovery.js`), raw
