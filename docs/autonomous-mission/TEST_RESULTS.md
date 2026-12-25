@@ -175,3 +175,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `22b30d9` | frontend-high-contrast | 1655 | 1654 | 1 | 0 |
 | `f58c598` | data-impossible-closes, after the review | 1664 | 1663 | 1 | 0 |
 | `4ae0eac` | frontend-alert-figures | 1670 | 1669 | 1 | 0 |
+| `ab8d867` | testing-company-reports | 1671 | 1670 | 1 | 0 |

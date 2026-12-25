@@ -154,4 +154,5 @@
 | Accessibility | Without a mouse: what is reached is seen, and a page drawn again keeps its place | Hidden behind the bars, or lost on 18 controls of 7 pages → 720 stops checked at two widths | 230 |
 | Interface | Sources shown by their name | `quotes_history:yahoo-chart` → Yahoo Finance | 231 |
 | Reliability | Alerts sent outside wait until they are accepted, grouped, with their name | 5 received of 23 when the service limits → 23, in 3 requests instead of 23 | 232 |
+| Accessibility | High contrast mode of the system | Button of the menu and choice in use not seen → seen, checked at two widths | 233 |
 | Performance | Comment lines stay in the sources of the interface | First visit, compressed: 204,487 → 193,261 bytes; same program symbol by symbol | 229 |
