@@ -1365,7 +1365,7 @@ paths:
         against buy-and-hold of the same allocation and against monthly rebalanced 1/N. Multiple testing: deflated Sharpe of the
         best configuration and PBO (CSCV). Public read, 10 computations per minute per IP.
       parameters:
-        - { name: slug, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9-]{1,120}$' } }
+        - { name: slug, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9.-]{1,120}$' } }
         - { name: years, in: query, schema: { type: integer, minimum: 1, maximum: 10, default: 3 } }
         - { name: costs_bps, in: query, schema: { type: string, example: '0,10,25' }, description: "1 to 5 costs between 0 and 200 bps, comma-separated" }
         - { name: rebalance, in: query, schema: { type: string, example: 'none,monthly,quarterly,annually' } }

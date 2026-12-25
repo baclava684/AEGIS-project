@@ -5,6 +5,8 @@ import { sendJson, sendText } from '../http/responses.js';
 import { slugify } from '../vault/vaultClient.js';
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** `slugify` keeps the dots, and can cut a long title just after a hyphen: neither is an address of the journal. */
+const slugFromTitle = (title) => slugify(title.replaceAll('.', ' ')).replace(/-+$/, '');
 
 function normalizeTags(raw) {
   const list = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(',') : []);
@@ -78,7 +80,7 @@ export async function handle(c) {
     if (title.length < 5 || title.length > 200) return sendJson(res, 400, { error: 'title required (5 to 200 characters).' });
     if (markdown.length < 80) return sendJson(res, 400, { error: 'body_md required (at least 80 characters).' });
     if (markdown.length > 200_000) return sendJson(res, 400, { error: 'body_md too large (200,000 characters max).' });
-    const slug = body.slug ? String(body.slug).trim().toLowerCase() : slugify(title);
+    const slug = body.slug ? String(body.slug).trim().toLowerCase() : slugFromTitle(title);
     if (!SLUG_RE.test(slug) || slug.length > 80) return sendJson(res, 400, { error: 'invalid slug (lowercase letters, digits and hyphens only).' });
     const existing = db.prepare('SELECT id, created FROM journal_posts WHERE slug = ?').get(slug);
     const now = new Date().toISOString();

@@ -1,7 +1,7 @@
 # ADR-048 — In the sweep of configurations, "beats buy-and-hold" is judged against chance over all the trials
 
 - **Date**: 2026-12-25
-- **Status**: proposed; in force once the pull request that brings it is merged
+- **Status**: accepted, merged from the account of the owner on 2026-12-24 (PR 180)
 
 ## Context
 
