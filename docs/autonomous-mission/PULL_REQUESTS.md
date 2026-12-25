@@ -178,3 +178,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [243](https://github.com/baclava684/AEGIS-project/pull/243) | Last year’s ex-dividend days to go by, when nothing is announced | Merged 18:10 (`738d180`) |
 | [244](https://github.com/baclava684/AEGIS-project/pull/244) | A forecast asks for a review when there is something to look at | Merged 18:21 (`a9698c5`) |
 | [245](https://github.com/baclava684/AEGIS-project/pull/245) | The end of an action does not bring back the page that was left | Merged 20:37 (`3119a48`) |
+| [246](https://github.com/baclava684/AEGIS-project/pull/246) | An odd request gets an answer, not an internal error | Open, merged as soon as its checks are green |
