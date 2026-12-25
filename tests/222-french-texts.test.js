@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildProposal } from '../src/engine/assistant.js';
+import { historicalBacktest } from '../src/engine/backtest.js';
 import { crossReference } from '../src/engine/crossref.js';
 import { summarizeDataQuality } from '../src/engine/dataQuality.js';
 import { computeDividendYields, listDividendEvents } from '../src/engine/dividends.js';
@@ -44,4 +45,18 @@ test('English does not change, and no French is left empty or equal by mistake',
     assert.ok(french.trim().length > 0, english);
     if (english.length > 12) assert.notEqual(french, english);
   }
+});
+
+test('The limits of the models and of the tests on the past have their French', () => {
+  const texts = ['modelRegistry.js', 'backtestSweep.js', 'validationStudy.js'].flatMap((file) => {
+    const source = fs.readFileSync(path.join(ROOT, 'engine', file), 'utf8');
+    return [...source.matchAll(/(?:limitations: |LIMITATIONS = Object\.freeze\()\[([^\]]*)\]/g)].flatMap(([, list]) => [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]));
+  });
+  assert.ok(texts.length >= 11, `${texts.length} limits found`);
+  assert.deepEqual(missing(texts), []);
+  const db = freshDb();
+  addCompany(db, 'AAA.PA');
+  addCompany(db, 'BBB.PA', { currency: 'USD' });
+  const run = (...tickers) => historicalBacktest(db, tickers.map((ticker) => ({ ticker, weight: 1 / tickers.length })), { now: new Date('2026-12-02T20:00:00Z') });
+  assert.deepEqual(missing([run('AAA.PA'), run('AAA.PA', 'BBB.PA')].flatMap(({ period, methodology }) => [period, methodology.label])), []);
 });

@@ -461,12 +461,13 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     : selectionUnverified ? 'unverified:legacy-derived / strategy-engine' : 'strategy-engine';
   const backtestSource = selectionDemo ? 'seed:derived-backtest / quotes_daily'
     : selectionUnverified ? 'unverified:legacy-derived / quotes_daily' : 'quotes_daily';
-  const stratName = name || `Strategy ${risk_level} · ${horizon} (${yield_ratio}% div.)`;
+  const [risk, span] = [displayValue(risk_level), `${Number.parseInt(horizon, 10)} year${horizon === '1A' ? '' : 's'}`];
+  const stratName = name || `Strategy, ${risk} risk · ${span} (${yield_ratio}% div.)`;
   const slug = freeSlug(db, slugify(stratName));
   const id = `strat_${slug}`;
   const runId = `backtest_${slug}`;
   const usedSectors = [...new Set(allocations.map((a) => a.sector))];
-  const thesis = `Allocation ${author === 'engine' ? 'proposed by the engine' : 'defined by the user'} over horizon ${horizon}, risk ${risk_level}, using multifactor score and hierarchical risk parity. Target drawdown ${max_drawdown_pct}% and target volatility ${target_volatility}%: indicative objectives not guaranteed by the ranking.`;
+  const thesis = `Allocation ${author === 'engine' ? 'proposed by the engine' : 'defined by the user'} over ${span}, ${risk} risk, using multifactor score and hierarchical risk parity. Target drawdown ${max_drawdown_pct}% and target volatility ${target_volatility}%: indicative objectives not guaranteed by the ranking.`;
   const storedConstraints = { max_drawdown_pct, target_volatility, sectors, exclusions, yield_ratio, reinvest_dividends };
   db.exec('BEGIN;');
   try {

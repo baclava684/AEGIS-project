@@ -243,7 +243,7 @@ export function historicalBacktest(db, allocations, {
   };
   if (dates.length < 2 || !comparableCurrency) {
     return {
-      period: comparableCurrency ? 'Insufficient attested history' : 'Devises incompatibles',
+      period: comparableCurrency ? 'Insufficient attested history' : 'Incompatible currencies',
       start_date: dates[0] || null,
       end_date: dates.at(-1) || null,
       observations: dates.length,

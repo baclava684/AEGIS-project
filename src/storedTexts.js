@@ -112,6 +112,31 @@ const FRENCH = {
   'Past performance, including in simulation, is no guarantee of future performance.': 'Les performances passées, même simulées, ne garantissent pas les performances futures.',
   'Transaction costs used for experiments are 10 basis points per turnover.': 'Les expériences comptent 10 points de base de frais par rotation.',
 
+  // Tests on the past
+  'Historical price reconstruction — current allocation': 'Reconstitution sur les cours passés, avec l’allocation actuelle',
+  'Unverified earlier simulation or result': 'Ancienne simulation ou ancien résultat, non vérifié',
+  'Missing data': 'Donnée manquante',
+  'Insufficient attested history': 'Historique vérifié insuffisant',
+  'Incompatible currencies': 'Devises incompatibles',
+  'Current allocation applied retrospectively: look-ahead and selection bias.': 'L’allocation actuelle est appliquée au passé : elle profite de ce qu’on ne savait pas encore, et du choix des titres.',
+  'Raw closes, excluding dividends, taxes and FX; flat costs with no spread or market impact.':
+    'Clôtures brutes, sans dividendes, impôts ni change ; frais fixes, sans écart entre achat et vente ni effet de l’ordre sur le cours.',
+  'Daily returns on the same date are correlated across configurations: the paired bootstrap accounts for this, not the independence assumption.':
+    'Les rendements d’un même jour se ressemblent d’une configuration à l’autre : le tirage apparié en tient compte.',
+
+  // Limits of the models
+  'No decision has yet been followed to completion: the quality of the conclusions is not measured.': 'Aucune décision n’a encore été suivie jusqu’à son terme : la qualité des conclusions n’est pas mesurée.',
+  'Validation by historical replay; direction has no demonstrated edge (ADR-013, ADR-019).': 'Validation par rejeu du passé ; aucun avantage démontré sur le sens du cours (ADR-013, ADR-019).',
+  'Series broken by a corporate action not adjusted at the source: excluded from the universe and the benchmark (list in data.excluded).':
+    'Les cours rompus par une opération sur titre que la source n’a pas ajustée sont exclus, des stratégies comme de la référence.',
+  'Survivorship bias: only securities still listed today are in the database; absolute performance is overstated.':
+    'Biais du survivant : la base ne contient que des titres encore cotés aujourd’hui. Les performances absolues sont donc surestimées.',
+  'Dividends excluded from returns, for the strategies as for the benchmark.': 'Dividendes exclus des rendements, pour les stratégies comme pour la référence.',
+  'Taxes on share purchases not counted: a strategy that trades more than the benchmark looks better than it would be.':
+    'Taxes sur les achats d’actions non comptées : une stratégie qui négocie plus que la référence paraît meilleure qu’elle ne le serait.',
+  'Past results: they do not predict future results.': 'Résultats passés : ils ne prédisent pas les résultats futurs.',
+  'Past regimes do not repeat identically.': 'Les régimes passés ne se répètent pas à l’identique.',
+
   // Price of the providers
   public: 'public',
   'public with free key': 'public, avec une clé gratuite',
