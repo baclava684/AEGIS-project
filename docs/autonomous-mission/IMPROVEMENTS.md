@@ -123,3 +123,4 @@
 | Data | A newly followed stock keeps its earlier splits for its accounts | NVIDIA followed in August 2024: earnings per share of 11.93, now 1.193 against the price of the day | 198 |
 | Interface | The assistant and `aegis ask` understand the usual name of a company, "without Airbus" and a horizon in months; `aegis report` shows the latest report | 527 of 527 companies of the Paris list found by their name, none in 14 ordinary sentences | 199 |
 | MCP | Answers sized for an assistant: latest forecast of each stock, reasons for the stock asked for, dividends of the last twelve months | Open forecasts of a simulated year: 6,292,998 characters, now 2,829. Notes of a company: 90,108, now 47,705 | 200 |
+| MCP | A forecast run by an assistant no longer carries the notes of the company, even for a key that may read them | 106,733 characters, now 16,839 | 201 |

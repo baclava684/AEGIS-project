@@ -130,3 +130,5 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/data-earlier-splits` (198), with 195 to 197 | `f1e8d71` | 1421: 1420 pass, 1 skipped | 30 of 30, here |
 | `improvement/frontend-assistant-names` (199), on `main` `b060048` | `bb22d47` | 1421: 1420 pass, 1 skipped | 30 of 30, here |
 | `improvement/data-mcp-answers` (200), on `main` `9fae08e` | `f7c4e4f` | 1428: 1427 pass, 1 skipped | CI only |
+| `improvement/data-mcp-run-forecast`, first version | `110068e` | 1429: 1427 pass, 1 skipped, **1 fail**: the test of the right to read the notes expected them in the forecast of an allowed key. Test made stricter | — |
+| `improvement/data-mcp-run-forecast` (201), with 200 | `e783da9` | 1429: 1428 pass, 1 skipped | CI only |
