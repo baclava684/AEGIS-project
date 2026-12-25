@@ -43,6 +43,30 @@ function daysBetween(a, b) {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
 }
 
+/** Yahoo divides the past dividends by the ratio of each split, as it does for the prices (NVIDIA, March 2024: 0.04 paid, 0.004 shown since the split of June). */
+export const RESTATED_SOURCE = /^live:yahoo/;
+
+/**
+ * What a stock paid between two sessions, for one share and in its own currency: the part of a fall that is not one. Bolloré, 23 June 2026: 26.6 % lower, of which 28.6 % of dividend.
+ * `null`: nothing, or the sources do not say the same thing. After a later split, only a source that divides its past dividends goes with the prices.
+ * @returns {{ amount: number, currency: string, ex_date: string } | null}
+ */
+export function detachedDividend(db, ticker, after, upTo) {
+  const later = db.prepare('SELECT 1 FROM stock_splits WHERE ticker = ? AND ex_date > ?').get(ticker, upTo);
+  const rows = db.prepare(`SELECT id, label, ex_date, amount, currency, source FROM dividends WHERE ex_date > ? AND ex_date <= ? AND ticker = ? AND amount > 0
+    AND status IN (${COUNTED_STATUSES.map(() => '?').join(', ')})`).all(after, upTo, ticker, ...COUNTED_STATUSES).filter((row) => !isUntrustedSource(row.source) && (!later || RESTATED_SOURCE.test(row.source)));
+  if (!rows.length) return null;
+  const payments = consolidatePayments(rows); const currency = db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(ticker)?.currency;
+  if (payments.some((p) => p.divergent || p.currency !== currency)) return null;
+  return { amount: payments.reduce((sum, p) => sum + p.amount, 0), currency, ex_date: payments.at(-1).ex_date };
+}
+
+/** The same with the change that it leaves, for a line that shows a change. @param {{ close: number, previous_close: number }} prices */
+export function withoutDividend(db, ticker, after, upTo, { close, previous_close: before }) {
+  const paid = detachedDividend(db, ticker, after, upTo);
+  return paid && { ...paid, change_excluding_pct: ((close + paid.amount) / before - 1) * 100 };
+}
+
 function amountKey(amount) {
   // Comparaison au millionième : évite qu'un artefact flottant crée une fausse divergence.
   return Math.round(amount * 1e6);

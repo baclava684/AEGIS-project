@@ -12,6 +12,8 @@
   /** Nombre formaté, ou étiquette « Donnée manquante » : une valeur absente ne devient jamais 0. */
   const val = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${fmt(v, d)}${unit}`);
   const signed = (v, d = 2, unit = '') => (num(v) === null ? missingTag() : `${Number(v) > 0 ? '+' : ''}${fmt(v, d)}${unit}`);
+  // A stock falls by its dividend on the ex-dividend day: said under the change, so that it is not read as bad news.
+  const detached = (row) => (row?.dividend ? `<br><span class="t-micro">${t('common.dividendDetached', { amount: `${fmt(row.dividend.amount, 2)} ${esc(row.dividend.currency)}`, pct: signed(row.dividend.change_excluding_pct, 2, ' %') })}</span>` : '');
   const signedClass = (v) => (num(v) === null || Number(v) === 0 ? '' : Number(v) > 0 ? 't-up' : 't-down');
 
   const vizSpecs = new Map();

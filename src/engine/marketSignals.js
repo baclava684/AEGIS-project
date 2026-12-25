@@ -1,3 +1,4 @@
+import { withoutDividend } from './dividends.js';
 import { registerSourcePolicy } from './sourcePolicy.js';
 import { addCalendarDays, isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 import { standardDeviation } from './statistics.js';
@@ -95,7 +96,7 @@ export function computeMarketSignals(db, { date, limit = 20, country = null } = 
     // Classement par dépassement relatif de l'extrême précédent (comparable entre titres), pas par prix.
     new_52w_highs: top(highs, 'beyond_pct'),
     new_52w_lows: top(lows, 'beyond_pct'),
-    largest_gaps: top(gaps, 'gap_pct', (x) => Math.abs(x.gap_pct)),
+    largest_gaps: top(gaps, 'gap_pct', (x) => Math.abs(x.gap_pct)).map((r) => ({ ...r, dividend: withoutDividend(db, r.ticker, r.previous_date, r.date, { close: r.open, previous_close: r.previous_close }) })),
     relative_volume: top(volumes, 'ratio'),
     volatility_change: top(vols, 'ratio', (x) => Math.abs(Math.log(x.ratio))),
     warnings: [

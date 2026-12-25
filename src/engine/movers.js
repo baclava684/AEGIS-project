@@ -1,5 +1,6 @@
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
 import { isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
+import { withoutDividend } from './dividends.js';
 
 // Seule l'attestation AUTOMATIQUE (quoteHistory.attestClose) est apposée à l'instant même de la collecte :
 // elle donne l'heure de collecte. Une attestation importée ou manuelle n'en dit rien (null).
@@ -50,7 +51,8 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
       comparison:'previous_available_observation_not_necessarily_previous_session',
     });
   }
-  const rank = (values, fn) => [...values].sort((a, b) => fn(a, b) || a.ticker.localeCompare(b.ticker)).slice(0, limit);
+  const rank = (values, fn) => [...values].sort((a, b) => fn(a, b) || a.ticker.localeCompare(b.ticker)).slice(0, limit)
+    .map((r) => ({ ...r, dividend: withoutDividend(db, r.ticker, r.previous_date, r.date, r) }));
   return {
     as_of: asOf, more_recent: lastDates.filter((last) => last > asOf).length, requested_date: date, universe: 'local_companies_non_demo',
     coverage: { observations: rows.length, comparable: data.length, excluded: rows.length - data.length, excluded_by_reason: excludedByReason, whole_market: false, source_policy:'exclude_marked_demo_unverified_or_blank_v1' },

@@ -4,6 +4,7 @@ import https from 'node:https';
 import net from 'node:net';
 import { SecretBox } from '../security/secretBox.js';
 import { I18N_CATALOG } from '../web/i18n.js';
+import { alertFacts } from './alertText.js';
 
 /**
  * Diffusion sortante des alertes par webhooks HTTPS (Discord, Slack ou webhook générique).
@@ -143,14 +144,13 @@ export function validateWebhookUrl(rawUrl, kind = 'generic') {
   return parsed.toString();
 }
 
-const number = (value) => (Number.isFinite(value) ? String(Number(value.toFixed(Math.abs(value) >= 1 ? 2 : 4))) : null);
-/** What a person reads: the name of the alert, never its code. */
+/** What a person reads: the name of the alert, never its code, and what it measured. */
 function eventText(event) {
   const label = I18N_CATALOG.en[`alerts.kind.${event.kind}`] ?? (event.kind === 'connectivity_test' ? 'Connection test' : String(event.kind || 'Alert').replaceAll('_', ' '));
-  const [measured, threshold] = [number(event.payload?.measured), number(event.payload?.threshold)];
-  const bare = !event.summary || event.summary.startsWith(`${event.kind} (`); // the engine had nothing more to say than the code and the two figures
-  return { title: `${event.ticker ? `${event.ticker} — ` : ''}${label}`, text: bare ? (measured === null ? 'Event detected.' : `Measured ${measured}, threshold ${threshold ?? 'not known'}.`) : String(event.summary) };
+  return { title: `${event.ticker ? `${event.ticker} — ` : ''}${label}`, text: alertFacts(event) };
 }
+/** Slack reads commands between angle brackets, such as a call to a whole channel: a title or a name that comes from a public document must stay a text. */
+const forSlack = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /**
  * How many events one message may hold. Discord: ten embeds and 6,000 characters in all (discord.com/developers/docs/resources/message, "Embed Limits").
@@ -163,7 +163,7 @@ const [TITLE_MAX, TEXT_MAX] = [100, 480];
 export function formatWebhookPayload(kind, events) {
   const list = [events].flat(); const [event] = list;
   if (kind === 'discord') return { username: 'AEGIS', embeds: list.slice(0, BATCH.discord).map((e) => { const { title, text } = eventText(e); return { title: title.slice(0, TITLE_MAX), description: text.slice(0, TEXT_MAX), timestamp: e.triggered_at ?? new Date().toISOString(), color: 0x3b82f6 }; }) };
-  if (kind === 'slack') return { text: list.slice(0, BATCH.slack).map((e) => { const { title, text } = eventText(e); return `*[AEGIS] ${title.slice(0, TITLE_MAX)}*\n${text.slice(0, TEXT_MAX)}${e.date ? ` (${e.date})` : ''}`; }).join('\n\n') };
+  if (kind === 'slack') return { text: list.slice(0, BATCH.slack).map((e) => { const { title, text } = eventText(e); return `*[AEGIS] ${forSlack(title.slice(0, TITLE_MAX))}*\n${forSlack(text.slice(0, TEXT_MAX))}`; }).join('\n\n') };
   return {
     source: 'aegis',
     event: {
