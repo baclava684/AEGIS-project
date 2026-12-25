@@ -1,6 +1,6 @@
 {
  "source": "OpenFIGI",
- "licence": "Open symbology, free reuse",
+ "licence": "MIT, for the FIGI identifiers and their metadata",
  "recorded": "2026-12-25",
  "shortened": "two listings at most for each share",
  "answers": [

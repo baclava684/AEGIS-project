@@ -18,16 +18,16 @@ const adapter = (name) => async (fetchImpl) => {
   const db = freshDb();
   try { return await createLiveAdapters({ db, config: { ...config, enableLiveFetch: true, frankfurterBaseUrl: 'https://api.frankfurter.dev/v2', frankfurterBaseCurrency: 'EUR', frankfurterQuoteCurrencies: ['USD', 'GBP', 'JPY', 'CHF', 'CAD'], ecbDataApiUrl: 'https://data-api.ecb.europa.eu/service/data' }, fetchImpl })[name](); } finally { db.close(); }
 };
-const ECB = { source: 'European Central Bank, data portal', licence: 'Reuse authorised with attribution (ESCB reuse policy)' };
+const ECB = { source: 'European Central Bank, data portal', licence: 'Reuse authorised with attribution, unchanged: “Source : statistiques BCE”' };
 
 export const RECORDINGS = {
   'ecb-rates': { ...ECB, ask: (fetchImpl) => fetchEcbMacroSeries({ fetchText: text(fetchImpl), fetchImpl, now }) },
   'ecb-histories': { ...ECB, ask: (fetchImpl) => fetchMacroSeries({ fetchText: text(fetchImpl), series: MACRO_SERIES.filter((s) => ['ecb_dfr', 'ecb_yc_10y'].includes(s.id)), hasHistory: () => true, now }) },
   'ecb-exchange-rates': { ...ECB, ask: adapter('macro_ecb_fx') },
-  frankfurter: { source: 'Frankfurter, reference rates of the ECB', licence: 'Public data', ask: adapter('macro_frankfurter') },
+  frankfurter: { source: 'Frankfurter, reference rates of the ECB', licence: 'Reference data of the ECB: “Source : statistiques BCE”', ask: adapter('macro_frankfurter') },
   gleif: { source: 'GLEIF, LEI records', licence: 'CC0', ask: (fetchImpl) => lookupLeiByIsin({ isin: 'FR0000121014', fetchText: text(fetchImpl), fetchImpl }) },
   openfigi: {
-    source: 'OpenFIGI', licence: 'Open symbology, free reuse', shortened: 'two listings at most for each share',
+    source: 'OpenFIGI', licence: 'MIT, for the FIGI identifiers and their metadata', shortened: 'two listings at most for each share',
     // The last code is well formed and belongs to no share.
     ask: (fetchImpl) => mapIsinsToFigi({ jobs: [{ isin: 'FR0000121014' }, { isin: 'NL0000235190', exchCode: 'FP' }, { isin: 'FR0000000010' }], fetchImpl }),
     shorten: (body) => body.map((share) => (share.data ? { ...share, data: share.data.slice(0, 2) } : share)),
