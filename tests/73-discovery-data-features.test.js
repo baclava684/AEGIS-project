@@ -107,20 +107,22 @@ test('registre standard : définitions versionnées, scellées et sans doublon',
   assert.equal(registry.manifest().length, registry.list().length);
 });
 
-test('variables causales : tronquer le futur ne change pas la valeur au temps t', () => {
-  const bars = makeBars({ symbols: ['AAA'], days: 180, seed: 11 });
-  const registry = createStandardFeatureRegistry();
-  const ids = ['log_return_1', 'momentum_5', 'sma_gap_5', 'volatility_5', 'rsi_14', 'spectral_entropy_64']
-    .map((name) => registry.findByName(name)[0].id);
-  const t = 140;
-  const full = computeSymbolFeatures(bars, registry, ids).series;
-  const truncated = computeSymbolFeatures(bars.slice(0, t + 1), registry, ids).series;
-  for (const id of ids) {
-    const a = full[id][t];
-    const b = truncated[id][t];
-    if (a === null) assert.equal(b, null);
-    else assert.ok(Math.abs(a - b) < 1e-12, `fuite détectée pour ${registry.get(id).name}`);
+test('No feature reads the future: cutting it changes no value, for every feature of the registry', () => {
+  const registry = createStandardFeatureRegistry(); const known = new Set();
+  for (const seed of [11, 12]) {
+    // As in real life: sessions without a volume, and a stock that stands still for a while.
+    const bars = makeBars({ symbols: ['AAA'], days: 420, seed }).map((bar, i) => (i === 50 || i === 135 ? { ...bar, volume: null } : bar));
+    for (let i = 300; i < 312; i += 1) bars[i] = { ...bars[i], open: bars[299].close, high: bars[299].close, low: bars[299].close, close: bars[299].close, volume: 0 };
+    const full = computeSymbolFeatures(bars, registry).series;
+    for (const t of [140, 280, 306, 380]) {
+      const cut = computeSymbolFeatures(bars.slice(0, t + 1), registry).series;
+      for (const { id, name } of registry.list()) {
+        const [a, b] = [full[id][t], cut[id][t]]; if (a !== null) known.add(id);
+        assert.ok(a === null || b === null ? a === b : Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a)), `${name} reads the future at session ${t}: ${a}, ${b} without it`);
+      }
+    }
   }
+  assert.deepEqual(registry.list().filter(({ id }) => !known.has(id)).map(({ name }) => name), [], 'each feature had a value to compare');
 });
 
 test('matrice de variables : les cibles portent le délai d’exécution configuré', () => {
