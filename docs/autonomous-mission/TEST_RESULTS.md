@@ -181,3 +181,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `92216b6` | quant-discovery-models, after the review | 1677 | 1676 | 1 | 0 |
 | `df62c8f` | frontend-alert-text-details | 1678 | 1677 | 1 | 0 |
 | `22ea9e6` | frontend-market-hours | 1682 | 1681 | 1 | 0 |
+| `5b1540f` | data-slow-ecb | 1683 | 1682 | 1 | 0 |

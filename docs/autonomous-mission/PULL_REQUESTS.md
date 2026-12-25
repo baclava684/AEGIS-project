@@ -168,3 +168,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [233](https://github.com/baclava684/AEGIS-project/pull/233) | High contrast mode: the menu and the choice in use are seen | Merged 16:32 (`cc112dc`) |
 | [234](https://github.com/baclava684/AEGIS-project/pull/234) | A close that its own session contradicts is not recorded | Merged 16:41 (`db96d30`), after an independent review |
 | [235](https://github.com/baclava684/AEGIS-project/pull/235) | An alert gives its figures, and a fall that is a dividend says so | Merged 16:51 (`04eb149`), after an independent review |
+| [236](https://github.com/baclava684/AEGIS-project/pull/236) | The real report of a European company is replayed by the tests | Open, merged as soon as its checks are green |
