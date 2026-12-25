@@ -24,7 +24,7 @@ async function start(t, news) {
   addCompany(db, 'AIR.PA');
   const add = (from, to) => { const row = db.prepare("INSERT INTO news (id, date, title, source, summary, sentiment, tickers_json, sectors_json, impact, regulation, created, updated) VALUES (?, ?, ?, 'x', 'y', 0, '[\"AIR.PA\"]', '[]', 'faible', 0, 'x', 'x')"); for (let i = from; i < to; i += 1) row.run(`n${i}`, new Date(Date.parse('2026-12-24T09:00:00Z') - i * 3_600_000).toISOString(), `Title number ${i}`); };
   add(0, news);
-  const vault = new ObsidianVaultClient({ db, vaultMode: 'rest', restUrl: fake.baseUrl, restKey: fake.apiKey, vaultPath: path.join(dir, 'unused'), logger: quiet });
+  const another = () => new ObsidianVaultClient({ db, vaultMode: 'rest', restUrl: fake.baseUrl, restKey: fake.apiKey, vaultPath: path.join(dir, 'unused'), logger: quiet }); const vault = another();
   const files = () => fs.readdirSync(remote, { recursive: true }).map(String).filter((f) => f.endsWith('.md') && !f.startsWith('13_Templates'));
   const idsOf = () => files().map((f) => /^id: "?([^"\n]+)/m.exec(fs.readFileSync(path.join(remote, f), 'utf8'))?.[1]);
   const index = () => JSON.parse(fs.readFileSync(path.join(remote, 'vault_index.json'), 'utf8'));
@@ -33,10 +33,10 @@ async function start(t, news) {
   const count = async (work) => { const before = fake.stats.requests; const result = await work(); return { requests: fake.stats.requests - before, result }; };
   const real = vault.storage.requestImpl;
   /** `fn(path, options)` before each request: it may change the vault, or refuse with `closed()`. */
-  const during = (fn) => { vault.storage.requestImpl = async (url, options) => { await fn(decodeURIComponent(new URL(url).pathname), options); return real(url, options); }; };
+  const during = (fn, client = vault) => { client.storage.requestImpl = async (url, options) => { await fn(decodeURIComponent(new URL(url).pathname), options); return real(url, options); }; };
   const calm = () => { vault.storage.requestImpl = real; };
   const conflicts = () => files().filter((f) => f.includes('conflicts'));
-  return { db, vault, fake, remote, files, consistent, count, add, index, during, calm, conflicts, sync: () => vault.syncAllFromDb(db) };
+  return { db, vault, another, fake, remote, files, consistent, count, add, index, during, calm, conflicts, sync: () => vault.syncAllFromDb(db) };
 }
 
 test('First synchronization: the requests grow like the notes, not like their square', async (t) => {
@@ -158,6 +158,41 @@ test('A file absent, empty or cut at the moment it is read may be the note: no s
   }
 });
 
+test('A note known before is looked for again right before it would be created: a program was replacing it', async (t) => {
+  const renamed = async (v) => { await v.sync(); const old = v.files().find((f) => f.endsWith('number-5.md')); const mine = path.join(v.remote, path.dirname(old), 'my-own-name.md'); fs.renameSync(path.join(v.remote, old), mine); await v.sync(); return mine; };
+  for (const restart of [false, true]) { // absent from the list of the names, twice, then back
+    const v = await start(t, 12); const mine = await renamed(v); let state = 0; const vault = restart ? v.another() : v.vault;
+    v.during((file, o) => {
+      if (state === 0 && o.method === 'GET' && file === '/vault/') { state = 1; fs.renameSync(mine, `${mine}.x`); }
+      else if (state === 1 && o.method === 'PUT' && file.endsWith('vault_index.json')) { state = 2; fs.renameSync(`${mine}.x`, mine); }
+    }, vault);
+    assert.deepEqual((await vault.syncAllFromDb(v.db)).errors, []); assert.equal(state, 2); v.consistent();
+  }
+  { // empty while the vault is read and while another new note is created
+    const v = await start(t, 12); const mine = await renamed(v); const text = fs.readFileSync(mine, 'utf8'); v.add(-1, 0); let state = 0;
+    v.during((file, o) => {
+      if (state === 0 && o.method === 'GET' && file === '/vault/') { state = 1; fs.writeFileSync(mine, ''); }
+      else if (state === 1 && o.method === 'PUT' && file.endsWith('number-1.md')) { state = 2; fs.writeFileSync(mine, text); }
+    });
+    assert.deepEqual((await v.sync()).errors, []); assert.equal(state, 2); v.consistent();
+  }
+  { // empty until its own name has been refused: no copy under another name
+    const v = await start(t, 12); await v.sync(); const mine = path.join(v.remote, v.files().find((f) => f.endsWith('number-5.md'))); const text = fs.readFileSync(mine, 'utf8'); let state = 0;
+    v.during((file, o) => {
+      if (state === 0 && o.method === 'GET' && file === '/vault/') { state = 1; fs.writeFileSync(mine, ''); }
+      else if (state === 1 && o.method === 'PUT' && file.endsWith('vault_index.json')) state = 2;
+      else if (state === 2 && o.method === 'GET' && file.endsWith('number-5.md')) state = 3;
+      else if (state === 3 && o.method === 'DELETE' && file.endsWith('.vault.lock')) { state = 4; fs.writeFileSync(mine, text); }
+    });
+    await v.sync(); assert.equal(state, 4); assert.equal(v.files().filter((f) => f.includes('number-5')).length, 1); v.calm(); await v.sync(); v.consistent();
+  }
+});
+
+test('A whole folder deleted by a person is written again without a complete reading for each note', async (t) => {
+  const v = await start(t, 60); const first = (await v.count(v.sync)).requests; fs.rmSync(path.join(v.remote, '09_Actualites'), { recursive: true });
+  const { requests } = await v.count(v.sync); assert.ok(requests < first * 4, `${requests} requests, ${first} the first time`); assert.equal(v.files().filter((f) => f.includes('title-number')).length, 60); v.consistent();
+});
+
 test('A note that disappears between two looks is not written over: another program is replacing it', async (t) => {
   const v = await start(t, 3); await v.sync(); await v.vault.upsertNote(note('a1', '# a')); const file = v.files().find((f) => f.endsWith('a1.md')); const { storage } = v.vault; const read = storage.read.bind(storage);
   storage.read = async (rel) => (rel === file ? null : read(rel)); const before = fs.readFileSync(path.join(v.remote, file), 'utf8');
@@ -194,11 +229,12 @@ test('Writings refused one after the other do not make the whole vault be read a
 });
 
 test('A writing refused, but done all the same, is not taken for a change by hand', async (t) => {
-  const v = await start(t, 2); await v.sync(); await v.vault.batch(async () => {
-    await v.vault.upsertNote(note('a1', '# a')); const file = v.files().find((f) => f.endsWith('a1.md'));
+  const v = await start(t, 2); await v.sync(); await v.vault.upsertNote(note('a1', '# a')); await v.vault.batch(async () => {
+    const file = v.files().find((f) => f.endsWith('a1.md'));
     v.during((name, o) => { if (o.method === 'PUT' && name.endsWith('a1.md')) { fs.writeFileSync(path.join(v.remote, file), o.body); closed(); } }); assert.equal((await v.vault.upsertNote(note('a1', '# b'))).queued, true);
-    v.calm(); assert.equal((await v.vault.upsertNote(note('a1', '# c'))).conflict, false);
+    v.calm(); assert.equal((await v.vault.upsertNote(note('a1', '# b'), { skipUnchanged: true })).unchanged, true);
   });
+  assert.equal((await v.vault.upsertNote(note('a1', '# c'))).conflict, false);
   assert.deepEqual(v.conflicts(), []); v.consistent();
 });
 
@@ -243,4 +279,15 @@ test('In a folder: a lock that could not be removed, held by an antivirus for in
   const release = vault.storage.releaseLock; vault.storage.releaseLock = async () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
   await vault.upsertNote(note('a2', '# a')); vault.storage.releaseLock = release; assert.ok(fs.existsSync(path.join(dir, 'vault/.vault.lock')));
   assert.equal((await vault.upsertNote(note('a3', '# a'))).queued, false); assert.equal(fs.existsSync(path.join(dir, 'vault/.vault.lock')), false);
+});
+
+test('In a folder: a note empty while the vault is read, then back, is found again', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-second-look-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); const open = () => new ObsidianVaultClient({ vaultPath: path.join(dir, 'vault'), logger: quiet });
+  const { path: first } = await open().upsertNote(note('a1', '# a')); const mine = path.join(dir, 'vault/01_Entreprises/my-own-name.md'); fs.renameSync(path.join(dir, 'vault', first), mine); const text = fs.readFileSync(mine, 'utf8');
+  const vault = open(); await vault.rebuildIndex(); // a new start: this program has only read the note
+  await vault.batch(async () => {
+    fs.writeFileSync(mine, ''); await vault.rebuildIndex(); await vault.upsertNote(note('a2', '# another')); fs.writeFileSync(mine, text);
+    assert.equal((await vault.upsertNote(note('a1', '# b'))).path, '01_Entreprises/my-own-name.md');
+  });
+  assert.match(fs.readFileSync(mine, 'utf8'), /# b/);
 });

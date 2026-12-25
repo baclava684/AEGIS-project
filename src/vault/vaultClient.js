@@ -64,6 +64,8 @@ const INDEX_REL_PATH = 'vault_index.json';
 const LOCK_REL_PATH = '.vault.lock';
 const LOCK_STALE_MS = 30_000;
 const INDEX_FLUSH_MS = 500;
+/** Time given, after each complete reading, to look again for the notes that were known and are not found. Beyond, a person has deleted a whole folder. */
+const SECOND_LOOK_MS = 2000;
 /** Refus propres à une note : elle reste intacte, est signalée, et ne doit jamais bloquer les autres. */
 export const NOTE_ERRORS = new Set(['VAULT_HUMAN_BLOCK_INVALID', 'VAULT_LAYOUT_INVALID', 'VAULT_DUPLICATE_ID', 'VAULT_FILENAME_COLLISION']);
 // Protection des écritures concurrentes au sein d'un même processus, y compris en mode REST.
@@ -519,16 +521,19 @@ Space reserved for the user: never modified by the engine.
    *  - identifiant jamais vu, index issu d'une lecture complète : comparer les NOMS suffit, un fichier ajouté ou déplacé
    *    est un nom inconnu et déclenche la relecture. Dans un lot, cette comparaison a lieu au plus quatre fois par seconde, et moins souvent quand la liste elle-même est lente.
    *    Les fichiers alors illisibles (`unread`) sont relus au même moment.
+   *  - `missing`: this note was known (`#known`), and the last complete reading did not find it. Deleted, or another program was replacing it at that moment: names and unreadable files
+   *    are looked at again right before it is created, whatever the time since the last look.
    */
-  async #completeIndex(idx, { vanished }) {
+  async #completeIndex(idx, { vanished, missing }) {
     const scan = this.#scan;
     if (vanished || !scan || scan.idx !== idx) return this.#rebuildIndexFromStorage();
-    if (!this.batchDepth || performance.now() - scan.checkedAt > Math.max(250, 5 * (scan.listedIn || 0))) {
+    const again = missing && scan.spent < SECOND_LOOK_MS;
+    if (again || !this.batchDepth || performance.now() - scan.checkedAt > Math.max(250, 5 * (scan.listedIn || 0))) {
       const started = performance.now();
       const files = await this.#listNotes();
       if (files.some((rel) => !scan.paths.has(rel))) return this.#rebuildIndexFromStorage();
       for (const rel of scan.unread) if (await this.#readEntry(rel)) return this.#rebuildIndexFromStorage();
-      scan.paths = new Set(files); scan.checkedAt = performance.now(); scan.listedIn = scan.checkedAt - started;
+      scan.paths = new Set(files); scan.checkedAt = performance.now(); scan.listedIn = scan.checkedAt - started; if (again) scan.spent += scan.listedIn;
     }
     return idx;
   }
@@ -542,6 +547,8 @@ Space reserved for the user: never modified by the engine.
 
   /** Entry of each file as it was last read, with the state of the file at that moment (`stamp`). A file without identifier has none. */
   #filesRead = new Map();
+  /** Identifiers of all the notes read or written until now. One that the index no longer has was deleted, or could not be read at that moment. */
+  #known = new Set();
   /** State of vault_index.json just after the last complete reading. */
   #builtIndex = null;
 
@@ -597,6 +604,10 @@ Space reserved for the user: never modified by the engine.
     }
   }
 
+  async #idsOnDisk() {
+    try { return Object.keys(JSON.parse(await this.storage.read(INDEX_REL_PATH)).entries); } catch { return []; }
+  }
+
   /**
    * The index as the files say it. All of them are looked at, so that any change made in Obsidian is seen; only those that changed are read again: thousands of notes read
    * in one go, every five minutes, made the whole application wait. Nothing changed at all: the index on the disk is left as it is.
@@ -616,6 +627,9 @@ Space reserved for the user: never modified by the engine.
       }
       entries[entry.id] = entry;
     }
+    // First reading through REST, where it lasts: what the former index knew. In a folder it takes some milliseconds.
+    if (!this.#filesRead.size && !this.storage.stamp) for (const id of await this.#idsOnDisk()) this.#known.add(id);
+    for (const id of Object.keys(entries)) this.#known.add(id);
     this.#filesRead = now;
     this.lastIntegrity = null; // la reconstruction invalide l'ancien rapport, un nouveau contrôle est nécessaire
     const cached = this.#indexCache;
@@ -631,7 +645,7 @@ Space reserved for the user: never modified by the engine.
     }
     this.#indexLost = false;
     const unread = files.filter((rel) => now.get(rel).entry === undefined);
-    this.#scan = { idx, paths: new Set(files), unread, checkedAt: unread.length ? -Infinity : performance.now() };
+    this.#scan = { idx, paths: new Set(files), unread, checkedAt: unread.length ? -Infinity : performance.now(), spent: 0 };
     this.#doubtful.clear();
     return idx;
   }
@@ -731,10 +745,10 @@ Space reserved for the user: never modified by the engine.
   async #indexKnowing(id) {
     let idx = await this.#loadIndex();
     const indexed = idx.entries[id];
-    if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#completeIndex(idx, { vanished: Boolean(indexed) });
+    if (!indexed || !(await this.storage.exists(normalizeVaultRelPath(indexed.path)))) idx = await this.#completeIndex(idx, { vanished: Boolean(indexed), missing: this.#known.has(String(id)) });
     if (this.#doubtful.has(id)) {
       const entry = idx.entries[id] && await this.#readEntry(normalizeVaultRelPath(idx.entries[id].path));
-      if (entry && String(entry.id) === String(id)) idx.entries[id] = entry;
+      if (entry && String(entry.id) === String(id)) { idx.entries[id] = entry; await this.#saveIndex(idx); }
       this.#doubtful.delete(id);
     }
     if ((idx.duplicate_ids || []).some((item) => item.id === id) ||
@@ -783,6 +797,7 @@ Space reserved for the user: never modified by the engine.
     const fullDoc = `${buildFrontmatter(meta)}\n${composedBody}`;
     await this.storage.write(relPath, fullDoc);
     if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
+    this.#known.add(String(note.id));
 
     const hash = sha256(fullDoc);
     idx.entries[note.id] = indexEntry(meta, { id: note.id, path: relPath, hash, autoHash });
