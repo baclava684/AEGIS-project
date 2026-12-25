@@ -14,9 +14,9 @@ import { computeMarketSignals } from '../src/engine/marketSignals.js';
 import { computeMovers } from '../src/engine/movers.js';
 import { PROVIDER_CATALOG } from '../src/ingestion/providerRegistry.js';
 import { JOB_SPECS } from '../src/scheduler/scheduler.js';
-import { PERMISSION_MATRIX } from '../src/security/roles.js';
+import { PERMISSION_MATRIX, SCOPE_DESCRIPTIONS } from '../src/security/roles.js';
 import { STORED_TEXTS } from '../src/storedTexts.js';
-import { displayValue } from '../src/valueLabels.js';
+import { VALUE_LABELS, displayValue } from '../src/valueLabels.js';
 import { I18N_CATALOG } from '../src/web/i18n.js';
 import { addCompany, freshDb } from './helpers/market-fixture.js';
 
@@ -121,5 +121,16 @@ test('Pages without a raw code: every colour, job and right that they list has i
   const colours = [...preferences.matchAll(/\{ id: '([a-z-]+)', dark: '#/g)].map((match) => match[1]);
   assert.ok(colours.length >= 8);
   for (const locale of ['fr-FR', 'en']) assert.deepEqual(colours.filter((id) => !I18N_CATALOG[locale][`settings.accent.${id}`]), []);
-  assert.deepEqual(missing([...JOB_SPECS.map((job) => job.window), ...PERMISSION_MATRIX.map((row) => row.capability)]), []);
+  assert.deepEqual(missing([...JOB_SPECS.map((job) => job.window), ...PERMISSION_MATRIX.map((row) => row.capability), ...Object.values(SCOPE_DESCRIPTIONS)]), []);
+});
+
+test('The codes that the laboratory, the cross-reference and the political catalogue store have a label', () => {
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const codes = (file, pattern) => [...read(file).matchAll(pattern)].map((found) => found[1]);
+  const stored = [
+    ...codes('engine/research/engine.js', /decision: (?:[^'\n,]*\? )?'([a-z_]+)'/g), ...codes('engine/research/engine.js', /passing\.length \? '[a-z_]+' : '([a-z_]+)'/g),
+    ...codes('engine/crossref.js', /type: '([a-z_]+)'/g), ...codes('ingestion/political.js', /verification_status: '([a-z_]+)'/g),
+  ];
+  assert.ok(stored.length >= 9, stored.join());
+  assert.deepEqual([...new Set(stored)].filter((code) => !Object.hasOwn(VALUE_LABELS, code)), []);
 });

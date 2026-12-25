@@ -146,6 +146,31 @@ const FRENCH = {
   'Earnings per share published in {0}, dividends paid in {1}: not compared.': 'Bénéfice par action publié en {0}, dividendes versés en {1} : pas de comparaison.',
   'Earnings per share negative or zero: a payout ratio would mean nothing.': 'Bénéfice par action négatif ou nul : un taux de distribution n’aurait pas de sens.',
 
+  // What an access key allows
+  'Read market data, analyses, forecasts and signals (API and MCP).': 'Lire les cours, les analyses, les prévisions et les signaux (API et MCP).',
+  'Read Obsidian vault context.': 'Lire les notes du coffre Obsidian.',
+  'Run analyses, reports, journal and forecast resolutions.': 'Lancer des analyses, des rapports, des articles et la résolution des prévisions.',
+  'Write notes to the vault via upsertNote().': 'Écrire des notes dans le coffre.',
+  'Consult the quantitative lab and launch research experiments (no promotion to production).': 'Consulter le laboratoire et lancer des expériences (sans effet sur les prévisions publiées).',
+  'Consult the audit log.': 'Consulter le journal des actions.',
+  'Administration: jobs, vault, SEC queue, API keys, providers, access requests. Covers all business scopes.':
+    'Administrer : tâches, coffre, file de la SEC, clés d’accès, fournisseurs, demandes d’accès. Comprend tous les droits d’usage.',
+  'Owner: issue, change or revoke administrator keys.': 'Propriétaire : créer, modifier ou révoquer les clés des administrateurs.',
+
+  // Why the simulation was suspended, what the laboratory tests, what an assistant proposal was checked with
+  'drawdown {0} % ≥ {1} %': 'Perte de {0} % depuis le sommet, pour une limite de {1} %',
+  'reconciliation failed': 'Les comptes du portefeuille simulé ne concordent pas',
+  'Causal transforms of price, return, volatility and volume contain incremental predictive information after costs.':
+    'Des transformations causales du cours, du rendement, de la volatilité et du volume apportent une information prédictive, frais déduits.',
+  'Experiment(s) executed: read their results and limitations; a historical test alone does not validate a strategy.':
+    'Expérience exécutée : lisez ses résultats et ses limites ; un essai sur le passé ne valide pas à lui seul une stratégie.',
+  'Unvalidated hypothesis: a message is never a valid strategy merely because of its origin.': 'Hypothèse non validée : un message n’est jamais une stratégie valable du seul fait de son origine.',
+  'No experiment executed: hypothesis not verified.': 'Aucune expérience exécutée : hypothèse non vérifiée.',
+
+  // The key of Obsidian
+  'PROVIDER_SECRETS_KEY missing or invalid: the stored REST key cannot be read.': 'PROVIDER_SECRETS_KEY manque ou n’est pas valide : la clé d’Obsidian enregistrée ne peut pas être lue.',
+  'Stored REST key cannot be read (different master key or altered data).': 'La clé d’Obsidian enregistrée ne peut pas être lue (autre clé maîtresse, ou donnée abîmée).',
+
   // What the server refuses. `{0}`, `{1}`… stand for the names and numbers that a sentence holds.
   'Authentication required.': 'Connexion requise.',
   'API key missing or invalid.': 'Clé d’accès absente ou incorrecte.',

@@ -68,7 +68,7 @@
     const list = known.filter((key) => key.includes('{0}')).map((key) => ({
       text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),
     }));
-    sentences = { locale, list, values: new Map(known.map((key) => [String(english[key]).toLowerCase(), shown[key]])) };
+    sentences = { locale, list, values: new Map(known.map((key) => [String(english[key] ?? key.slice(6)).toLowerCase(), shown[key]])) };
     return sentences;
   }
   /** A name, a number or a date held by a sentence, as the page writes them. */
@@ -1454,7 +1454,7 @@
     const orders_ = view === 'orders'; const overview = view === 'overview';
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), view === 'exposure' ? t('nav.exposure') : orders_ ? t('nav.simulation') : storedLabel(pf.name), writer && !orders_ ? '' : writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
-      ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(pf.protection.reason || '')}</span></div>` : ''}
+      ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(storedSentence(pf.protection.reason || ''))}</span></div>` : ''}
       ${strip([
         { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },
         { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` }) },
@@ -1555,7 +1555,7 @@
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('risk.kicker'), t(view === 'stress' ? 'nav.stress' : view === 'policy' ? 'nav.policy' : 'risk.title'), `<a href="/portefeuille" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.g.portfolio')}</a>`)}
       ${strip([
-        { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(r.protection?.reason || ''), text: true },
+        { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(storedSentence(r.protection?.reason || '')), text: true },
         { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
         { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? t('cc.sessions', { n: s.observations }) : '' },
         { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %') },
@@ -2274,7 +2274,7 @@
         <button type="submit" class="c-btn">${t('research.launch')}</button><p id="research-run-status" role="status"></p>
       </form>
       <h2>${t('research.registry', { n: result.pagination.total })}</h2>
-      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('research.colTitle')}</th><th>${t('research.colHypothesis')}</th><th>${t('research.colState')}</th><th>${t('research.colCreated')}</th><th>${t('research.colDetails')}</th></tr></thead><tbody>${result.experiments.map((r) => `<tr><td>${esc(r.ticker)}</td><td>${esc(r.hypothesis)}</td><td>${esc(r.status)}<br>${esc(r.final_decision)}</td><td>${dateTimeFr(r.created_at) || t('common.missing')}</td><td><button class="c-btn" type="button" data-research-detail="${esc(r.id)}">${t('research.inspect')}</button></td></tr>`).join('') || `<tr><td colspan="5">${t('research.empty')}</td></tr>`}</tbody></table></div>
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('research.colTitle')}</th><th>${t('research.colHypothesis')}</th><th>${t('research.colState')}</th><th>${t('research.colCreated')}</th><th>${t('research.colDetails')}</th></tr></thead><tbody>${result.experiments.map((r) => `<tr><td>${esc(r.ticker)}</td><td>${esc(storedSentence(r.hypothesis))}</td><td>${storedLabel(r.status)}<br>${storedLabel(r.final_decision)}</td><td>${dateTimeFr(r.created_at) || t('common.missing')}</td><td><button class="c-btn" type="button" data-research-detail="${esc(r.id)}">${t('research.inspect')}</button></td></tr>`).join('') || `<tr><td colspan="5">${t('research.empty')}</td></tr>`}</tbody></table></div>
       <div style="display:flex;gap:12px;"><button class="c-btn" id="research-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="research-next" ${!result.pagination.has_more ? 'disabled' : ''}>${t('common.next')}</button></div>
       <section class="c-card" id="research-detail" aria-live="polite"><h2>${t('research.protocol')}</h2><p>${t('research.selectHint')}</p></section>
     </section>`;
@@ -2317,7 +2317,7 @@
       <p>${t('political.summary', { total: esc(result.meta.total), from: offset + (result.data.length ? 1 : 0), to: offset + result.data.length })}</p>
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('political.caption')}</caption>
       <thead><tr><th>${t('political.colPerson')}</th><th>${t('political.colCountryKind')}</th><th>${t('political.colAsset')}</th><th>${t('political.colTransaction')}</th><th>${t('political.colAmount')}</th><th>${t('political.colFiling')}</th><th>${t('political.colSource')}</th></tr></thead>
-      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${esc(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
+      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${fmt(r.amount_min) ?? '?'} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : fmt(r.amount_max) ?? '?'} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${storedLabel(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
       <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
       <section class="c-card" aria-labelledby="political-import-title"><h2 id="political-import-title" style="margin:0;font-size:16px;">${t('political.importTitle')}</h2>
         <p>${t('political.importIntro')}</p>
@@ -2643,7 +2643,7 @@
     const statusChip = (st) => `<span class="c-chip ${st === 'executed' ? 'c-chip--up' : st === 'failed' ? 'c-chip--down' : st === 'rejected' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`assistant.status.${st}`)}</span>`;
     const resultText = (a) => {
       if (!a.result) return '';
-      if (a.result.error) return `<br><span class="t-micro">${esc(a.result.error)}</span>`;
+      if (a.result.error) return `<br><span class="t-micro">${esc(storedSentence(a.result.error))}</span>`;
       if (a.kind === 'save_strategy') return `<br><a href="/strategies" data-link>${t('assistant.savedAs', { slug: esc(a.result.strategy_slug) })}</a>`;
       return `<br><span class="t-micro">${t('assistant.experimentResult', { id: esc(a.result.experiment_id), decision: esc(a.result.decision), n: a.result.candidates_generated })}</span> <a href="/recherche" data-link>${t('assistant.openLab')}</a>`;
     };
@@ -2685,7 +2685,7 @@
           <h3 id="assistant-origin-title" style="margin:0;font-size:15px;">${t('assistant.import.originTitle')}</h3>
           <span><span class="c-chip c-chip--warn">${t('assistant.import.notValidated')}</span> <span class="c-chip ${v.status === 'teste' ? 'c-chip--up' : 'c-chip--missing'}">${t(`assistant.import.verification.${v.status}`)}</span></span>
         </div>
-        <p class="t-micro" style="margin:0;">${esc(x.validation.label)} ${esc(v.note)}</p>
+        <p class="t-micro" style="margin:0;">${esc(storedSentence(x.validation.label))} ${esc(storedSentence(v.note))}</p>
         <dl style="display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;font-size:13px;">${meta.map(([k, val]) => `<dt style="color:var(--text-lo);">${k}</dt><dd style="margin:0;min-width:0;overflow-wrap:anywhere;">${val}</dd>`).join('')}</dl>
         <blockquote style="margin:0;padding:8px 12px;border-left:3px solid var(--line-strong);white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto;font-size:13px;" tabindex="0" aria-label="${t('assistant.import.originalText')}">${esc(o.original_text)}</blockquote>
         <p style="margin:0;font-size:13px;"><strong>${t('assistant.import.direction')}</strong> ${t(`assistant.import.dir.${x.direction}`)} · <strong>${t('assistant.import.symbols')}</strong> ${x.symbols.tracked.length ? esc(x.symbols.tracked.join(', ')) : t('common.missing')}${x.symbols.unknown.length ? ` <span class="t-micro">(${t('assistant.import.unknownSymbols', { list: esc(x.symbols.unknown.join(', ')) })})</span>` : ''}</p>
@@ -2953,7 +2953,7 @@
         ].filter(Boolean).join(' ');
         box.innerHTML = `${notes ? `<p style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;">${notes}</p>` : ''}
           <ul style="list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px;">${(wh.webhooks || []).map((w) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line-base);padding:6px 0;">
-            <span><strong>${esc(w.label)}</strong> · ${esc(w.kind)} · <code class="t-mono">${esc(w.fingerprint)}</code>${w.last_status ? ` · <span class="t-micro">${esc(w.last_status)}</span>` : ''}</span>
+            <span><strong>${esc(w.label)}</strong> · ${esc(w.kind)} · <code class="t-mono">${esc(w.fingerprint)}</code>${w.last_status ? ` · <span class="t-micro">${t(w.last_status === 'ok' ? 'alerts.webhookSent' : 'alerts.webhookNotSent')}</span>` : ''}</span>
             <span style="display:flex;gap:6px;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-test="${esc(w.id)}">${t('alerts.webhookTest')}</button>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-toggle="${esc(w.id)}" data-enabled="${w.enabled ? '1' : '0'}">${w.enabled ? t('alerts.pause') : t('alerts.resume')}</button>
             <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-wh-delete="${esc(w.id)}">${t('alerts.delete')}</button></span>
@@ -3232,7 +3232,7 @@
       ${result ? `<h2>${esc(result.ticker)} · ${esc(result.from_date)} → ${esc(result.as_of)}</h2>
         <div class="c-grid-3"><div class="c-card">${t('crossref.insiders', { n: result.coverage.insider })}</div><div class="c-card">${t('crossref.politics', { n: result.coverage.political })}</div><div class="c-card">${t('crossref.news', { n: result.coverage.news })}</div></div>
         <p>${result.coverage.truncated ? t('crossref.truncated') : t('crossref.maxRows')} ${t('crossref.disclaimer')}</p>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('crossref.caption')}</caption><thead><tr><th>${t('crossref.colFamily')}</th><th>${t('crossref.colDocument')}</th><th>${t('crossref.colTransaction')}</th><th>${t('crossref.colDisclosed')}</th><th>${t('crossref.colSource')}</th></tr></thead><tbody>${result.entries.map((r) => `<tr><td>${esc(r.type)}</td><td>${esc(r.label)}</td><td>${dateFr(r.event_date) || t('common.missing')}</td><td>${dateFr(r.disclosed_at) || t('common.missing')}</td><td>${dateTimeFr(r.retrieved_at) || t('common.missing')}<br>${esc(r.source)} · ${intelligenceSource(r.source_url)}</td></tr>`).join('') || `<tr><td colspan="5">${t('crossref.empty')}</td></tr>`}</tbody></table></div>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('crossref.caption')}</caption><thead><tr><th>${t('crossref.colFamily')}</th><th>${t('crossref.colDocument')}</th><th>${t('crossref.colTransaction')}</th><th>${t('crossref.colDisclosed')}</th><th>${t('crossref.colSource')}</th></tr></thead><tbody>${result.entries.map((r) => `<tr><td>${storedLabel(r.type)}</td><td>${esc(r.label)}</td><td>${dateFr(r.event_date) || t('common.missing')}</td><td>${dateFr(r.disclosed_at) || t('common.missing')}</td><td>${dateTimeFr(r.retrieved_at) || t('common.missing')}<br>${esc(r.source)} · ${intelligenceSource(r.source_url)}</td></tr>`).join('') || `<tr><td colspan="5">${t('crossref.empty')}</td></tr>`}</tbody></table></div>
         <div class="c-card">${result.warnings.map((w) => `<p>${storedLabel(w)}</p>`).join('')}</div>
         <a href="/api/v1/cross-ref/${encodeURIComponent(result.ticker)}?days=${encodeURIComponent(result.days)}">${t('crossref.openJson')}</a>` : `<p>${t('crossref.prompt')}</p>`}
     </section>`;
@@ -4200,7 +4200,7 @@
               <ul class="t-micro" style="margin:0;padding-left:16px;">${grantableRoles.map((r) => `<li><strong>${esc(roleLabel(r))}</strong> — ${esc(permissions.roles.find((x) => x.id === r).scopes.join(', '))}</li>`).join('')}</ul>
               <fieldset id="adm-custom-scopes" hidden style="border:1px solid var(--line-base);border-radius:6px;padding:10px;font-size:13px;">
                 <legend class="t-micro">${t('admin.scopes')}</legend>
-                <div style="display:grid;gap:6px;">${permissions.scopes.filter((sc) => canManageAdmins || !['admin:jobs', 'admin:owner'].includes(sc.id)).map((sc) => `<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="adm-scope" value="${esc(sc.id)}" ${sc.id.startsWith('read:d') || sc.id === 'read:vault' ? 'checked' : ''}> <span><code>${esc(sc.id)}</code> — ${esc(sc.description)}</span></label>`).join('')}</div>
+                <div style="display:grid;gap:6px;">${permissions.scopes.filter((sc) => canManageAdmins || !['admin:jobs', 'admin:owner'].includes(sc.id)).map((sc) => `<label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="adm-scope" value="${esc(sc.id)}" ${sc.id.startsWith('read:d') || sc.id === 'read:vault' ? 'checked' : ''}> <span><code>${esc(sc.id)}</code> — ${storedLabel(sc.description)}</span></label>`).join('')}</div>
               </fieldset>
               <div style="display:flex;justify-content:flex-end;"><button type="submit" class="c-btn c-btn--ghost c-btn--sm">${t('admin.createKey')}</button></div>
             </form>
@@ -4452,7 +4452,7 @@
       parts.push(`<progress style="width:100%;" ${p?.total ? `max="${p.total}" value="${p.done}"` : ''} aria-label="${t('ops.status.running')}"></progress>`);
       parts.push(`<p class="t-micro" style="margin:0;">${p?.total ? `${p.done} / ${p.total} · ${opsLabel(`ops.step.${p.step}`, p.step)} · ` : ''}${t('ops.elapsed', { seconds })}</p>`);
     }
-    if (run.error) parts.push(`<p class="t-down" role="alert" style="margin:0;">${esc(run.error)}</p>`);
+    if (run.error) parts.push(`<p class="t-down" role="alert" style="margin:0;">${esc(storedSentence(run.error))}</p>`);
     for (const notice of result.notices || []) parts.push(`<p style="margin:0;"><strong>${opsLabel(`ops.notice.${notice}`, notice)}</strong></p>`);
     const metrics = Object.entries(result.metrics || {});
     if (metrics.length) {
@@ -4561,7 +4561,7 @@
     if (last) {
       lines.push(last.applied
         ? t('ops.restore.applied', { when: dateTimeFr(last.at), file: esc(last.snapshot) })
-        : t('ops.restore.failed', { when: dateTimeFr(last.at), error: esc(last.error || '') }));
+        : t('ops.restore.failed', { when: dateTimeFr(last.at), error: esc(storedSentence(last.error || '')) }));
     }
     return lines.length ? `<div class="c-card">${lines.map((l) => `<p style="margin:0;">${l}</p>`).join('')}</div>` : '';
   }
@@ -4935,7 +4935,7 @@
               <input id="obsidian-rest-key" name="rest_key" type="password" autocomplete="new-password" spellcheck="false" maxlength="512" value="" placeholder="${esc(s.has_rest_key ? t('obsidian.keyPlaceholderSaved') : t('obsidian.keyPlaceholder'))}" ${keyStorageOk ? '' : 'disabled'}>
               <span class="t-micro">${keyHint}</span>
               ${keyStorageOk ? '' : `<span class="c-chip c-chip--warn" role="note">${data.secrets_storage === 'invalid' ? t('obsidian.keyStorageInvalid') : t('obsidian.keyStorageMissing')}</span>`}
-              ${s.rest_key_error ? `<span class="c-chip c-chip--warn" role="note">${esc(s.rest_key_error)}</span>` : ''}
+              ${s.rest_key_error ? `<span class="c-chip c-chip--warn" role="note">${esc(storedSentence(s.rest_key_error))}</span>` : ''}
             </div>
             ${s.has_rest_key && s.rest_key_origin === 'app' ? checkbox('clear_rest_key', false, t('obsidian.clearKey'), '') : ''}
             ${checkbox('rest_tls_verify', s.rest_tls_verify !== false, t('obsidian.tlsVerify'), data.production ? t('obsidian.tlsVerifyProd') : t('obsidian.tlsVerifyHelp'))}
@@ -5066,7 +5066,7 @@
       const next = container.querySelector('#obsidian-result');
       if (next) {
         next.innerHTML = out.warning
-          ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+          ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(storedSentence(out.warning))}</p>`
           : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.saved')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
       }
     };
@@ -5104,7 +5104,7 @@
         const next = container.querySelector('#obsidian-result');
         if (next) {
           next.innerHTML = out.warning
-            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(out.warning)}</p>`
+            ? `<p role="alert"><span class="c-chip c-chip--warn">${t('obsidian.lastError')}</span> ${esc(storedSentence(out.warning))}</p>`
             : `<p role="status"><span class="c-chip c-chip--up">${t('obsidian.registry.switched')}</span> ${out.sync ? esc(t(`obsidian.syncStatus.${out.sync.status}`)) : ''}</p>`;
         }
       }));
@@ -5124,7 +5124,7 @@
       const parts = [t('obsidian.syncWritten', { n: esc(d.written ?? out.sync?.rows ?? 0) })];
       if (d.git?.committed) parts.push(t('obsidian.syncGit', { n: esc(d.git.files) }));
       if (d.git?.skipped === 'consent_required') parts.push(t('obsidian.git.syncConsent'));
-      if (d.git?.error) parts.push(esc(d.git.error));
+      if (d.git?.error) parts.push(esc(storedSentence(d.git.error)));
       const gitState = form.querySelector('#obsidian-git-state');
       if (gitState) gitState.innerHTML = obsidianGitStateHtml(out.status);
       if (d.integrity_ok === false) parts.push(t('obsidian.integrityDegraded'));
