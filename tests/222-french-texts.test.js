@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAppContext } from '../src/app.js';
 import { buildProposal } from '../src/engine/assistant.js';
 import { historicalBacktest } from '../src/engine/backtest.js';
 import { crossReference } from '../src/engine/crossref.js';
@@ -11,8 +13,11 @@ import { computeDividendYields, listDividendEvents } from '../src/engine/dividen
 import { computeMarketSignals } from '../src/engine/marketSignals.js';
 import { computeMovers } from '../src/engine/movers.js';
 import { PROVIDER_CATALOG } from '../src/ingestion/providerRegistry.js';
+import { JOB_SPECS } from '../src/scheduler/scheduler.js';
+import { PERMISSION_MATRIX } from '../src/security/roles.js';
 import { STORED_TEXTS } from '../src/storedTexts.js';
 import { displayValue } from '../src/valueLabels.js';
+import { I18N_CATALOG } from '../src/web/i18n.js';
 import { addCompany, freshDb } from './helpers/market-fixture.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
@@ -71,23 +76,50 @@ test('What the server refuses to a person has its French: sign-in, rights, missi
   // A person does not write addresses nor turn the bridge on: these answers are for programs.
   const forPrograms = /route|endpoint|series|circuit breaker|operation\.$|this number|Method not allowed|HTTP MCP|Content-Type|unique identifier/;
   const shown = refusals.filter(({ status, text }) => ['401', '403', '404', '409', '413', '421', '429'].includes(status) && !forPrograms.test(text));
-  const known = (text) => (text.includes('${') ? Object.keys(STORED_TEXTS).some((key) => key.startsWith(`${text.slice(0, text.indexOf('${'))}{x}`)) : Object.hasOwn(STORED_TEXTS, text));
+  const known = (text) => (text.includes('${') ? Object.keys(STORED_TEXTS).some((key) => key.startsWith(`${text.slice(0, text.indexOf('${'))}{0}`)) : Object.hasOwn(STORED_TEXTS, text));
   const incomplete = shown.map(({ text }) => text).filter((text) => !known(text));
   assert.deepEqual([...new Set(incomplete)], []);
 });
 
-test('A refusal shows in the language of the page, with the name that it holds; an unknown one stays as it is', () => {
+/** The function of the pages that shows a sentence of the engine or of the server, for one language. */
+function sentenceOf(locale) {
   const core = fs.readFileSync(path.join(ROOT, 'web', 'client', '00-core.js'), 'utf8');
-  const body = core.slice(core.indexOf('const errorText = '), core.indexOf('/** Name of a macroeconomic indicator:'));
-  const errorText = (locale) => new Function('I18N', 'locale', 'storedText', `${body}; return errorText;`)(
-    { [locale]: Object.fromEntries(Object.entries(STORED_TEXTS).map(([key, [french, english]]) => [`value.${key}`, locale === 'fr' ? french : english])) }, locale,
-    (value) => STORED_TEXTS[value]?.[locale === 'fr' ? 0 : 1] ?? value,
-  );
-  const [french, english] = [errorText('fr'), errorText('en')];
+  const body = core.slice(core.indexOf('let sentences = null;'), core.indexOf('/** Name of a macroeconomic indicator:'));
+  const fmt = (n, digits) => new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+  const dateFr = (day) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(day));
+  return new Function('I18N', 'locale', 'storedText', 'fmt', 'dateFr', `${body}; return storedSentence;`)(I18N_CATALOG, locale, (value) => I18N_CATALOG[locale][`value.${value}`] ?? value, fmt, dateFr);
+}
+
+test('A sentence shows in the language of the page, with the names, the numbers and the dates that it holds; an unknown one stays as it is', () => {
+  const [french, english] = [sentenceOf('fr-FR'), sentenceOf('en')];
   assert.equal(french('Company not found: $&.PA'), 'Société introuvable : $&.PA');
   assert.equal(french('Limit of 50 rules reached.'), 'Vous avez atteint la limite de 50 règles.');
   assert.equal(french('Scope read:data required.'), 'Cette clé n’a pas le droit de lire ces données.', 'the whole sentence first');
   assert.equal(french('Scope write:vault required.'), 'Cette clé n’a pas le droit nécessaire : write:vault.');
-  for (const text of ['Company not found: AIR.PA', 'Something new', 'Name required (1 to 120 characters).']) assert.equal(english(text), text);
+  assert.equal(french('Close below P10 (153.15 EUR) at the 3M horizon'), 'Clôture sous P10 (153,15 EUR) à l’échéance de 3 mois');
+  assert.equal(french('WATCH on LVMH (MC.PA) targeting 442.4 EUR at 3M (-1.3%), invalidated below 364.93 EUR.'), 'SURVEILLER : LVMH (MC.PA), valeur centrale 442,4 EUR à 3 mois (-1,3 %), à revoir sous 364,93 EUR.');
+  for (const text of ['Company not found: AIR.PA', 'Something new', 'Name required (1 to 120 characters).', 'Close < 12.5 EUR (2 consecutive sessions)']) assert.equal(english(text), text);
   assert.equal(french('Something new'), 'Something new');
+});
+
+test('The reasons, the risks and the limits of a forecast that the engine has just made all have their French', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-reasons-'));
+  const ctx = await createAppContext({ startScheduler: false, silentLogs: true, configOverrides: { dbPath: path.join(dir, 'db.sqlite'), vaultPath: path.join(dir, 'v'), vaultBackupDir: path.join(dir, 'b') } });
+  t.after(() => { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const french = sentenceOf('fr-FR');
+  const texts = [];
+  for (const ticker of ['AIR.PA', 'MC.PA']) {
+    const { forecast, recommendation } = await ctx.pipeline.runForCompany(ticker, { horizon: '3M' });
+    texts.push(recommendation.thesis, recommendation.invalidation_level, ...forecast.invalidation.map((item) => item.condition), ...recommendation.arguments.map((item) => item.text), ...recommendation.risks.map((item) => item.description));
+  }
+  assert.ok(texts.length >= 14, `${texts.length} sentences`);
+  assert.deepEqual(texts.filter((text) => french(text) === text), []);
+});
+
+test('Pages without a raw code: every colour, job and right that they list has its name', () => {
+  const preferences = fs.readFileSync(path.join(ROOT, 'web', 'client', '05-preferences.js'), 'utf8');
+  const colours = [...preferences.matchAll(/\{ id: '([a-z-]+)', dark: '#/g)].map((match) => match[1]);
+  assert.ok(colours.length >= 8);
+  for (const locale of ['fr-FR', 'en']) assert.deepEqual(colours.filter((id) => !I18N_CATALOG[locale][`settings.accent.${id}`]), []);
+  assert.deepEqual(missing([...JOB_SPECS.map((job) => job.window), ...PERMISSION_MATRIX.map((row) => row.capability)]), []);
 });

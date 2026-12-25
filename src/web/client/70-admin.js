@@ -529,7 +529,7 @@
                 <thead><tr><th>${t('admin.job')}</th><th>${t('common.status')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th></th></tr></thead>
                 <tbody>
                   ${jobs.specs.map((s) => { const last = jobs.status[s.name]; return `<tr>
-                    <td>${jobLabel(s.name)} <span class="t-micro t-mono">${esc(s.name)}</span><br><span class="t-micro">${esc(s.window)}</span></td>
+                    <td>${jobLabel(s.name)} <span class="t-micro t-mono">${esc(s.name)}</span><br><span class="t-micro">${storedLabel(s.window)}</span></td>
                     <td>${jobChip(last?.last_status || 'never_run')}</td>
                     <td class="is-num">${last?.last_ended_at ? fmt(last.last_rows, 0) : t('common.dash')}</td>
                     <td class="t-num" style="white-space:nowrap;">${last?.last_ended_at ? dateTimeFr(last.last_ended_at) : t('common.dash')}</td>
@@ -549,7 +549,7 @@
               <thead><tr><th>${t('admin.capability')}</th><th>${t('admin.requiredScope')}</th>${roleIds.map((r) => `<th class="is-num">${esc(roleLabel(r))}</th>`).join('')}</tr></thead>
               <tbody>
                 ${permissions.matrix.map((row) => `<tr>
-                  <td>${esc(row.capability)}<br><span style="font-size:11.5px;color:var(--text-low);">${esc(row.examples.join(' · '))}</span></td>
+                  <td>${storedLabel(row.capability)}<br><span style="font-size:11.5px;color:var(--text-low);">${esc(row.examples.join(' · '))}</span></td>
                   <td><code class="t-mono">${esc(row.scope)}</code></td>
                   ${roleIds.map((r) => `<td class="is-num">${row.roles.includes(r) ? `<span aria-label="${t('admin.granted')}">✓</span>` : `<span aria-label="${t('admin.notGranted')}" style="color:var(--text-low);">—</span>`}</td>`).join('')}
                 </tr>`).join('')}
