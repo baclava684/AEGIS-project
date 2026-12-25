@@ -22,7 +22,7 @@ node bin/aegis.js forecasts --ticker MC.PA --format csv > previsions-mc.csv
 | `track-record` | Public track record: P10–P90 coverage, correct direction next to the constant rule and balanced accuracy, track record fingerprint | `table`, `json` |
 | `company <TICKER>` | Last attested close, open forecasts, next dividend, latest AMF publication | `table`, `json` |
 | `ask "<texte>"` | Deterministic research assistant (`buildProposal`): recognized stocks and sectors, available data, missing items, proposed actions **not executed**, brief of the stocks mentioned | `table`, `json` |
-| `report [--week AAAA-Www]` | Published weekly report (latest by default) | `markdown`, `json` |
+| `report [--week AAAA-Www]` | Weekly report (latest by default), as on the Reports page; its second line says when it is incomplete | `markdown`, `json` |
 
 Common options: `--db <chemin>` (default `DB_PATH`, then `./data/aegis.db`), `--format`, `--version`, `help`.
 Exit codes: `0` success, `1` execution error (database missing, unknown stock…), `2` invalid usage.
