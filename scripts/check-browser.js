@@ -32,6 +32,7 @@ const CHECKS = [
   ...COMBINATIONS.map((c) => ({ name: `journeys ${named(c)}`, file: 'main-journeys.cjs', env: ({ base }) => ({ ...c, UI_BASE_URL: base, UI_OWNER_KEY: owner }) })),
   { name: 'answer fields', file: 'answer-fields.cjs', env: ({ base }) => ({ FIELDS_BASE_URL: base, FIELDS_OWNER_KEY: owner }) },
   { name: 'strategies', file: 'strategies-nav.cjs', env: ({ base }) => ({ NAV_UI_BASE_URL: base }) },
+  ...['1280', '390'].map((KEYBOARD_WIDTH) => ({ name: `keyboard ${KEYBOARD_WIDTH}`, file: 'keyboard.cjs', env: ({ base }) => ({ KEYBOARD_UI_BASE_URL: base, KEYBOARD_WIDTH }) })),
   { name: 'paper', file: 'print.cjs', env: ({ base }) => ({ PRINT_UI_BASE_URL: base }) },
   { name: 'exports', file: 'table-export.cjs', env: ({ base }) => ({ TABLE_EXPORT_BASE_URL: base }) },
   { name: 'assistant', file: 'assistant.cjs', env: ({ base, keys }) => ({ ASSISTANT_UI_BASE_URL: base, ASSISTANT_UI_KEY: keys.analyst }) },
