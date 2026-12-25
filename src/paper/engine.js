@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto';
 import { affordableBuyQuantity, simulateFill, triggeredPrice } from '../engine/simulation/execution.js';
-import { addCalendarDays, attestableFrom, exchangeOf, hasVerifiedClose, isUntrustedSource, marketDate } from '../engine/marketQuotes.js';
+import { addCalendarDays, attestableFrom, exchangeOf, hasVerifiedClose, isUntrustedSource, marketDate, sessionOpening } from '../engine/marketQuotes.js';
 import { isTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js';
 import { purchaseTax, purchaseTaxListOutdated } from '../engine/purchaseTax.js';
 import { stoppedStocks } from '../engine/stoppedStocks.js';
@@ -22,6 +22,7 @@ import { dueDividends } from './dividends.js';
 import { OPEN_STATES, recordEvent, transition } from './orders.js';
 import { appliedSplits, priceToday, sharesFrom } from './splits.js';
 import { inTransaction } from '../db/transaction.js';
+import { isDemoSnapshot } from '../db/demoData.js';
 import { isNumber } from '../risk/numbers.js';
 
 /**
@@ -161,6 +162,16 @@ function positionsAt(db, portfolioId, date) {
   });
 }
 
+/** @param {string} a @param {string | null} b */
+const laterOf = (a, b) => (b && b > a ? b : a);
+
+/** First session after a day in which the simulation runs the orders of a stock: Paris and the exchange of the stock are both open. @param {string} ticker @param {string} after */
+function nextSession(ticker, after) {
+  let date = addCalendarDays(after, 1);
+  while (!isTradingDay('PA', date) || !isTradingDay(exchangeOf(ticker) || 'PA', date)) date = addCalendarDays(date, 1);
+  return date;
+}
+
 /**
  * Vue consolidée utilisée par le moteur de risque et l'API.
  * @param {Database} db
@@ -174,7 +185,9 @@ export function portfolioView(db, pf, { now = new Date() } = {}) {
     const mark = markAt(db, o.ticker, lastFinalDate(now));
     const quantity = o.quantity - o.filled_quantity;
     const sector = companyOf(db, o.ticker)?.sector;
-    return { ticker: o.ticker, side: o.side, quantity, purchase_tax_bps: o.side === 'buy' ? taxBps(db, o.ticker, marketDate(now, TIMEZONE)) : 0, value: quantity * Math.max(mark?.close || 0, o.limit_price || 0, o.stop_price || 0), sector: sector && sector !== 'Non classé' ? sector : null };
+    // Un ordre du jour n'a qu'une séance ; un ordre valable plusieurs séances peut toutes les prendre.
+    const session = o.time_in_force === 'day' ? nextSession(o.ticker, laterOf(o.decision_date, pf.last_session)) : null;
+    return { ticker: o.ticker, session, side: o.side, quantity, purchase_tax_bps: o.side === 'buy' ? taxBps(db, o.ticker, marketDate(now, TIMEZONE)) : 0, value: quantity * Math.max(mark?.close || 0, o.limit_price || 0, o.stop_price || 0), sector: sector && sector !== 'Non classé' ? sector : null };
   });
   // Toutes les demandes d'achat du jour comptent, refus compris : c'est la cadence qui est limitée.
   const { c: buysToday } = /** @type {{ c: number }} */ (db.prepare("SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ? AND side = 'buy' AND decision_date = ?").get(pf.id, marketDate(now, TIMEZONE)));
@@ -237,7 +250,7 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
     if (!facts.known) throw fail(`Unknown stock: ${spec.ticker}.`, 404);
     // Le contrôle porte sur le prix le plus défavorable connu : un achat limite/stop au-dessus du cours compte à ce prix.
     const riskFacts = { ...facts, price: facts.price === null ? null : Math.max(facts.price, spec.limit_price || 0, spec.stop_price || 0) };
-    const risk = evaluateOrder({ policy, portfolio: view, order: spec, market: riskFacts });
+    const risk = evaluateOrder({ policy, portfolio: view, order: { ...spec, session: nextSession(spec.ticker, marketDate(now, TIMEZONE)) }, market: riskFacts });
     /** @type {OrderState} */
     let order = {
       id: newId('pord'), status: 'created', filled_quantity: 0, last_session: null, reason: null,
@@ -262,11 +275,27 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
   });
 }
 
+/**
+ * The session that an open order already belongs to: its next one, once it has opened. The prices are then known to whoever looks at them, though the simulation only reads
+ * them in the evening: cancelling would keep the orders that turn out well and drop the others (ADR-051). `null` while the order can still be cancelled. No session runs
+ * the order of a stock that has stopped trading, nor those of the demonstration, whose day never moves.
+ * @param {Database} db @param {OrderRow} order @param {Date} [now]
+ * @returns {string | null}
+ */
+export function openedSession(db, order, now = new Date()) {
+  const pf = openPortfolio(db);
+  if (!pf || pf.id !== order.portfolio_id || !OPEN_STATES.includes(order.status) || isDemoSnapshot(db) || stoppedStocks(db, [order.ticker]).length) return null;
+  const session = nextSession(order.ticker, laterOf(order.decision_date, pf.last_session));
+  return sessionOpening(order.ticker, session) <= now ? session : null;
+}
+
 /** @param {Database} db @param {string} id @param {{ now?: Date }} [options] */
 export function cancelOrder(db, id, { now = new Date() } = {}) {
   return inTransaction(db, () => {
     const order = storedOrder(db, id);
     if (order.status === 'cancelled') return order;
+    const session = openedSession(db, order, now);
+    if (session) throw fail(`Session already open, the order can no longer be cancelled: ${session}`, 409, { code: 'PAPER_SESSION_OPENED' });
     transition(db, order, 'cancelled', { detail: 'user_request', at: now.toISOString() });
     return storedOrder(db, id);
   });

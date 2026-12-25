@@ -15,7 +15,7 @@ import { isNumber, round } from './numbers.js';
  * @typedef {import('../db/rows.js').Side} Side
  *
  * @typedef {{ ticker: string, value: number, quantity: number, sector: string | null }} Holding position détenue
- * @typedef {Holding & { side: Side, purchase_tax_bps?: number }} PendingOrder ordre accepté, pas encore exécuté
+ * @typedef {Holding & { side: Side, purchase_tax_bps?: number, session?: string | null }} PendingOrder ordre accepté, pas encore exécuté ; `session` : la seule où il peut l'être, sinon `null`
  * @typedef {{ protection: Protection, equity: number, cash: number, positions: Holding[], pending?: PendingOrder[], buys_today?: number }} RiskPortfolio
  *
  * @typedef {object} RiskFacts faits de marché ; `null` signifie « non mesuré » et interdit un achat
@@ -42,7 +42,7 @@ const pct = (part, total) => (total > 0 ? (part / total) * 100 : null);
  * @param {object} input
  * @param {RiskPolicy} input.policy politique validée
  * @param {RiskPortfolio} input.portfolio
- * @param {{ ticker: string, side: Side, quantity: number }} input.order
+ * @param {{ ticker: string, side: Side, quantity: number, session?: string }} input.order `session` : la première où il sera exécuté
  * @param {RiskFacts} input.market
  * @returns {RiskVerdict}
  */
@@ -90,11 +90,12 @@ export function evaluateOrder({ policy, portfolio, order, market }) {
     check('price', null, null, false, { missing: true });
     return { allowed: false, breaches, checks };
   }
-  need('liquidity', isNumber(market.median_turnover) && market.median_turnover > 0 ? pct(value, market.median_turnover) : null, policy.max_adv_participation_pct, (v) => v <= policy.max_adv_participation_pct);
-
   const buys = pending.filter((o) => o.side === 'buy');
   /** @param {(order: PendingOrder) => boolean} test */
   const pendingFor = (test) => buys.filter(test).reduce((s, o) => s + o.value, 0);
+  // Les achats en attente du même titre qui peuvent s'exécuter à la même séance prennent le même volume : ils comptent ensemble (ADR-051).
+  const sameSession = pendingFor((o) => o.ticker === order.ticker && (!o.session || !order.session || o.session === order.session)) + value;
+  need('liquidity', isNumber(market.median_turnover) && market.median_turnover > 0 ? pct(sameSession, market.median_turnover) : null, policy.max_adv_participation_pct, (v) => v <= policy.max_adv_participation_pct);
   // Trésorerie nécessaire : prix, frais, glissement et taxe d'achat, propre à chaque titre (docs/PURCHASE-TAXES.md).
   /** @param {number} amount @param {number | undefined} taxBps */
   const withCosts = (amount, taxBps) => amount * (1 + (policy.fee_bps + policy.slippage_bps + (taxBps || 0)) / 10_000);

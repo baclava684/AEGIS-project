@@ -576,6 +576,7 @@ const ROWS = [
   ['sim.duplicate', 'Cet ordre avait déjà été envoyé.', 'This order had already been sent.'],
   ['sim.cancel', 'Annuler', 'Cancel'],
   ['sim.cancelled', 'Ordre annulé.', 'Order cancelled.'],
+  ['sim.sessionOpened', 'Séance du {date} ouverte : ne s’annule plus', 'Session of {date} open: can no longer be cancelled'],
   ['sim.detail', 'Détail', 'Details'],
   ['sim.events', 'Journal de l’ordre', 'Order log'],
   ['sim.checks', 'Contrôles de risque', 'Risk checks'],

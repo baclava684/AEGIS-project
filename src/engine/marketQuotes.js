@@ -63,12 +63,12 @@ export function addCalendarDays(date, days) {
  * Jours fériés et séances écourtées viennent de `exchangeCalendar.js` (TD-018) ; une attestation
  * explicite reste obligatoire, et une prévision du jour même n'est jamais calibrée. */
 const MARKET_SCHEDULES = {
-  PA: { timezone: 'Europe/Paris', closeHour: 17, closeMinute: 30 },
-  AS: { timezone: 'Europe/Amsterdam', closeHour: 17, closeMinute: 30 },
-  DE: { timezone: 'Europe/Berlin', closeHour: 17, closeMinute: 30 },
-  MI: { timezone: 'Europe/Rome', closeHour: 17, closeMinute: 30 },
-  L: { timezone: 'Europe/London', closeHour: 16, closeMinute: 30 },
-  US: { timezone: 'America/New_York', closeHour: 16, closeMinute: 0 },
+  PA: { timezone: 'Europe/Paris', openHour: 9, openMinute: 0, closeHour: 17, closeMinute: 30 },
+  AS: { timezone: 'Europe/Amsterdam', openHour: 9, openMinute: 0, closeHour: 17, closeMinute: 30 },
+  DE: { timezone: 'Europe/Berlin', openHour: 9, openMinute: 0, closeHour: 17, closeMinute: 30 },
+  MI: { timezone: 'Europe/Rome', openHour: 9, openMinute: 0, closeHour: 17, closeMinute: 30 },
+  L: { timezone: 'Europe/London', openHour: 8, openMinute: 0, closeHour: 16, closeMinute: 30 },
+  US: { timezone: 'America/New_York', openHour: 9, openMinute: 30, closeHour: 16, closeMinute: 0 },
 };
 
 export function marketSchedule(ticker) {
@@ -113,6 +113,13 @@ export function attestableFrom(ticker, date) {
   const exchange = exchangeOf(ticker);
   const early = exchange ? earlyCloseTime(exchange, date) : null;
   return new Date(zonedTimeToUtc({ year, month, day, hour: early?.hour ?? market.closeHour, minute: early?.minute ?? market.closeMinute }, market.timezone).getTime() + 3600000);
+}
+
+/** When a session opens, in the time of the exchange; Paris for an exchange whose hours are not known. @param {string} ticker @param {string} date */
+export function sessionOpening(ticker, date) {
+  const market = marketSchedule(ticker) || MARKET_SCHEDULES.PA;
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(zonedTimeToUtc({ year, month, day, hour: market.openHour, minute: market.openMinute }, market.timezone).getTime());
 }
 
 /** Les résultats historiques ou manuels sans provenance ne servent pas à calibrer le modèle.
