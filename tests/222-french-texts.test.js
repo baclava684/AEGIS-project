@@ -60,3 +60,34 @@ test('The limits of the models and of the tests on the past have their French', 
   const run = (...tickers) => historicalBacktest(db, tickers.map((ticker) => ({ ticker, weight: 1 / tickers.length })), { now: new Date('2026-12-02T20:00:00Z') });
   assert.deepEqual(missing([run('AAA.PA'), run('AAA.PA', 'BBB.PA')].flatMap(({ period, methodology }) => [period, methodology.label])), []);
 });
+
+test('What the server refuses to a person has its French: sign-in, rights, missing things, conflicts and limits', () => {
+  const files = fs.readdirSync(ROOT, { recursive: true }).filter((file) => file.endsWith('.js') && !file.includes('appClient')).map((file) => fs.readFileSync(path.join(ROOT, file), 'utf8'));
+  const refusals = files.flatMap((source) => [
+    ...source.matchAll(/sendJson\(res, (4\d\d), \{ error: (['`])(.+?)\2/g), ...source.matchAll(/httpError\((4\d\d), (['`])(.+?)\2/g),
+    ...[...source.matchAll(/new Error\((['`])([^'`]+)\1\), \{ (?:statusCode|status): (4\d\d)/g)].map(([all, quote, text, status]) => [all, status, quote, text]),
+  ]).map(([, status, , text]) => ({ status, text }));
+  assert.ok(refusals.length > 150, `${refusals.length} refusals found`);
+  // A person does not write addresses nor turn the bridge on: these answers are for programs.
+  const forPrograms = /route|endpoint|series|circuit breaker|operation\.$|this number|Method not allowed|HTTP MCP|Content-Type|unique identifier/;
+  const shown = refusals.filter(({ status, text }) => ['401', '403', '404', '409', '413', '421', '429'].includes(status) && !forPrograms.test(text));
+  const known = (text) => (text.includes('${') ? Object.keys(STORED_TEXTS).some((key) => key.startsWith(`${text.slice(0, text.indexOf('${'))}{x}`)) : Object.hasOwn(STORED_TEXTS, text));
+  const incomplete = shown.map(({ text }) => text).filter((text) => !known(text));
+  assert.deepEqual([...new Set(incomplete)], []);
+});
+
+test('A refusal shows in the language of the page, with the name that it holds; an unknown one stays as it is', () => {
+  const core = fs.readFileSync(path.join(ROOT, 'web', 'client', '00-core.js'), 'utf8');
+  const body = core.slice(core.indexOf('const errorText = '), core.indexOf('/** Name of a macroeconomic indicator:'));
+  const errorText = (locale) => new Function('I18N', 'locale', 'storedText', `${body}; return errorText;`)(
+    { [locale]: Object.fromEntries(Object.entries(STORED_TEXTS).map(([key, [french, english]]) => [`value.${key}`, locale === 'fr' ? french : english])) }, locale,
+    (value) => STORED_TEXTS[value]?.[locale === 'fr' ? 0 : 1] ?? value,
+  );
+  const [french, english] = [errorText('fr'), errorText('en')];
+  assert.equal(french('Company not found: $&.PA'), 'Société introuvable : $&.PA');
+  assert.equal(french('Limit of 50 rules reached.'), 'Vous avez atteint la limite de 50 règles.');
+  assert.equal(french('Scope read:data required.'), 'Cette clé n’a pas le droit de lire ces données.', 'the whole sentence first');
+  assert.equal(french('Scope write:vault required.'), 'Cette clé n’a pas le droit nécessaire : write:vault.');
+  for (const text of ['Company not found: AIR.PA', 'Something new', 'Name required (1 to 120 characters).']) assert.equal(english(text), text);
+  assert.equal(french('Something new'), 'Something new');
+});
