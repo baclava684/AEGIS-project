@@ -157,3 +157,18 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/testing-recorded-answers` | `7504f6a` | 1600: 1599 pass, 1 skipped | CI only |
 | `improvement/frontend-unknown-numbers` | `f62ea08` | 1593: 1592 pass, 1 skipped | CI only |
 | `improvement/frontend-long-sync` | `e7859cc` | 1607: 1606 pass, 1 skipped | CI only |
+
+### Complete runs, 25 December, 15:40 to 16:21 (Node 22.16.0)
+
+| Commit | Branch | Tests | Pass | Skipped | Fail |
+|---|---|---:|---:|---:|---:|
+| `f165571` | frontend-keyboard | 1631 | 1630 | 1 | 0 |
+| `44c9b46` | frontend-source-names, first version | - | - | - | 2, corrected |
+| `61b9a94` | frontend-source-names | 1634 | 1633 | 1 | 0 |
+| `42691f3` | reliability-alert-delivery, first version | 1644 | 1633 | 1 | 10, corrected (`?1` refused by Node 22.16) |
+| `a7d1fd6` | reliability-alert-delivery | 1644 | 1643 | 1 | 0 |
+| `ad904e0` | frontend-high-contrast | 1644 | 1643 | 1 | 0 |
+| `3f3173f` | data-impossible-closes | 1651 | 1650 | 1 | 0 |
+| `390d9d1` | frontend-alert-figures | 1657 | 1656 | 1 | 0 |
+| `6ec1d82` | testing-company-reports, first version | 1658 | 1656 | 1 | 1, corrected |
+| `4352d00` | reliability-alert-delivery, after the review | 1655 | 1654 | 1 | 0 |

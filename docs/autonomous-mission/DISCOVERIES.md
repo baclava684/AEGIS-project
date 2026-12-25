@@ -233,3 +233,9 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 - Two older tests held impossible sessions by accident (a close of 140 between 99 and 102): made-up data hides this kind of defect.
 - Noted, not done: features and volatility computed on prices adjusted for dividends (`adj_close` is stored). To be measured by the replay before any change.
 - Noted, not done: the texts of both languages are sent with each page (94,633 bytes compressed, of 193,261). A file kept by the browser would avoid it, but AEGIS runs mostly on the computer of the person.
+
+### An idea refused by the figures (25 December)
+
+- Taking the expected dividend off the forecasts looks obvious: across stocks, the error is −0.53 of the dividend. Yet the loss increases, even with the dividend really paid: the central value is already right before a dividend (49.9 % of the prices end below), and it is the other stocks that ended higher.
+- Forecasts at three months issued a day apart share almost all their sessions: grouped by day, the t of 3.5 read 4.8. Blocks of a quarter are used.
+- `fitGarch` compared with `arch` on 60 real stocks: same optimum on 57; the application does not use it.

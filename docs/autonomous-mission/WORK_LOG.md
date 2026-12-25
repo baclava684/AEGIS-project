@@ -297,3 +297,10 @@
 - 16:07 to 16:11 Real dividends: 68 of 1,370 are above 8 % of the price, and the page of the largest moves showed Bolloré first of the falls without a word. On the way, the alerts sent outside turned out to hold no figure at all. Both corrected (`improvement/frontend-alert-figures`, test 289).
 - 16:00 PR 230 merged (`940516d`); 16:08 PR 231 merged (`5258a4a`).
 - filings.xbrl.org answers again, about one request in three or four: one list and one report of TotalEnergies recorded, the others being asked for every 30 seconds.
+- 16:11 to 16:14 The report of TotalEnergies read by our own connector: right. A first recording was thrown away, because it held the English version under the address of the French one, which is the one AEGIS reads; the right file was asked for. `security/auth.js` and `diagnostics.js` read: nothing to correct.
+- 16:14 to 16:16 Question measured on 21,992 replayed forecasts: should the coming dividend be taken off? No, the loss increases by 6.55 % (`improvement/quant-dividend-experiment`, BENCHMARKS 7.12). The model does not change.
+- 16:15 Independent review (opus, high) of the two data changes: one point blocked the alerts (PR 232, that the queue was about to merge). Queue stopped, nothing merged.
+- 16:16 to 16:21 All nine points corrected. Alerts: limit of the whole call, claim in one request, webhooks in turn, revoked keys, counts, full drive. The programs of the reviewer were run again: 1,440 trials with simultaneous rounds, none lost, none twice. Closes: copies of a wrong close, all sources, split.
+- 16:19 My first rule for the copies was too wide: played on the 1.2 million sessions, it refused 115 right ones (ALSAF.PA after a consolidation). Narrowed: ten refused, all wrong.
+- 16:17 `testing-company-reports` refused by one test (recorded output of the vault, after a title translated): compared in full, only the note concerned and the index change; reference updated.
+- 16:21 Complete run of the alerts: 1655 tests, 1654 pass, 1 skipped, 0 fail. Queue started again with six branches.

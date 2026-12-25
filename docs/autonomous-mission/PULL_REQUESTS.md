@@ -164,3 +164,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [229](https://github.com/baclava684/AEGIS-project/pull/229) | A first visit downloads 11 KB less: the comments stay in the sources | Merged 15:40, with 227 which contained it |
 | [230](https://github.com/baclava684/AEGIS-project/pull/230) | Without a mouse: what is reached is seen, and a page drawn again keeps its place | Merged 16:00 (`940516d`) |
 | [231](https://github.com/baclava684/AEGIS-project/pull/231) | A source is shown by its name, not by its code | Merged 16:08 (`5258a4a`) |
+| [232](https://github.com/baclava684/AEGIS-project/pull/232) | Alerts to Discord, Slack or a program: none is lost, and each can be read | Open; corrected after an independent review, merged as soon as its checks are green |
