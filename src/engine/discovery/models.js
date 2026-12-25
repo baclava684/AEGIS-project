@@ -218,6 +218,16 @@ export class ElasticNetModel {
   }
 }
 
+/** What the logistic regression minimises: minus the log-likelihood, and half the penalty on the squared coefficients, the constant (first) left out. */
+function penalisedLoss(rows, y, [constant, ...coefficients], penalty) {
+  let loss = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    let eta = constant; for (let feature = 0; feature < coefficients.length; feature += 1) eta += rows[index][feature] * coefficients[feature];
+    loss += Math.max(eta, 0) - eta * y[index] + Math.log1p(Math.exp(-Math.abs(eta)));
+  }
+  return loss + penalty / 2 * coefficients.reduce((sum, value) => sum + value * value, 0);
+}
+
 export class LogisticModel {
   constructor({ l2 = 1e-3, standardize = true, maxIterations = 60, tolerance = 1e-8 } = {}) {
     this.kind = 'logistic';
@@ -253,9 +263,13 @@ export class LogisticModel {
       const penalty = Math.max(this.l2 * n, 1e-8);
       // The constant is not penalised: it carries the share of the rises, which the penalty would pull towards one half.
       const solution = solveRidge(xtwx, xtwz, penalty, { free: 1 });
-      const change = Math.max(...solution.map((value, index) => Math.abs(value - (index === 0 ? intercept : coefficients[index - 1]))));
-      intercept = solution[0];
-      for (let feature = 0; feature < count; feature += 1) coefficients[feature] = solution[feature + 1];
+      // A whole step can overshoot when one of the two answers is rare, and each one after it goes further: it is halved until the loss no longer increases.
+      const current = [intercept, ...coefficients]; let step = 1; let next = solution;
+      const before = penalisedLoss(rows, y, current, penalty);
+      while (step > 1e-6 && !(penalisedLoss(rows, y, next, penalty) <= before + 1e-12 * Math.abs(before))) { step /= 2; next = solution.map((value, index) => current[index] + step * (value - current[index])); }
+      const change = Math.max(...next.map((value, index) => Math.abs(value - current[index])));
+      intercept = next[0];
+      for (let feature = 0; feature < count; feature += 1) coefficients[feature] = next[feature + 1];
       if (change < this.tolerance) break;
     }
     this.intercept_ = intercept;

@@ -32,3 +32,14 @@ for (const rows of ['full', 'holes']) {
 test('Elastic Net says how many rounds it really took', () => {
   const { iterations_: rounds } = new ElasticNetModel({ alpha: 0.0005, maxIterations: 500 }).fit(data.full, data.y); assert.ok(rounds > 1 && rounds < 100, String(rounds));
 });
+
+test('Logistic regression: rare rises do not make it run away', () => {
+  // The whole step of Newton overshot, then each one went further: a constant of -54,000,000 for one rise in ten.
+  const random = rng(77); let worst = 0;
+  for (let round = 0; round < 400; round += 1) {
+    const n = 20 + Math.floor(random() * 40); const X = Array.from({ length: n }, () => Array.from({ length: 4 }, () => (random() - 0.5) * 6)); const y = X.map((x) => (random() < 0.1 || x[0] > 2.8 ? 1 : 0)); if (new Set(y).size < 2) continue;
+    const model = new LogisticModel({ l2: 1e-3, maxIterations: 200 }).fit(X, y); const mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
+    worst = Math.max(worst, Math.abs(mean(model.predict(X)) - mean(y))); // at the optimum of an unpenalised constant, the two are equal
+  }
+  assert.ok(worst < 1e-5, String(worst));
+});
