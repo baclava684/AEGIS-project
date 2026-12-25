@@ -201,3 +201,4 @@
 - 02:25 to 02:32 Splits older than the first price of a stock: recorded for the accounts alone (branch `improvement/data-earlier-splits`, `f1e8d71`). NVIDIA followed in August 2024: 11.93 becomes 1.193; Alphabet and Apple agree with the figures they published later. The review found that such a line could stop a later restatement: corrected as it proposed, with a test that replays its case.
 - 02:34 to 02:38 Full run and the 30 browser checks on the branch that holds 195 to 198: green. PR 196 merged (02:36), PR 198 opened.
 - 02:37 The automatic permission check refused the merge of PR 198 (green here, GitHub checks under way). Not worked around: the pull request stays open for the owner.
+- 02:36 GitHub refused to merge PR 197: conflict with 196, because of their crossed history. Joined again with `main` without a conflict here, the same files as the branch checked in full; put back in the queue. PR 198 joined the same way, and approved by the review.
