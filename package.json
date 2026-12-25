@@ -67,7 +67,8 @@
     "research:alpha158": "node scripts/research-alpha158.js",
     "research:bias-audit": "node scripts/audit-bias.js",
     "research:validate": "node scripts/research-validate.js",
-    "check:bias": "node scripts/audit-bias.js"
+    "check:bias": "node scripts/audit-bias.js",
+    "check:mutants": "node scripts/check-mutants.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
