@@ -45,7 +45,7 @@ const FONT_FACES = [
   font('IBM Plex Mono', 'ibm-plex-mono-latin-500-normal', 500),
 ].join('\n    ');
 
-export const APP_CSS = `
+const RULES = `
     ${FONT_FACES}
     :root {
       --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
@@ -522,3 +522,6 @@ export const APP_CSS = `
       .c-doc { display:block; } .c-doc > aside { position:static; }
     }
 `;
+
+/** Sent with each page: without the comments and the indentation, which stay above. */
+export const APP_CSS = RULES.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s+/g, '\n');
