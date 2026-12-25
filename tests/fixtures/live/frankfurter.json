@@ -1,0 +1,44 @@
+{
+ "source": "Frankfurter, reference rates of the ECB",
+ "licence": "Public data",
+ "recorded": "2026-12-25",
+ "answers": [
+  {
+   "method": "GET",
+   "url": "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes=USD%2CGBP%2CJPY%2CCHF%2CCAD",
+   "type": "application/json; charset=utf-8",
+   "body": [
+    {
+     "date": "2026-12-24",
+     "base": "EUR",
+     "quote": "CAD",
+     "rate": 1.5362
+    },
+    {
+     "date": "2026-12-24",
+     "base": "EUR",
+     "quote": "CHF",
+     "rate": 0.9249
+    },
+    {
+     "date": "2026-12-24",
+     "base": "EUR",
+     "quote": "GBP",
+     "rate": 0.83718
+    },
+    {
+     "date": "2026-12-24",
+     "base": "EUR",
+     "quote": "JPY",
+     "rate": 173.21
+    },
+    {
+     "date": "2026-12-24",
+     "base": "EUR",
+     "quote": "USD",
+     "rate": 1.0695
+    }
+   ]
+  }
+ ]
+}

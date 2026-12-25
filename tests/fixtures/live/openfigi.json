@@ -1,0 +1,77 @@
+{
+ "source": "OpenFIGI",
+ "licence": "Open symbology, free reuse",
+ "recorded": "2026-12-25",
+ "shortened": "two listings at most for each share",
+ "answers": [
+  {
+   "method": "POST",
+   "url": "https://api.openfigi.com/v3/mapping",
+   "sent": [
+    {
+     "idType": "ID_ISIN",
+     "idValue": "FR0000121014"
+    },
+    {
+     "idType": "ID_ISIN",
+     "idValue": "NL0000235190",
+     "exchCode": "FP"
+    },
+    {
+     "idType": "ID_ISIN",
+     "idValue": "FR0000000010"
+    }
+   ],
+   "type": "application/json; charset=utf-8",
+   "body": [
+    {
+     "data": [
+      {
+       "figi": "BBG000BC7Q05",
+       "name": "LVMH MOET HENNESSY LOUIS VUI",
+       "ticker": "MC",
+       "exchCode": "FP",
+       "compositeFIGI": "BBG000BC7PK5",
+       "securityType": "Common Stock",
+       "marketSector": "Equity",
+       "shareClassFIGI": "BBG001S641T5",
+       "securityType2": "Common Stock",
+       "securityDescription": "MC"
+      },
+      {
+       "figi": "BBG000BFMZV7",
+       "name": "LVMH MOET HENNESSY LOUIS VUI",
+       "ticker": "MOH",
+       "exchCode": "GR",
+       "compositeFIGI": "BBG000BFMZV7",
+       "securityType": "Common Stock",
+       "marketSector": "Equity",
+       "shareClassFIGI": "BBG001S641T5",
+       "securityType2": "Common Stock",
+       "securityDescription": "MOH"
+      }
+     ]
+    },
+    {
+     "data": [
+      {
+       "figi": "BBG000CSHLR0",
+       "name": "AIRBUS SE",
+       "ticker": "AIR",
+       "exchCode": "FP",
+       "compositeFIGI": "BBG000CSHL18",
+       "securityType": "Common Stock",
+       "marketSector": "Equity",
+       "shareClassFIGI": "BBG001S8TFZ6",
+       "securityType2": "Common Stock",
+       "securityDescription": "AIR"
+      }
+     ]
+    },
+    {
+     "warning": "No identifier found."
+    }
+   ]
+  }
+ ]
+}

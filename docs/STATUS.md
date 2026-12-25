@@ -73,7 +73,7 @@ The numbers `TD-…` are cited by the code: never reuse one.
 |---|---|---|
 | TD-002 | A close is attested by the source that gave it. With `QUOTE_FETCH_MODE=consensus` two providers must agree, which needs a key | The reliability of the main source is measured against another |
 | TD-018 | The calendar covers Paris, Amsterdam, Xetra, Milan, London and New York (`src/engine/exchangeCalendar.js`). Elsewhere, Switzerland included, only weekends are known, and an exceptional closure must be added by hand | Accepted |
-| TD-A2 | The sources that need no key are called for real every week, except the SEC, which asks for a contact address. The providers with a key are not. Real answers are replayed for Eurostat and the OECD only (`tests/fixtures/live/`) | Until then, `npm run ops:check -- --online` with your own keys |
+| TD-A2 | The sources that need no key are called for real every week, except the SEC, which asks for a contact address. The providers with a key are not. Real answers are replayed for Eurostat, the OECD, the ECB, Frankfurter, GLEIF, OpenFIGI and the French regulated information (`tests/fixtures/live/`, recorded by `node scripts/record-sources.js`) | Until then, `npm run ops:check -- --online` with your own keys |
 
 There is no complete point-in-time history: the database knows when a row was stored, not everything that was known on a past day.
 
