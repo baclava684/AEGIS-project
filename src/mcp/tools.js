@@ -3,7 +3,7 @@ import { computeMovers } from '../engine/movers.js';
 import { crossReference } from '../engine/crossref.js';
 import { resolveForecast } from '../engine/learning.js';
 import { proposeStrategy } from '../engine/strategies.js';
-import { listDividendEvents, computeDividendYields } from '../engine/dividends.js';
+import { computeDividendYields } from '../engine/dividends.js';
 import { listAlertEvents } from '../engine/alerts.js';
 import { listRegulatoryFilings } from '../ingestion/amfBdif.js';
 import { buildMacroSnapshot } from '../engine/macroSnapshot.js';
@@ -17,7 +17,8 @@ import { buildChartSeries, CHART_SESSIONS } from '../engine/chartSeries.js';
 import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
 import { PORTFOLIO_TOOL_DEFINITIONS, runPortfolioTool } from './portfolioTools.js';
 import { searchRequest } from '../knowledge/request.js';
-import { latestNotes, notesFor } from '../vault/companyContext.js';
+import { notesFor } from '../vault/companyContext.js';
+import { companyNotes, dividendEvents, openForecasts } from './readings.js';
 
 export const MCP_TOOL_DEFINITIONS = [
   {
@@ -57,7 +58,7 @@ export const MCP_TOOL_DEFINITIONS = [
   },
   {
     name: 'list_dividend_events', requiredScope: 'read:data',
-    description: 'Calendar of eligible dividends (demo excluded): ex-date, payment, announcement, status, source; no invented date, record date always null.',
+    description: 'Calendar of eligible dividends (demo excluded): ex-date, payment, announcement, status, source; no invented date, record date always null. Without a ticker or a timing: the last twelve months and what is to come. At most 100 events, the latest ones.',
     inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, timing: { type: 'string', enum: ['upcoming', 'past', 'undated'] } } },
   },
   {
@@ -135,10 +136,10 @@ export const MCP_TOOL_DEFINITIONS = [
   {
     name: 'list_open_forecasts',
     requiredScope: 'read:data',
-    description: 'Lists open forecasts (optionally filtered by ticker).',
+    description: 'Latest open forecast of each stock and horizon (P10, P50, P90), with the number of earlier ones still open. With a ticker: also its scenarios, reasons, invalidation and sources. With all: the 100 latest open forecasts, figures only.',
     inputSchema: {
       type: 'object',
-      properties: { ticker: { type: 'string' } },
+      properties: { ticker: { type: 'string' }, all: { type: 'boolean' } },
     },
   },
   {
@@ -239,10 +240,6 @@ export function validateMcpToolArguments(definition, args) {
   return args;
 }
 
-const openForecasts = (db, ticker) => (ticker
-  ? db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND ticker = ? ORDER BY issued_at DESC").all(ticker)
-  : db.prepare("SELECT * FROM forecasts WHERE status = 'open' ORDER BY issued_at DESC").all());
-
 export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   const def = MCP_TOOL_DEFINITIONS.find((t) => t.name === toolName);
   if (!def) {
@@ -289,7 +286,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       result = { usage: getProviderUsageSummary(ctx.db) };
       break;
     case 'list_dividend_events':
-      result = listDividendEvents(ctx.db, { asOf: today(), ticker: symbol(args.ticker), timing: args.timing ?? null, limit: 100 });
+      result = dividendEvents(ctx.db, { asOf: today(), ticker: symbol(args.ticker), timing: args.timing ?? null });
       break;
     case 'get_dividend_yields':
       result = computeDividendYields(ctx.db, { asOf: today(), ticker: symbol(args.ticker), limit: 100 });
@@ -311,7 +308,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       result = ctx.db.prepare('SELECT * FROM insider_transactions WHERE ticker = ? ORDER BY transaction_date DESC, id DESC LIMIT 100').all(args.ticker.toUpperCase());
       break;
     case 'get_company_context':
-      result = latestNotes(await ctx.vault.getCompanyContext(args.ticker));
+      result = companyNotes(await ctx.vault.getCompanyContext(args.ticker));
       break;
     case 'run_forecast':
       result = await ctx.pipeline.runForCompany(args.ticker, { horizon: args.horizon || '3M' });
@@ -330,7 +327,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       });
       break;
     case 'list_open_forecasts':
-      result = openForecasts(ctx.db, args.ticker);
+      result = openForecasts(ctx.db, { ticker: symbol(args.ticker), all: args.all === true });
       break;
     case 'propose_strategy':
       result = await proposeStrategy(ctx.db, ctx.vault, args, { timezone: ctx.config.timezone, benchmarkTicker: ctx.config.backtestBenchmarkTicker });
