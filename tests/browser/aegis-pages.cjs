@@ -20,8 +20,22 @@ async function session(browser, { width, theme, auth = true, locale = 'en' }) {
   page.on('dialog', (d) => d.accept());
   return { context, page };
 }
+/** Names that a page shows or that a screen reader says, when they are the internal code of a text (`settings.accent.gold`) instead of the text. */
+const rawCodes = (page) => page.evaluate(() => {
+  const code = /^[a-z][a-zA-Z]*(\.[a-zA-Z][a-zA-Z0-9_-]*)+$/;
+  const names = [...document.querySelectorAll('main *')].filter((e) => !e.closest('code, pre, .t-mono, [hidden]'))
+    .flatMap((e) => [e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('placeholder'), ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim())]);
+  return [...new Set(names)].filter((name) => name && code.test(name) && !/\.(md|js|json|csv|com|org|fr|eu)$/.test(name));
+});
 async function sweep(browser, options) {
   const { context, page } = await session(browser, options);
+  // The demonstration has no indicator in the calendar; the real ones have the long address of a source, that must not widen the page.
+  await context.route('**/api/v1/calendar', async (call) => {
+    const response = await call.fetch();
+    const body = await response.json();
+    body.macro.push({ indicator: 'AAA sovereign yield 10Y euro area', period: '2026-11-30', severity: 0.85, source: 'ecb_data_portal:YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y', value: 2.88, unit: '%' });
+    await call.fulfill({ response, json: body });
+  });
   const { families } = await texts(options.locale);
   const issues = [];
   for (const url of PAGES) {
@@ -29,6 +43,7 @@ async function sweep(browser, options) {
     if (response.status() !== 200) issues.push({ url, ...options, issues: [`HTTP ${response.status()}`] });
     try { await settled(page); } catch { errors.push(`${url}: rendering not finished (${options.width} ${options.theme} ${options.locale})`); continue; }
     const found = await audit(page, { families });
+    for (const name of await rawCodes(page)) found.push(`internal code shown as a name: ${name}`);
     const link = page.locator(`#main-nav a[href="${url}"]`);
     if (await link.count() && await link.first().getAttribute('aria-current') !== 'page') found.push('current page not announced in the menu');
     if (url !== '/aegis.html' && await page.locator('html').getAttribute('lang') !== (options.locale === 'en' ? 'en' : 'fr')) found.push('wrong language');
