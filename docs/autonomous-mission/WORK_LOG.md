@@ -222,3 +222,4 @@
 - 07:16 PR 202 merged.
 - 07:21 PR 202 delivered.
 - 08:41 to 08:56 The same measure on the simulated portfolio. Its engine was the least protected: 285 errors noticed out of 446. Four sessions worked out by hand: every amount is right to the cent, but the test failed two times out of six. Orders sent at the same instant were served at random (`ORDER BY created, id`, with a random `id`). Corrected. Branch `improvement/testing-simulated-portfolio` (`7fad788`).
+- 09:08 Full run green, PR 203 opened.
