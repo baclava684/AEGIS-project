@@ -51,6 +51,16 @@
   // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
+  /** What the server refused, in the language of the page. `{x}` in a known sentence stands for the name or the number that the answer holds. */
+  const errorText = (message) => {
+    const whole = storedText(message);
+    if (whole !== message) return whole;
+    for (const [key, text] of Object.entries(I18N[locale] || {})) {
+      const [start, end] = key.startsWith('value.') ? key.slice(6).split('{x}') : [];
+      if (end !== undefined && message.length > start.length + end.length && message.startsWith(start) && message.endsWith(end)) return text.replace('{x}', () => message.slice(start.length, message.length - end.length));
+    }
+    return message;
+  };
   /** Name of a macroeconomic indicator: known whole, or made of a known name and a pair of currencies or a country. */
   const indicatorLabel = (name) => {
     const [, pair] = /^([A-Z]{3}\/[A-Z]{3}) rate$/.exec(name) || [];
@@ -173,7 +183,7 @@
       }
     }
     if (!res.ok && !unchanged) {
-      const err = new Error(data.error || t('common.apiError', { status: res.status }));
+      const err = new Error(data.error ? errorText(String(data.error)) : t('common.apiError', { status: res.status }));
       err.status = res.status;
       throw err;
     }
