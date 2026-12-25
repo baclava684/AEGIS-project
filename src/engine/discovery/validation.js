@@ -164,13 +164,14 @@ export function panelWalkForwardSplits(dataset, {
 export function assertSplitIntegrity(split, dataset, horizon = 1) {
   const trainSet = new Set(split.train);
   const shared = split.test.filter((index) => trainSet.has(index));
-  const testStart = Math.min(...split.test.map((index) => dataset.rows[index].date_index));
+  // Not `Math.min(...rows)`: a fold of a wide universe has more rows than a function takes arguments.
+  const testStart = split.test.reduce((first, index) => Math.min(first, dataset.rows[index].date_index), Infinity);
+  const dayOf = new Map(dataset.dates.map((date, i) => [date, i]));
   const overlap = [];
   for (const index of split.train) {
     const label = dataset.rows[index].labels?.[`h${horizon}`];
     if (!label) continue;
-    const endDate = dataset.dates.indexOf(label.end_date);
-    if (endDate >= testStart) overlap.push(index);
+    if (dayOf.get(label.end_date) >= testStart) overlap.push(index);
   }
   const futureTrain = split.train.filter((index) => dataset.rows[index].date_index >= testStart);
   return {
