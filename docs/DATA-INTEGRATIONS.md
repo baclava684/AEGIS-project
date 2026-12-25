@@ -22,9 +22,9 @@ marker", not "certified".
 
 - `node --test tests/66-data-quality.test.js` (exact breakdown, date of eligible rows only, API, page served)
   and SPA rendering (suite 12).
-- Cross-site browser check `tests/browser/site-pages.cjs`: 24 routes × visitor/admin × 1440/390 px ×
-  light/dark = 192 combinations, 0 JS errors, 0 overflow, 0 axe violations, correct `aria-current` —
-  `docs/verification/site-pages-browser.json`.
+- Every page in a browser, on each pull request: `tests/browser/aegis-pages.cjs`, run by `npm run check:browser`
+  (visitor and owner, both languages, 1440/390 px, light/dark: JS errors, overflow, axe, `aria-current`).
+  First evidence, of an earlier check: `docs/verification/site-pages-browser.json`.
 
 ## Limitations
 
