@@ -74,7 +74,7 @@ The demo settings are not safe for a public deployment. Read the [runbook](../RU
 | Create a verified SQLite backup: the command gives its name | `npm run db:backup` |
 | Restore it, with the service stopped. The present database is kept beside it | `npm run db:restore -- <name>.sqlite --force` |
 | Import market data you are allowed to use | `npm run import:market -- prices.json` |
-| Start the MCP server (requires `AEGIS_API_KEY`) | `npm run mcp` |
+| Connect an assistant through MCP ([guide](../MCP.md#connect-a-client)) | `node src/mcp/server.js`, started by the assistant |
 | Reproduce a synthetic benchmark | `npm run benchmark:algorithm -- --json` |
 | Rerun the validation study on your database | `npm run research:validate` |
 

@@ -4,6 +4,26 @@ AEGIS exposes the tools below, reachable either via **stdio JSON-RPC 2.0** (`npm
 
 Rules of the stdio transport: a request without `id` (JSON-RPC notification, e.g. `notifications/initialized`) never receives a response; a business error (unknown tool `-32000`, insufficient scope `-32002`, note path refused) is returned as a JSON-RPC error without stopping the server. Arguments are validated server-side against `inputSchema` (`required`, types and enumerations) before the business logic; a violation returns `-32602`. File names passed to `write_vault_note` are confined to the vault (`VAULT_PATH_ESCAPE` otherwise).
 
+## Connect a client
+
+1. In **System > Administration**, create a key for this client alone. The role **Reader** reads the data and your notes, and writes nothing. For the data alone, choose the scope `read:data`. Such a key can be revoked without touching yours.
+2. Add AEGIS to the configuration of the client. Most of them read this form; use the full path of your copy of the project, with `/` or `\\` on Windows:
+
+   ```json
+   {
+     "mcpServers": {
+       "aegis": {
+         "command": "node",
+         "args": ["/path/to/AEGIS-project/src/mcp/server.js"],
+         "env": { "AEGIS_API_KEY": "mrd_…" }
+       }
+     }
+   }
+   ```
+
+The client may start it from any folder: AEGIS reads the `.env` of the project, and its database and notes are those of the terminal. Give `node` and the file, not `npm run mcp`: npm writes
+two lines of its own on the output that the client reads (`npm run -s mcp` does not).
+
 ## Tool catalog
 
 ### 1. `get_company_context`
