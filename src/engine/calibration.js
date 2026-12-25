@@ -126,23 +126,25 @@ export function fitPlattCalibrator(samples, { regularization = 8, minSamples = 2
   };
 }
 
+/** Edges of equal bins. `3 / 5` and not `3 * 0.2`, which gives 0.6000000000000001 and put a probability of 0.6 in the bin that ends there. */
+const binEdges = (bins, min, max) => Array.from({ length: bins + 1 }, (_, i) => (i === bins ? max : min + ((max - min) * i) / bins));
+/** A bin holds its lower edge and not its upper one, except the last. */
+const inBin = (edges, index, probability) => probability >= edges[index] && (index === edges.length - 2 ? probability <= edges[index + 1] : probability < edges[index + 1]);
+
 export function reliabilityBins(samples, { bins = 5, minProbability = 0, maxProbability = 1 } = {}) {
   const result = [];
-  const width = (maxProbability - minProbability) / bins;
+  const edges = binEdges(bins, minProbability, maxProbability);
   for (let index = 0; index < bins; index += 1) {
-    const lower = minProbability + index * width;
-    const upper = index === bins - 1 ? maxProbability : lower + width;
     const members = (samples || []).filter((sample) => Number.isFinite(sample?.probability) &&
-      (sample.outcome === 0 || sample.outcome === 1) &&
-      sample.probability >= lower && (index === bins - 1 ? sample.probability <= upper : sample.probability < upper));
+      (sample.outcome === 0 || sample.outcome === 1) && inBin(edges, index, sample.probability));
     const probabilities = members.map((sample) => sample.probability);
     const outcomes = members.map((sample) => sample.outcome);
     const meanPredicted = mean(probabilities);
     const observed = mean(outcomes);
     result.push({
       bin: index + 1,
-      lower: Number(lower.toFixed(3)),
-      upper: Number(upper.toFixed(3)),
+      lower: Number(edges[index].toFixed(3)),
+      upper: Number(edges[index + 1].toFixed(3)),
       n: members.length,
       mean_predicted: meanPredicted === null ? null : Number(meanPredicted.toFixed(4)),
       observed_frequency: observed === null ? null : Number(observed.toFixed(4)),
@@ -179,16 +181,15 @@ export function summarizeBinaryCalibration(samples, { bins = 5 } = {}) {
   const totalWeight = weights.reduce((sum, value) => sum + value, 0);
   let ece = 0;
   let mce = 0;
-  for (const bucket of curve) {
-    if (!bucket.n || bucket.gap === null) continue;
-    const bucketWeight = clean.reduce((sum, sample, index) => {
-      const p = sample.probability;
-      const inside = p >= bucket.lower && (bucket.bin === bins ? p <= bucket.upper : p < bucket.upper);
-      return inside ? sum + weights[index] : sum;
-    }, 0);
-    const contribution = bucketWeight / totalWeight * Math.abs(bucket.gap);
-    ece += contribution;
-    mce = Math.max(mce, Math.abs(bucket.gap));
+  // Each forecast counts in the bin where it is, with its own weight: the figures of the curve, rounded to be read, are not used again.
+  const edges = binEdges(bins, 0, 1);
+  for (let bin = 0; bin < bins; bin += 1) {
+    const members = clean.map((_, i) => i).filter((i) => inBin(edges, bin, probabilities[i]));
+    if (!members.length) continue;
+    const share = members.map((i) => weights[i]);
+    const gap = Math.abs(weightedMean(members.map((i) => outcomes[i] - probabilities[i]), share));
+    ece += share.reduce((sum, value) => sum + value, 0) / totalWeight * gap;
+    mce = Math.max(mce, gap);
   }
   return {
     n: clean.length,
