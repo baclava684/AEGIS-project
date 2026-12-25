@@ -17,11 +17,11 @@
  * 2,5 % (un côté d'un intervalle à 95 %). Rétrospectif : allocation actuelle appliquée au passé (biais de sélection),
  * clôtures brutes sans dividendes.
  */
-import { historicalBacktest } from './backtest.js';
+import { PURCHASE_TAX_LIMIT, historicalBacktest } from './backtest.js';
 import { annualizedSharpe, clamp, hashSeed, mulberry32, periodicRate, standardDeviation } from './statistics.js';
 import { deflatedSharpeRatio, probabilityOfBacktestOverfitting } from './research/statistics.js';
 
-export const SWEEP_VERSION = 'aegis-backtest-sweep-2.1.0';
+export const SWEEP_VERSION = 'aegis-backtest-sweep-2.2.0';
 export const SWEEP_REBALANCE = Object.freeze(['none', 'monthly', 'quarterly', 'annually']);
 export const SWEEP_DEFAULT_COSTS_BPS = Object.freeze([0, 10, 25]);
 const MAX_COSTS = 5;
@@ -144,7 +144,7 @@ export function runBacktestSweep(db, allocations, {
   const grid = validateGrid(rebalance, costsBps);
   const rate = Number.isFinite(riskFreeRatePct) ? riskFreeRatePct : 0; // comparaison de configurations : le taux utilisé est renvoyé et affiché
   const rfPerPeriod = periodicRate(rate);
-  const common = { now, years, timezone, riskFreeRatePct, reinvestDividends: false };
+  const common = { now, years, timezone, riskFreeRatePct, reinvestDividends: false, purchaseTaxes: true };
   const equalWeights = allocations.map((a) => ({ ticker: a.ticker, weight: 1 / allocations.length }));
   const seed = hashSeed(`${allocations.map((a) => `${a.ticker}:${a.weight}`).join('|')}|${years}`);
   const samples = clamp(Math.round(bootstrapSamples), 200, 5000);
@@ -234,7 +234,8 @@ export function runBacktestSweep(db, allocations, {
     verdict,
     limitations: [
       'Current allocation applied retrospectively: look-ahead and selection bias.',
-      'Raw closes, excluding dividends, taxes and FX; flat costs with no spread or market impact.',
+      'Raw closes, excluding dividends and FX; flat costs and taxes on purchases, with no spread or market impact.',
+      PURCHASE_TAX_LIMIT,
       'Daily returns on the same date are correlated across configurations: the paired bootstrap accounts for this, not the independence assumption.',
     ],
   };

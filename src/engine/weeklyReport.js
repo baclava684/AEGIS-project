@@ -280,7 +280,7 @@ ${lessons.map((l) => `- ${l.date} — ${l.ticker || 'global'}: ${l.description} 
 [FACT] Results and methods currently recorded:
 ${strategyLines}
 
-[ESTIMATE] Historical reconstructions apply the current allocation to past prices: they carry a look-ahead bias and are not an independent predictive test. Raw prices exclude dividends, fees, taxes and foreign exchange. Old simulations or demo data are not treated as real performance. Without a verified reference history, no comparison with an index is invented.
+[ESTIMATE] Historical reconstructions apply the current allocation to past prices: they carry a look-ahead bias and are not an independent predictive test. Raw prices exclude dividends and foreign exchange; the method recorded with each strategy says which fees and which taxes on purchases it counts. Old simulations or demo data are not treated as real performance. Without a verified reference history, no comparison with an index is invented.
 
 [HYPOTHESIS] An allocation selected with the information available today could have been different in the past. It is therefore necessary to compare the dates and the sources, then to run an out-of-sample test before considering the indicators representative of a reproducible decision process.
 

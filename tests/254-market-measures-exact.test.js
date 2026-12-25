@@ -66,6 +66,6 @@ test('Age of the prices: the session of the day only counts once it is over', ()
 
 test('Purchase tax: an earlier day than the first list and rate known takes the oldest ones, never nothing', () => {
   const listed = (date) => purchaseTax({ ticker: 'MC.PA', isin: 'FR0000121014' }, date);
-  assert.deepEqual(['2010-01-04', '2025-04-01', '2026-06-01', '2031-01-02'].map((date) => [listed(date).bps, listed(date).status]), Array(4).fill([40, 'listed']));
-  assert.deepEqual(['2025-12-31', '2026-01-01'].map((date) => purchaseTax({ ticker: 'ENI.MI' }, date)), Array(2).fill({ country: 'IT', bps: 20, status: 'assumed' }));
+  assert.deepEqual(['2010-01-04', '2025-04-01', '2026-06-01', '2031-01-02'].map((date) => [listed(date).bps, listed(date).status]), [[20, 'listed'], [40, 'listed'], [40, 'listed'], [40, 'listed']]);
+  assert.deepEqual(['2025-12-31', '2026-01-01'].map((date) => purchaseTax({ ticker: 'ENI.MI' }, date)), [10, 20].map((bps) => ({ country: 'IT', bps, status: 'assumed' })));
 });

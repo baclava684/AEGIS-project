@@ -389,6 +389,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     timezone,
     rebalance: 'quarterly',
     transactionCostBps: 10,
+    purchaseTaxes: true,
     bootstrapSamples: 200,
     benchmarkTicker,
   });

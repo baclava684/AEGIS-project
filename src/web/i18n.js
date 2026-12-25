@@ -334,7 +334,7 @@ const FR = {
 
   'strategies.kicker': 'Utilisateur & propositions automatiques',
   'strategies.title': 'Stratégies d’investissement',
-  'strategies.intro': 'Les reconstitutions utilisent les cours disponibles et l’allocation actuelle : elles sont rétrospectives, hors dividendes et frais, et ne constituent pas une validation prédictive. Les anciennes simulations sont signalées.',
+  'strategies.intro': 'Les reconstitutions utilisent les cours disponibles et l’allocation actuelle : elles sont rétrospectives, sans les dividendes, avec des frais de 0,10 % et les taxes à l’achat, et ne constituent pas une validation prédictive. Les anciennes simulations sont signalées.',
   'strategies.column': 'Stratégie',
   'strategies.author': 'Auteur',
   'strategies.status': 'Statut',
@@ -344,6 +344,7 @@ const FR = {
   'strategies.maxDrawdown': 'Max DD',
   'strategies.dividendYield': 'Div.',
   'strategies.periodUnknown': 'Période inconnue',
+  'strategies.withoutTaxes': 'sans les taxes à l’achat',
   'strategies.demoData': 'Données de démonstration',
   'strategies.provenance': 'Provenance à vérifier',
   'strategies.selectionRisk': 'Risque de sélection non vérifié',
@@ -2116,7 +2117,7 @@ const EN = {
 
   'strategies.kicker': 'User & automatic proposals',
   'strategies.title': 'Investment strategies',
-  'strategies.intro': 'Backtests use available prices and the current allocation: they are retrospective, exclude dividends and fees, and do not constitute predictive validation. Older simulations are flagged.',
+  'strategies.intro': 'Backtests use available prices and the current allocation: they are retrospective, exclude dividends, count fees of 0.10% and the taxes on purchases, and do not constitute predictive validation. Older simulations are flagged.',
   'strategies.column': 'Strategy',
   'strategies.author': 'Author',
   'strategies.status': 'Status',
@@ -2126,6 +2127,7 @@ const EN = {
   'strategies.maxDrawdown': 'Max DD',
   'strategies.dividendYield': 'Yield',
   'strategies.periodUnknown': 'Unknown period',
+  'strategies.withoutTaxes': 'without the taxes on purchases',
   'strategies.demoData': 'Demo data',
   'strategies.provenance': 'Provenance to verify',
   'strategies.selectionRisk': 'Unverified selection risk',
