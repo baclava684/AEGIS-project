@@ -217,3 +217,4 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 
 - Idea of Stryker (stryker-mutator/stryker-js, Apache-2.0) and of PIT: change the program, see whether the tests notice. Rejected as a dependency: a large set of packages for a project that has none at runtime and few for development, and its runners do not know `node --test`. Written again in 120 lines (`scripts/check-mutants.js`), from the idea alone, with the parser of the linter.
 - To remember: an error not noticed is a question, not always a gap: in the risk engine, none of the 15 left changes whether an order is accepted. (The two projects are named from memory, not visited again today.)
+- The register of the results takes 200 ms to read for a year of forecasts of 48 stocks (14,112), half of it in reading 19 columns of each row. The page keeps the answer five minutes: left as it is, to look at again after several years of history.

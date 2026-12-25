@@ -223,3 +223,5 @@
 - 07:21 PR 202 delivered.
 - 08:41 to 08:56 The same measure on the simulated portfolio. Its engine was the least protected: 285 errors noticed out of 446. Four sessions worked out by hand: every amount is right to the cent, but the test failed two times out of six. Orders sent at the same instant were served at random (`ORDER BY created, id`, with a random `id`). Corrected. Branch `improvement/testing-simulated-portfolio` (`7fad788`).
 - 09:08 Full run green, PR 203 opened.
+- 09:12 PR 203 merged, delivered at 09:18.
+- 09:09 to 09:21 Measure on the register of the results: 72 errors noticed out of 130. Reading it showed that a register of more than about 125,000 judged forecasts fails (`Math.max(...rows)`), and the check of the folds against leaks as well with 300 stocks over ten years. Both corrected on `improvement/reliability-long-history`, with the shares of the register worked out by hand. The runs of the tests had left 9,758 folders in the temporary directory: corrected on `improvement/testing-temporary-files`.
