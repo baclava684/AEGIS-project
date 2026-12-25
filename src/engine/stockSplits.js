@@ -37,18 +37,31 @@ export function priceInSharesOf(db, ticker, since, price) {
   return rows.length ? Number(rows.reduce((value, row) => value * row.ratio, price).toFixed(6)) : price;
 }
 
+const productOf = (rows) => rows.reduce((product, row) => product * row.ratio, 1);
+
 /**
- * How many shares of today one share was, when AEGIS computed something from its stored prices (a forecast). Recording a split rewrites all of these prices at once: what counts
- * is the moment of the record, not the day on which the split takes effect, which may be later than the last price or earlier than a forecast made before the provider said so.
- * @param {string} computedAt moment of the computation
+ * How many shares of today one share of a published forecast is worth.
+ * - Made after a split was recorded: nothing to convert, since the record rewrote every stored price at once.
+ * - Made before the day on which the split takes effect: in the old shares.
+ * - Made between the two, on the very day most often: a live price was already in the new shares, a stored one still in the old ones. The dates cannot tell, the reference price
+ *   of the forecast does: it is near the price of that day in one of the two units.
+ * @param {{ ticker: string, issued_at: string, reference_price?: number | null }} forecast
  */
-export function sharesSince(db, ticker, computedAt) {
-  return db.prepare('SELECT ratio FROM stock_splits WHERE ticker = ? AND julianday(detected_at) > julianday(?)').all(ticker, computedAt).reduce((product, row) => product * row.ratio, 1);
+export function sharesSince(db, { ticker, issued_at: issuedAt, reference_price: reference }) {
+  const rows = db.prepare('SELECT ex_date, ratio FROM stock_splits WHERE ticker = ? AND julianday(detected_at) > julianday(?)').all(ticker, issuedAt);
+  const day = String(issuedAt).slice(0, 10);
+  const before = productOf(rows.filter((row) => row.ex_date > day));
+  const unsure = productOf(rows.filter((row) => row.ex_date <= day));
+  if (unsure === 1) return before;
+  const close = db.prepare('SELECT close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1').get(ticker, day)?.close;
+  if (!close || !(Number(reference) > 0)) return before * unsure;
+  const seen = Math.log(Number(reference) / (close * before));
+  return Math.abs(seen) < Math.abs(seen - Math.log(unsure)) ? before : before * unsure;
 }
 
 /** A price of today in the shares of a published forecast, which is never rewritten. */
 export function priceInSharesOfForecast(db, forecast, price) {
-  const shares = sharesSince(db, forecast.ticker, forecast.issued_at);
+  const shares = sharesSince(db, forecast);
   return shares === 1 ? price : Number((price * shares).toFixed(6));
 }
 
