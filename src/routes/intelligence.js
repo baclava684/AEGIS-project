@@ -8,6 +8,12 @@ import { listRegulatoryPublications } from '../ingestion/amf.js';
 import { listRegulatoryFilings } from '../ingestion/amfBdif.js';
 import { MACRO_SERIES, listMacroSeries, macroSeriesHistory } from '../ingestion/macroSeries.js';
 
+/** A symbol or a period that is not one is the fault of the caller; a fault of the database is not. */
+function refuseWindow(res, err) {
+  if (err.statusCode !== 400 && !(err instanceof URIError)) throw err;
+  return sendJson(res, 400, { error: 'Invalid symbol or window.' });
+}
+
 /** Intelligence réglementaire et fondamentale : AMF, dividendes, recoupements, validation walk-forward, macro officielle, insiders. */
 export async function handle(c) {
   const { res, method, pathname, urlObj, db, config } = c;
@@ -52,7 +58,7 @@ export async function handle(c) {
     const asOf = urlObj.searchParams.get('as_of') || marketDate(new Date(), config.timezone);
     if (!isValidCivilDate(asOf) || asOf > marketDate(new Date(), config.timezone)) return sendJson(res, 400, { error: 'Invalid or future date.' });
     try { return sendJson(res, 200, crossReference(db, decodeURIComponent(crossRefMatch[1]), { days, asOf })); }
-    catch { return sendJson(res, 400, { error: 'Invalid symbol or window.' }); }
+    catch (err) { return refuseWindow(res, err); }
   }
 
   // ---- Validation walk-forward du modèle de prévision ----

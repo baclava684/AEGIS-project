@@ -96,8 +96,8 @@ components:
           type: object
           properties:
             mode: { type: string, enum: [filesystem, rest] }
-            synced_at: { type: [string, "null"], description: "Dernière note écrite" }
-            checked_at: { type: [string, "null"], description: "Dernière synchronisation complète, même sans rien à écrire" }
+            synced_at: { type: [string, "null"], description: "Last note written" }
+            checked_at: { type: [string, "null"], description: "Last complete synchronization, even with nothing to write" }
             pending_writes: { type: integer }
             missing: { type: boolean, description: "Notes folder already used, and gone: the notes wait in the queue." }
             unreachable: { type: boolean, description: "REST mode: Obsidian did not answer the last request, most often because it is closed." }
@@ -263,7 +263,7 @@ paths:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         '200': { description: "data, meta and coverage object identical to the list" }
-        '400': { description: "Pagination invalide" }
+        '400': { description: "Invalid pagination" }
   /api/v1/political/person/{person_id}:
     get:
       summary: Disclosures of a person identified by the source
@@ -273,7 +273,7 @@ paths:
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         '200': { description: "data, meta and coverage object identical to the list" }
-        '400': { description: "Pagination invalide" }
+        '400': { description: "Invalid pagination" }
   /api/v1/political/import:
     post:
       summary: Human-reviewed US import, administrator only
@@ -291,7 +291,7 @@ paths:
       responses:
         '200': { description: "rows object and verification human_reviewed_not_independently_verified" }
         '400': { description: "Invalid import, no row modified" }
-        '401': { description: "Authentification requise" }
+        '401': { description: "Authentication required" }
         '403': { description: "Insufficient admin scope or anti-CSRF" }
         '413': { description: "Body larger than 256 KiB" }
   /api/v1/assistant/conversations:
@@ -303,7 +303,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ conversations: [{ id, title, created_at, updated_at }] }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
     post:
       summary: Create a conversation (write:analyses, maximum 200 per key)
       security:
@@ -316,6 +316,7 @@ paths:
             schema: { type: object, properties: { title: { type: string, maxLength: 120 } } }
       responses:
         "201": { description: "{ conversation }" }
+        "400": { description: "Invalid body" }
         "409": { description: "Limite atteinte" }
   /api/v1/assistant/imports/discord:
     post:
@@ -346,7 +347,7 @@ paths:
       responses:
         "201": { description: "{ conversation } with origin" }
         "400": { description: "Missing or too long text, non-Discord link, invalid date" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "Insufficient write:analyses scope or anti-CSRF" }
         "429": { description: "Rate limit" }
   /api/v1/assistant/conversations/{id}:
@@ -372,7 +373,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^cnv_[a-f0-9]{16}$' } }
       responses:
         "200": { description: "{ deleted: id }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "Insufficient write:analyses scope or anti-CSRF" }
         "404": { description: "Conversation not found (or belongs to another key)" }
         "429": { description: "Rate limit" }
@@ -391,8 +392,8 @@ paths:
         - { name: format, in: query, required: false, schema: { type: string, enum: [md, json], default: md } }
       responses:
         "200": { description: "text/markdown or application/json" }
-        "400": { description: "Format inconnu" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Unknown format" }
+        "401": { description: "Authentication required" }
         "404": { description: "Conversation not found (or belongs to another key)" }
   /api/v1/assistant/conversations/{id}/messages:
     post:
@@ -444,7 +445,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ rules: [{ id, name, kind, ticker, scope, params, active, created_at, updated_at }] }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "read:data scope required" }
     post:
       summary: Create a rule (write:analyses, maximum 50 rules per key)
@@ -485,8 +486,8 @@ paths:
       responses:
         "201": { description: "{ rule }" }
         "400": { description: "Invalid rule or unknown symbol" }
-        "401": { description: "Authentification requise" }
-        "403": { description: "job_health sans scope admin:jobs" }
+        "401": { description: "Authentication required" }
+        "403": { description: "job_health without the admin:jobs scope" }
         "403": { description: "write:analyses scope required or anti-CSRF header missing" }
         "409": { description: "Rule limit reached" }
   /api/v1/alerts/rules/{id}/active:
@@ -537,7 +538,7 @@ paths:
       responses:
         "200": { description: "{ data, unread, pagination } (JSON), or the page's triggers as CSV" }
         "400": { description: "Invalid, unknown or repeated parameter" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
   /api/v1/alerts/events/read:
     post:
       summary: Mark triggers as read (ids, 1 to 200, or all = true)
@@ -563,7 +564,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ report: { as_of, rules, checked, triggered, duplicates_ignored, skipped: { insufficient_data, stale_observation } } }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
   /api/v1/dividends:
     get:
@@ -734,7 +735,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
         '200': { description: "data and ticker object" }
-        '400': { description: "Pagination invalide" }
+        '400': { description: "Invalid pagination" }
   /api/v1/insider/owner/{cik}:
     get:
       summary: Latest Form 4 rows for a filer
@@ -743,7 +744,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
         '200': { description: "data and owner_cik object" }
-        '400': { description: "Pagination invalide" }
+        '400': { description: "Invalid pagination" }
   /health:
     get:
       summary: Health status (DB, Vault, Sources, Jobs)
@@ -770,6 +771,7 @@ paths:
                 api_key: { type: string, example: mrd_… }
       responses:
         "200": { description: "Session ouverte (Set-Cookie: mrd_session; HttpOnly; SameSite=Strict)" }
+        "400": { description: "Invalid body" }
         "401": { description: "Invalid or revoked API key" }
         "429": { description: "Trop de tentatives (10 / 5 min / IP)" }
   /api/v1/auth/logout:
@@ -786,7 +788,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ sessions: [{ id, created_at, expires_at, last_seen_at, revoked_at, revoked_reason, user_agent, status, current }], current_session_id }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
   /api/v1/auth/sessions/{id}/revoke:
     post:
       summary: Revoke a session of the connected key (sign out another device); 404 for another key's session
@@ -798,7 +800,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{32}$' } }
       responses:
         "200": { description: "{ id, revoked, current }; if current, the cookie is cleared" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "Anti-CSRF header missing (session cookie)" }
         "404": { description: "Session not found for this key" }
         "429": { description: "Rate limit" }
@@ -811,7 +813,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ revoked: nombre }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "Anti-CSRF header missing (session cookie)" }
   /api/v1/auth/me:
     get:
@@ -867,8 +869,8 @@ paths:
       responses:
         "200": { description: "{ company } updated" }
         "201": { description: "{ company } created" }
-        "400": { description: "Champs invalides" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid fields" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
   /api/v1/companies/{ticker}:
     get:
@@ -893,7 +895,7 @@ paths:
           schema: { type: string, example: AIR.PA }
       responses:
         "200": { description: "Snapshot (available true) or reason for unavailability (no_study, unreadable_study, ticker_not_in_snapshot)" }
-        "400": { description: "Ticker invalide" }
+        "400": { description: "Invalid ticker" }
   /api/v1/companies/{ticker}/history:
     get:
       summary: Daily OHLCV history of a company over a range (interactive chart)
@@ -975,7 +977,8 @@ paths:
                 horizon: { type: string, enum: [1M, 3M, 6M, 1A], default: 3M }
       responses:
         "201": { description: "Forecast and recommendation persisted in DB; immediate vault sync or queued" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid horizon" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required (or anti-CSRF header absent)" }
         "404": { description: "Company not found" }
         "422": { description: "No usable reference price" }
@@ -1010,7 +1013,7 @@ paths:
         - $ref: "#/components/parameters/TabularFormat"
       responses:
         "200": { description: "Forecasts + scorecard + pagination (JSON), or the page's forecasts as CSV" }
-        "400": { description: "format inconnu" }
+        "400": { description: "Unknown format" }
         "400": { description: "Invalid limit/offset parameters" }
   /api/v1/forecasts/{id}/resolve:
     post:
@@ -1041,7 +1044,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ManualForecastResolution" }
         "400": { description: "Invalid outcome_price (non-numeric, NaN, zero or negative)" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "404": { description: "Forecast not found" }
   /api/v1/forecasts/{id}/review:
@@ -1079,6 +1082,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Recommandations + pagination" }
+        "400": { description: "Invalid filter or pagination" }
   # ---- AEGIS: command center, decisions, SIMULATED portfolio, risk and model registry (ADR-020) ----
   /api/v1/command-center:
     get:
@@ -1100,6 +1104,7 @@ paths:
         - $ref: '#/components/parameters/Offset'
       responses:
         "200": { description: "{ total, limit, offset, news }" }
+        "400": { description: "Invalid filter or pagination" }
   /api/v1/decisions:
     get:
       summary: "Latest conclusion per stock, with reasons"
@@ -1108,7 +1113,7 @@ paths:
         - { name: state, in: query, schema: { type: string, enum: [no_actionable_conclusion, insufficient_information, elevated_uncertainty, simulation_candidate, opportunity_rejected, risk_restriction] } }
       responses:
         "200": { description: "{ states, policy, decisions }" }
-        "400": { description: "state invalide" }
+        "400": { description: "Invalid state" }
   /api/v1/decisions/refresh:
     post:
       summary: "Recompute regime and decisions (separate thread)"
@@ -1118,7 +1123,8 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ as_of, regime, decisions, new_records }" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid body" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "429": { description: "6 computations per minute" }
         "503": { description: "Computation interrupted (timeout)" }
@@ -1129,6 +1135,7 @@ paths:
         - { name: ticker, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: "Decision and history" }
+        "400": { description: "Invalid ticker" }
         "404": { description: "No decision recorded" }
   /api/v1/paper:
     get:
@@ -1152,8 +1159,9 @@ paths:
                 initial_cash: { type: number, minimum: 1000, maximum: 100000000 }
                 action: { type: string, enum: [archive] }
       responses:
+        "200": { description: "Portfolio archived" }
         "201": { description: "Portfolio created" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "400": { description: "Invalid capital or name" }
         "409": { description: "A portfolio is already open" }
@@ -1165,6 +1173,7 @@ paths:
         - $ref: '#/components/parameters/Offset'
       responses:
         "200": { description: "{ total, limit, offset, orders }" }
+        "400": { description: "Invalid filter or pagination" }
     post:
       summary: "Create a simulated order (idempotent by client_order_id)"
       description: "Independent risk check before acceptance; a refusal is recorded (`status rejected`). Execution at the next session at the earliest."
@@ -1189,10 +1198,10 @@ paths:
                 client_order_id: { type: string, pattern: '^[A-Za-z0-9._:-]{1,64}$' }
       responses:
         "201": { description: "Order recorded" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "200": { description: "Rejeu : ordre existant (duplicate true)" }
-        "400": { description: "Ordre invalide" }
+        "400": { description: "Invalid order" }
         "404": { description: "Unknown stock or no portfolio" }
         "409": { description: "Key already used for a different order" }
   /api/v1/paper/orders/{id}:
@@ -1214,7 +1223,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^pord_[a-f0-9]{18}$' } }
       responses:
         "200": { description: "OK" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "404": { description: "Ordre introuvable" }
         "409": { description: "Order already completed, or its session has opened (PAPER_SESSION_OPENED)" }
@@ -1227,7 +1236,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ status, sessions, waiting_for, reconciliation }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
   /api/v1/risk:
     get:
@@ -1253,7 +1262,7 @@ paths:
                 reason: { type: string, minLength: 5, maxLength: 500 }
       responses:
         "200": { description: "OK" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
         "400": { description: "Unknown field or above cap" }
   /api/v1/risk/suspend:
@@ -1273,7 +1282,8 @@ paths:
                 reason: { type: string, minLength: 5, maxLength: 500 }
       responses:
         "200": { description: "OK" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Reason of 5 to 500 characters required" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "404": { description: "No open simulated portfolio" }
         "409": { description: "Emergency stop already active" }
@@ -1294,7 +1304,8 @@ paths:
                 reason: { type: string, minLength: 5, maxLength: 500 }
       responses:
         "200": { description: "OK" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Reason of 5 to 500 characters required" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "404": { description: "No open simulated portfolio" }
   /api/v1/risk/resume:
@@ -1314,7 +1325,8 @@ paths:
                 reason: { type: string, minLength: 5, maxLength: 500 }
       responses:
         "200": { description: "OK" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Reason of 5 to 500 characters required" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
         "404": { description: "No open simulated portfolio" }
   /api/v1/models:
@@ -1331,6 +1343,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string }, description: "name@version, URL-encoded" }
       responses:
         "200": { description: "{ model }" }
+        "400": { description: "Invalid model identifier" }
         "404": { description: "Model not found" }
   /api/v1/models/{id}/status:
     post:
@@ -1352,7 +1365,8 @@ paths:
                 status: { type: string, enum: [candidate, simulation_active, retired] }
       responses:
         "200": { description: "OK" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid body" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
         "404": { description: "Model not found" }
         "409": { description: "Validation gate not passed" }
@@ -1407,8 +1421,8 @@ paths:
                 author: { type: string, enum: [engine, user] }
       responses:
         "201": { description: "Strategy created with source, allocations and run.methodology" }
-        "400": { description: "Contraintes invalides" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid constraints" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "422": { description: "No company compatible with these exclusions" }
   /api/v1/calendar:
@@ -1445,7 +1459,8 @@ paths:
                 posted_at: { type: string, format: date-time, description: Explicit non-future timestamp with time zone }
       responses:
         "201": { description: "Discord forecast recorded; human review if maturity or extraction is insufficient" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid body" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "422": { description: "Rejected (invalid or missing publication date, missing entry price or ticker, missing author/text, unknown source, message already ingested)" }
   /api/v1/discord/forecasts/{id}/resolve:
@@ -1472,7 +1487,7 @@ paths:
                 outcome_price: { type: number, example: 190.0 }
       responses:
         "200": { description: "Signal resolved, or already_resolved: true" }
-        "400": { description: "outcome_price invalide" }
+        "400": { description: "Invalid outcome_price" }
         "404": { description: "Signal introuvable" }
   /api/v1/reports:
     get:
@@ -1482,6 +1497,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Rapports + pagination" }
+        "400": { description: "Invalid filter or pagination" }
   /api/v1/reports/{week_iso}/markdown:
     get:
       summary: Download the weekly report as Obsidian Markdown
@@ -1511,7 +1527,7 @@ paths:
       responses:
         "201": { description: "Report generated and validated with status published or incomplet, and provenance" }
         "400": { description: "Only the current week can be generated" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "422": { description: "Rejected by the validator" }
   /api/v1/journal:
@@ -1522,6 +1538,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Articles + pagination" }
+        "400": { description: "Invalid filter or pagination" }
     post:
       summary: Create or update an article (idempotent by slug) and sync it to the vault (`15_Journal/POST--<slug>.md`)
       security:
@@ -1546,7 +1563,7 @@ paths:
         "201": { description: "Article created" }
         "200": { description: "Article updated (existing slug)" }
         "400": { description: "Invalid title, body or slug" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
   /api/v1/journal/{slug}:
     get:
@@ -1598,6 +1615,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Demandes + pagination" }
+        "400": { description: "Invalid filter or pagination" }
         "401": { description: "API key required" }
         "403": { description: "admin:jobs scope required" }
   /api/v1/admin/access-requests/{reference}/approve:
@@ -1646,6 +1664,7 @@ paths:
                 note: { type: string, maxLength: 400 }
       responses:
         "200": { description: "{ reference, status: rejected, decided_at }" }
+        "400": { description: "Invalid body" }
         "404": { description: "Demande introuvable" }
         "409": { description: "Request already processed" }
   /api/v1/admin/api-keys:
@@ -1721,7 +1740,7 @@ paths:
       responses:
         "200": { description: "{ api_key: { id, name, scopes, role, active, created, revoked_at, last_used_at } }" }
         "400": { description: "Invalid role or the request's own key" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs required; admin:owner for an administrator key or role" }
         "404": { description: "Key not found or revoked" }
         "409": { description: "Demotion of the last owner key refused" }
@@ -1734,7 +1753,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ roles: [{ id, label, description, scopes }], scopes: [{ id, description }], matrix: [{ capability, scope, examples, roles }], notes }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
   /api/v1/admin/providers:
     get:
@@ -1752,7 +1771,7 @@ paths:
       responses:
         "200":
           description: "{ providers: [...], storage: { secrets_key: ok|missing|invalid, key_version } }"
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required (or CSRF header missing for a session)" }
   /api/v1/admin/providers/{id}/credential:
     post:
@@ -1774,13 +1793,13 @@ paths:
               type: object
               required: [secret]
               properties:
-                secret: { type: string, minLength: 8, maxLength: 512, writeOnly: true, description: "ASCII imprimable, sans espace" }
+                secret: { type: string, minLength: 8, maxLength: 512, writeOnly: true, description: "Printable ASCII, without spaces" }
       responses:
         "201": { description: "{ provider, replaced, delivery: write_only }" }
         "400": { description: "Invalid secret or provider without a storable key" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
-        "404": { description: "Fournisseur inconnu" }
+        "404": { description: "Unknown provider" }
         "503": { description: "Vault unavailable: PROVIDER_SECRETS_KEY missing or invalid" }
   /api/v1/admin/providers/{id}/credential/revoke:
     post:
@@ -1793,7 +1812,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' } }
       responses:
         "200": { description: "{ provider }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
         "404": { description: "Unknown provider or no active stored key" }
   /api/v1/admin/providers/{id}/enabled:
@@ -1817,9 +1836,9 @@ paths:
       responses:
         "200": { description: "{ provider }" }
         "400": { description: "Boolean enabled field required" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
-        "404": { description: "Fournisseur inconnu" }
+        "404": { description: "Unknown provider" }
   /api/v1/admin/providers/{id}/test:
     post:
       summary: Actually test a provider (minimal request, fixed status and message)
@@ -1835,9 +1854,9 @@ paths:
       responses:
         "200":
           description: "{ result: { status: ok|auth_failed|quota_exceeded|unreachable|unexpected_response|live_disabled|not_supported, http_status, message, tested_at }, provider }"
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
-        "404": { description: "Fournisseur inconnu" }
+        "404": { description: "Unknown provider" }
         "409": { description: "Provider disabled or no usable key" }
         "429": { description: "Trop de tests" }
   /api/v1/admin/providers/usage:
@@ -1849,7 +1868,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ usage }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
   /api/v1/admin/operations:
     get:
@@ -1860,7 +1879,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ operations: [{ id, group, label_key, description_key, destructive, scope, allowed, params, last_run }], backups, pending_restore, last_restore }" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
   /api/v1/admin/operations/{id}/run:
     post:
@@ -1890,7 +1909,7 @@ paths:
       responses:
         "202": { description: "{ run } in progress, to be followed via /api/v1/admin/operations/runs/{runId}" }
         "400": { description: "Invalid parameters or missing confirmation" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "Insufficient scope or anti-CSRF header absent" }
         "404": { description: "Unknown operation" }
         "409": { description: "Operation already running or precondition not met" }
@@ -1932,7 +1951,8 @@ paths:
                 tickers: { type: array, items: { type: string } }
       responses:
         "200": { description: "Run report per source and usage counters" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid body" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
         "429": { description: "Limite de lancements atteinte" }
   /api/v1/alerts/webhooks:
@@ -1944,7 +1964,7 @@ paths:
         - SessionCookie: []
       responses:
         "200": { description: "{ webhooks, enabled_globally, secrets_ready } — URLs never exposed" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
     post:
       summary: Register an encrypted outbound webhook (Discord, Slack or generic HTTPS HMAC-SHA256)
@@ -1966,7 +1986,7 @@ paths:
       responses:
         "201": { description: "{ webhook } with fingerprint only (URL AES-256-GCM encrypted)" }
         "400": { description: "Invalid HTTPS/SSRF URL or unknown type" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "503": { description: "PROVIDER_SECRETS_KEY absente" }
   /api/v1/alerts/webhooks/{id}/enabled:
@@ -2078,8 +2098,8 @@ paths:
                 ticker: { type: string, pattern: '^[A-Z0-9.^_-]{1,24}$' }
       responses:
         "200": { description: "{ results }" }
-        "400": { description: "ticker invalide" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid ticker" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "429": { description: "Limite atteinte" }
   /api/v1/data/cache/prune:
@@ -2101,7 +2121,7 @@ paths:
       responses:
         "200": { description: "{ cache, observations_deleted, stats }" }
         "400": { description: "Invalid parameter" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
         "429": { description: "Limite atteinte" }
   /api/v1/data/diagnostics:
@@ -2111,7 +2131,7 @@ paths:
         - { name: ticker, in: query, schema: { type: string, pattern: '^[A-Z0-9.^_-]{1,24}$' } }
       responses:
         "200": { description: "{ generated_at, thresholds, summary, tickers }" }
-        "400": { description: "ticker invalide" }
+        "400": { description: "Invalid ticker" }
   /api/v1/data/capacity:
     get:
       summary: Processing capacity, SQLite performance, HTTP cache resilience counters and aggregated connector status
@@ -2138,7 +2158,7 @@ paths:
       responses:
         "200": { description: "{ results, throughput }" }
         "400": { description: "Invalid parameters" }
-        "401": { description: "Authentification requise" }
+        "401": { description: "Authentication required" }
         "403": { description: "write:analyses scope required" }
         "429": { description: "Limite atteinte" }
   /api/v1/data/breakers/reset:
@@ -2157,10 +2177,10 @@ paths:
                 name: { type: string, pattern: '^[a-z0-9_]{1,48}$' }
       responses:
         "200": { description: "{ reset, sources }" }
-        "400": { description: "name invalide" }
-        "401": { description: "Authentification requise" }
+        "400": { description: "Invalid name" }
+        "401": { description: "Authentication required" }
         "403": { description: "admin:jobs scope required" }
-        "404": { description: "Circuit breaker inconnu" }
+        "404": { description: "Unknown circuit breaker" }
         "429": { description: "Limite atteinte" }
   /api/v1/companies/{ticker}/watchlist:
     post:
@@ -2182,6 +2202,7 @@ paths:
                 watchlist: { type: boolean }
       responses:
         "200": { description: "{ company }" }
+        "400": { description: "Boolean watchlist field required" }
         "404": { description: "Company not found" }
   /api/v1/data/export:
     get:
@@ -2246,7 +2267,7 @@ paths:
                       next_before_id: { type: [integer, 'null'] }
                   warnings: { type: array, items: { type: string } }
         '400': { description: Invalid filters or pagination }
-        '401': { description: Authentification requise }
+        '401': { description: Authentication required }
         '403': { description: admin:jobs scope required }
         '429': { description: Shared administrative limit reached }
   /api/v1/admin/insider/queue/retry:
@@ -2290,7 +2311,7 @@ paths:
                   review_id: { type: string, format: uuid }
                   download_started: { const: false }
         '400': { description: Invalid review or confirmation }
-        '401': { description: Authentification requise }
+        '401': { description: Authentication required }
         '403': { description: Insufficient scope or anti-CSRF }
         '404': { description: Filing absent from the queue }
         '409': { description: Stale state or stock outside the watchlist }
@@ -2370,7 +2391,7 @@ paths:
                   filters: { type: object }
                   warnings: { type: array, items: { type: string } }
         '400': { description: Invalid filters or pagination }
-        '401': { description: Authentification requise }
+        '401': { description: Authentication required }
         '403': { description: admin:jobs scope required }
         '429': { description: Shared administrator request limit reached }
   /api/v1/admin/audit:
@@ -2385,6 +2406,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Audit entries + pagination" }
+        "400": { description: "Invalid filter or pagination" }
   /api/v1/admin/research/experiments:
     get:
       summary: List quantitative research experiments, including failures (research:run scope)
@@ -2403,6 +2425,7 @@ paths:
           schema: { type: string, enum: [queued, running, completed, failed] }
       responses:
         "200": { description: "Recorded experiments + pagination" }
+        "400": { description: "Invalid filter or pagination" }
         "401": { description: "API key required" }
         "403": { description: "admin:jobs scope required" }
   /api/v1/admin/research/experiments/{id}:
@@ -2421,6 +2444,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Experiment, results and pagination" }
+        "400": { description: "Invalid filter or pagination" }
         "401": { description: "API key required" }
         "403": { description: "admin:jobs scope required" }
         "404": { description: "Experiment not found" }
@@ -2436,6 +2460,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200": { description: "Paginated feature catalog" }
+        "400": { description: "Invalid filter or pagination" }
         "401": { description: "API key required" }
         "403": { description: "admin:jobs scope required" }
   /api/v1/admin/research/run:
@@ -2730,7 +2755,7 @@ paths:
             schema: { type: object }
       responses:
         "200": { description: "ok, mode, path, rest_origin, errors[], checks, rest" }
-        "400": { description: "Corps invalide" }
+        "400": { description: "Invalid body" }
         "401": { description: "API key required" }
         "403": { description: "admin:jobs scope required" }
   /api/v1/admin/vault/relocate:
@@ -2799,6 +2824,7 @@ paths:
                 arguments: { type: object }
       responses:
         "200": { description: "Tool result" }
+        "400": { description: "Unknown tool or invalid arguments" }
         "401": { description: "Invalid API key" }
         "403": { description: "Insufficient scope or session cookie" }
   /api/v1/jobs/{name}/run:
@@ -2818,5 +2844,5 @@ paths:
         "200": { description: "Job run result (status ok or degraded), or skipped with reason lock_held" }
         "401": { description: "API key required" }
         "403": { description: "admin:jobs scope required" }
-        "404": { description: "Job inconnu" }
+        "404": { description: "Unknown job" }
         "500": { description: "Retries exhausted or timeoutMs exceeded (status failed)" }

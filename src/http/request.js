@@ -40,7 +40,12 @@ export async function readJsonBody(req, maxBytes = 256 * 1024) {
       if (tooLarge) return;
       const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw.trim()) return resolve({});
-      try { resolve(JSON.parse(raw)); } catch {
+      try {
+        // U+0000 ends a text for SQLite: a name made of it passed the checks here, and broke those of the database.
+        const body = JSON.parse(raw, raw.includes('\\u0000') ? (_, value) => { if (typeof value === 'string' && value.includes('\0')) throw new Error('U+0000'); return value; } : undefined);
+        if (body === null || typeof body !== 'object') return reject(httpError(400, 'JSON object expected.'));
+        resolve(body);
+      } catch {
         reject(httpError(400, 'Invalid JSON'));
       }
     });
@@ -80,7 +85,8 @@ export function parsePagination(urlObj, { defaultLimit = 100, maxLimit = 500 } =
   const rawOffset = urlObj.searchParams.get('offset');
   const limit = rawLimit === null ? defaultLimit : Number(rawLimit);
   const offset = rawOffset === null ? 0 : Number(rawOffset);
-  if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(offset) || offset < 0) {
+  // Beyond the safe integers, SQLite refuses the number: an internal error in place of an answer.
+  if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(offset) || offset < 0) {
     throw httpError(400, 'Invalid limit/offset parameters (integers required, limit ≥ 1, offset ≥ 0).');
   }
   const capped = Math.min(limit, maxLimit);

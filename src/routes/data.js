@@ -181,7 +181,7 @@ const ROUTES = new Map([
       macro: ['SELECT id, theme, indicator, value, unit, period, direction, severity, source FROM macro_signals ORDER BY period DESC, indicator ASC LIMIT 2000', []],
       news: ['SELECT id, date, title, source, url, sentiment, impact, regulation FROM news ORDER BY date DESC LIMIT 1000', []],
     };
-    if (!queries[dataset]) return sendJson(res, 400, { error: 'invalid dataset (quotes, dividends, earnings, macro, news).' });
+    if (!Object.hasOwn(queries, dataset)) return sendJson(res, 400, { error: 'invalid dataset (quotes, dividends, earnings, macro, news).' });
     const rows = db.prepare(queries[dataset][0]).all(...queries[dataset][1]);
     if (format === 'json') {
       return sendJson(res, 200, { dataset, count: rows.length, rows });

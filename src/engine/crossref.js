@@ -1,10 +1,11 @@
+import { httpError } from '../errors.js';
 import { registerSourcePolicy } from './sourcePolicy.js';
 import { isValidCivilDate } from './marketQuotes.js';
 
 /** Co-occurrences documentées, sans causalité, sans score prédictif, sans modifier le pipeline. */
 export function crossReference(db, ticker, { asOf = new Date().toISOString().slice(0, 10), days = 90, limit = 100 } = {}) {
   ticker = String(ticker).toUpperCase();
-  if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !isValidCivilDate(asOf) || !Number.isInteger(days) || days < 1 || days > 366 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid cross-reference parameters.');
+  if (!/^[A-Z0-9.^_-]{1,24}$/.test(ticker) || !isValidCivilDate(asOf) || !Number.isInteger(days) || days < 1 || days > 366 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw httpError(400, 'Invalid cross-reference parameters.');
   registerSourcePolicy(db);
   const from = new Date(`${asOf}T00:00:00Z`); from.setUTCDate(from.getUTCDate() - days);
   const fromDate = from.toISOString().slice(0,10);

@@ -1252,7 +1252,7 @@ export class IngestionService {
   /** Réinitialise un disjoncteur précis ou l'ensemble des disjoncteurs (action admin auditée). */
   resetBreakers(name = null) {
     if (name) {
-      if (!this.breakers[name]) return null;
+      if (!Object.hasOwn(this.breakers, name)) return null;
       this.breakers[name].reset();
       return [name];
     }
