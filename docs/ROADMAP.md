@@ -20,7 +20,7 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 
 | # | Action | Notes |
 |---:|---|---|
-| 1 | Replay captured answers of the sources left: company reports (filings.xbrl.org), US Treasury, FRED, World Bank, IMF, BIS, New York Fed | TD-A2. Add them to `tests/helpers/recorded-answers.js`, then `node scripts/record-sources.js`. Not Yahoo nor the press: their answers cannot be published here |
+| 1 | Replay captured answers of the sources left: US Treasury, FRED, World Bank, IMF, BIS, New York Fed | TD-A2. Add them to `tests/helpers/recorded-answers.js`, then `node scripts/record-sources.js`. Not Yahoo nor the press: their answers cannot be published here |
 | 2 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
 
 ## Later

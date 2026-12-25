@@ -5,6 +5,7 @@ import { lookupLeiByIsin, mapIsinsToFigi } from '../../src/ingestion/identifiers
 import { createLiveAdapters, fetchText } from '../../src/ingestion/live.js';
 import { fetchEcbMacroSeries } from '../../src/ingestion/macroEcb.js';
 import { MACRO_SERIES, fetchMacroSeries } from '../../src/ingestion/macroSeries.js';
+import { ESEF_CONCEPTS, fetchEsefFundamentals } from '../../src/ingestion/xbrlFundamentals.js';
 import { freshDb } from './market-fixture.js';
 
 /**
@@ -18,6 +19,9 @@ const adapter = (name) => async (fetchImpl) => {
   const db = freshDb();
   try { return await createLiveAdapters({ db, config: { ...config, enableLiveFetch: true, frankfurterBaseUrl: 'https://api.frankfurter.dev/v2', frankfurterBaseCurrency: 'EUR', frankfurterQuoteCurrencies: ['USD', 'GBP', 'JPY', 'CHF', 'CAD'], ecbDataApiUrl: 'https://data-api.ecb.europa.eu/service/data' }, fetchImpl })[name](); } finally { db.close(); }
 };
+/** Of a report of 21 MB: the figures of the concepts that AEGIS reads, and those beside them that it must leave (another year, a part of the group, a concept of the company itself). */
+const READ = new Set([...Object.values(ESEF_CONCEPTS).flat(), 'ifrs-full:LongtermBorrowings']);
+const figures = (facts) => Object.fromEntries(Object.entries(facts).filter(([, { dimensions: d }]) => d.unit && (READ.has(d.concept) || /PurchaseOfPropertyPlantAndEquipment/.test(d.concept))));
 const ECB = { source: 'European Central Bank, data portal', licence: 'Reuse authorised with attribution, unchanged: “Source : statistiques BCE”' };
 
 export const RECORDINGS = {
@@ -31,6 +35,12 @@ export const RECORDINGS = {
     // The last code is well formed and belongs to no share.
     ask: (fetchImpl) => mapIsinsToFigi({ jobs: [{ isin: 'FR0000121014' }, { isin: 'NL0000235190', exchCode: 'FP' }, { isin: 'FR0000000010' }], fetchImpl }),
     shorten: (body) => body.map((share) => (share.data ? { ...share, data: share.data.slice(0, 2) } : share)),
+  },
+  // The host often cuts the connection: ask for it alone, `node scripts/record-sources.js company-reports`.
+  'company-reports': {
+    source: 'TotalEnergies SE, annual report 2025 in the ESEF format, through filings.xbrl.org (XBRL International)', licence: 'Figures of a regulated publication of the company', shortened: 'the figures of the concepts that AEGIS reads or could confuse with them',
+    ask: (fetchImpl) => fetchEsefFundamentals({ lei: '529900S21EQ1BO4ESM68', ticker: 'TTE.PA', fetchImpl, maxFilings: 1, wait: async () => {} }),
+    shorten: (body) => (body.facts ? { documentInfo: { documentType: body.documentInfo?.documentType }, facts: figures(body.facts) } : { data: body.data }),
   },
   'regulated-information': {
     source: 'AMF / DILA, info-financiere.gouv.fr', licence: 'Licence Ouverte 2.0', shortened: 'four publications, and their number changed to four',
