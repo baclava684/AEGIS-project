@@ -16,6 +16,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { shareWithOtherProcesses } from '../../db/database.js';
 import { canonicalize, stableId } from './canonical.js';
+import { rollBack } from '../../db/transaction.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS research_meta (
@@ -200,7 +201,7 @@ export class ResearchStore {
     try {
       for (const definition of definitions) if (this.saveFeature(definition).created) created += 1;
       this.db.exec('COMMIT');
-    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    } catch (error) { rollBack(this.db); throw error; }
     return { total: definitions.length, created };
   }
 
@@ -393,7 +394,7 @@ export class ResearchStore {
       this.db.prepare('INSERT INTO holdout_access(dataset_id,candidate_id,accessed_at,status) VALUES (?,?,?,?)')
         .run(datasetId, candidateId, this.now(), 'reserved');
       this.db.exec('COMMIT');
-    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    } catch (error) { rollBack(this.db); throw error; }
   }
 
   getHoldoutAccess(datasetId) {

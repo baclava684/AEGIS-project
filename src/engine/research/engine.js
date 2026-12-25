@@ -10,6 +10,7 @@ import {
 import { successiveHalving } from './search.js';
 import { evaluateFactorWalkForward, evaluateLockedOutOfSample, summarizeValidationResult } from './validation.js';
 import { isCivilDate } from '../../civilDate.js';
+import { rollBack } from '../../db/transaction.js';
 
 export const RESEARCH_ENGINE_VERSION = 'aegis-research-engine-1.0.0';
 const DEFAULT_CANDIDATE_LIMIT = 384;
@@ -647,7 +648,7 @@ export class QuantResearchEngine {
       }
       this.db.exec('COMMIT;');
     } catch (error) {
-      this.db.exec('ROLLBACK;');
+      rollBack(this.db);
       throw error;
     }
   }
