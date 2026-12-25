@@ -777,7 +777,9 @@ export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, re
       const url = buildFrankfurterUrl(config.frankfurterBaseUrl, config.frankfurterBaseCurrency, config.frankfurterQuoteCurrencies);
       return parseFrankfurterRates(await fetchText(url, { fetchImpl, timeoutMs, headers: { Accept: 'application/json' } }));
     },
-    macro_ecb: async () => fetchEcbMacroSeries({ baseUrl: config.ecbDataApiBase, db, fetchImpl, timeoutMs }),
+    // An answer that the ECB has not kept ready can take 6 to 29 seconds (25 December 2026): with the eight seconds given to a price, it was given up. The six series are asked for together, and
+    // twice at most: a minute if the ECB does not answer at all, half the time limit of the job.
+    macro_ecb: async () => fetchEcbMacroSeries({ baseUrl: config.ecbDataApiBase, db, fetchImpl, timeoutMs: Math.max(timeoutMs, 30_000) }),
     macro_us_treasury: async () => fetchUsTreasuryYields({ baseUrl: config.usTreasuryCsvBase, db, fetchImpl, timeoutMs }),
     macro_fred: async () => fetchFredMacroSeries({ baseUrl: config.fredCsvBase, db, fetchImpl, timeoutMs }),
     macro_eurostat: async () => fetchEurostatMacroSeries({ baseUrl: config.eurostatApiBase, db, fetchImpl, timeoutMs }),
