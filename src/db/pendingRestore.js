@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withPlainCopy } from './compressedCopy.js';
 import { countOwnRows, lastBeforeLoss, restoreDatabase, SNAPSHOT_PATTERN } from './backup.js';
+import { isDemoSnapshot } from './demoData.js';
 
 const pendingPath = (config) => `${config.dbPath}.restore-pending.json`;
 const resultPath = (config) => `${config.dbPath}.restore-result.json`;
@@ -30,8 +31,20 @@ export function listSnapshots(config) {
     .sort((a, b) => b.name.localeCompare(a.name));
 }
 
-/** Backup that holds much more of the user's own data than the present database, if there is one. */
-export const snapshotBeforeLoss = (config, db) => lastBeforeLoss(snapshotDir(config), listSnapshots(config), countOwnRows(db));
+/**
+ * The backup that a command names: a path, or the name alone of a file of the backup folder. Not found, it says where it looked and what is there: whoever restores has just lost something.
+ * @param {string} given @param {any} config
+ */
+export function locateSnapshot(given, config) {
+  const dir = snapshotDir(config); const inside = path.join(dir, path.basename(given));
+  if (fs.existsSync(given)) return given;
+  if (path.basename(given) === given && fs.existsSync(inside)) return inside;
+  const known = listSnapshots(config).map((snapshot) => snapshot.name);
+  throw new Error(`Backup not found: ${given}. ${known.length ? `The most recent in ${dir}: ${known.slice(0, 5).join(', ')}` : `No backup in ${dir}`}.`);
+}
+
+/** Backup that holds much more of the user's own data than the present database, if there is one. The demonstration has nothing to lose. */
+export const snapshotBeforeLoss = (config, db) => (isDemoSnapshot(db) ? null : lastBeforeLoss(snapshotDir(config), listSnapshots(config), countOwnRows(db)));
 
 /** Nom strict (aucun chemin) d'une sauvegarde existante → chemin absolu. */
 export function resolveSnapshot(config, name) {

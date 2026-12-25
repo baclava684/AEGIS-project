@@ -7,6 +7,7 @@ import { DatabaseSync, backup } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
 import { assertRoomForBackup } from './driveRoom.js';
 import { compressOlder, isCompressed, readNote } from './compressedCopy.js';
+import { isDemoSnapshot } from './demoData.js';
 
 /**
  * Runs a check of this file in a separate thread, on finished files only, never on the live database.
@@ -70,7 +71,7 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
   const dest = path.resolve(dbPath);
   if (src === dest) throw new Error('The restore source must differ from the active database.');
   if (!fs.existsSync(src)) throw new Error('SQLite snapshot not found.');
-  if (fs.existsSync(dest) && !overwrite) throw new Error('The database already exists: --force is required after stopping the service.');
+  if (fs.existsSync(dest) && !overwrite) throw new Error('The database already exists: --force is required after stopping the service. A copy of it is kept beside it.');
   if (fs.existsSync(`${dest}-wal`) || fs.existsSync(`${dest}-shm`)) {
     throw new Error('WAL/SHM files detected: stop the service and check the database before restoring.');
   }
@@ -116,12 +117,15 @@ export function countOwnRows(db) {
   return OWN_TABLES.filter((table) => tables.has(table)).reduce((sum, table) => sum + db.prepare(`SELECT COUNT(*) AS n FROM "${table}"`).get().n, 0);
 }
 
+/** The demonstration writes its backups in the same folder: its fictitious orders are nobody's data. A copy older than the simulated portfolio is not one. */
+const isDemo = (db) => { try { return isDemoSnapshot(db); } catch { return false; } };
+
 const counted = new Map(); // a backup never changes once it has its name
 function ownRowsOf(file) {
   if (isCompressed(file)) return readNote(file)?.own_rows ?? 0;
   if (!counted.has(file)) {
     let rows = 0; // an unreadable backup has nothing to give back
-    try { const db = openCopy(file); try { rows = countOwnRows(db); } finally { db.close(); } } catch { /* 0 */ }
+    try { const db = openCopy(file); try { rows = isDemo(db) ? 0 : countOwnRows(db); } finally { db.close(); } } catch { /* 0 */ }
     counted.set(file, rows);
   }
   return counted.get(file);

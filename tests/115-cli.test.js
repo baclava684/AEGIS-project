@@ -69,7 +69,9 @@ test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask
     const s = JSON.parse(status.out);
     assert.equal(s.companies, 1);
     assert.equal(s.quotes.last_date, '2026-12-16');
-    assert.equal(s.forecasts.open, 2);
+    // The same ones as `forecasts`: the two commands gave different numbers on the demonstration, without a word.
+    assert.deepEqual(s.forecasts, { open: 1, resolved: 0, left_out: 1 });
+    assert.match(run('status').out, /1 open · 0 resolved · 1 of the demonstration, left out/);
     assert.equal(s.backups.count, 0);
     assert.match(run('status').out, /Real quotes/);
 
@@ -81,6 +83,8 @@ test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask
     assert.match(table.out, /170\.20/, 'nombres au format anglais');
     const csv = run('forecasts', '--format', 'csv').out;
     assert.match(csv.split('\r\n')[0], /^id,ticker,horizon/);
+    assert.equal(run('forecasts', '--ticker', 'NONE', '--format', 'csv').out.trim(), csv.split('\r\n')[0].trim(), 'the header also without a row');
+    assert.deepEqual(JSON.parse(run('forecasts', '--limit', '1', '--format', 'json').out).map((f) => f.id), ['f1'], 'a forecast left out does not take a place');
     const excel = run('forecasts', '--format', 'excel').out;
     assert.ok(excel.startsWith('\ufeff') && excel.includes(';'));
     assert.equal(run('forecasts', '--status', 'perdu').code, 2);
