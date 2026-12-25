@@ -2,7 +2,7 @@
  * ÉTAGE 3 — les sept couches pondérées. Chaque fonction lit les données déjà chargées et rend un signal déterministe,
  * ou null si la couche ne peut pas être évaluée. Aucune ne connaît les autres.
  */
-import { HIGH_YIELD_THRESHOLD_PCT, paidOverTwelveMonths, publishedYield } from '../dividends.js';
+import { HIGH_YIELD_THRESHOLD_PCT, paidOverTwelveMonths } from '../dividends.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from '../discord.js';
 import { filingCurrency, marketDate } from '../marketQuotes.js';
 import { inSharesOf } from '../stockSplits.js';
@@ -86,8 +86,7 @@ function fundamentals({ db, run, inputs: { latestEarn } }) {
  * réellement détachés (ex_date ≤ aujourd'hui, même devise que le titre) et du cours de référence.
  */
 function dividendYield(db, { ticker, today, nowIso, company }, latestDiv, refPrice) {
-  const published = publishedYield(latestDiv, today);
-  if (published !== null) return { value: published, label: 'published' };
+  if (Number.isFinite(latestDiv.yield_pct)) return { value: latestDiv.yield_pct, label: 'published' };
   const paid = paidOverTwelveMonths(db, ticker, { today, nowIso, currency: company.currency });
   if (!paid) return null;
   const computed = Math.round((paid.total / refPrice) * 10000) / 100;

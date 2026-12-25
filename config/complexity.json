@@ -31,7 +31,7 @@
     "src/engine/research/tpe.js": 32,
     "src/engine/research/validation.js": 43,
     "src/engine/simulation/metrics.js": 34,
-    "src/engine/strategies.js": 65,
+    "src/engine/strategies.js": 67,
     "src/engine/weeklyReport.js": 72,
     "src/ingestion/amfBdif.js": 37,
     "src/ingestion/backfill.js": 64,

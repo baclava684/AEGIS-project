@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LAYER_SIGNALS, weighLayer } from '../src/engine/pipeline/layers.js';
 import { loadInputs } from '../src/engine/pipeline/inputs.js';
-import { latestDividend, publishedYield } from '../src/engine/dividends.js';
-import { addCompany, freshDb } from './helpers/market-fixture.js';
+import { latestDividend } from '../src/engine/dividends.js';
+import { proposeStrategy } from '../src/engine/strategies.js';
+import { addCompany, addSeries, freshDb, sessions } from './helpers/market-fixture.js';
 
 const NOW = new Date('2026-12-10T12:00:00.000Z');
 const signalOf = Object.fromEntries(LAYER_SIGNALS);
@@ -25,10 +26,14 @@ test('Dividend layer: the yield is that of the Dividends page, neither cancelled
   const direction = (payments) => withDividends(t, payments)?.direction ?? null;
   near(direction([[24, 2], [364, 1.5]]), 0.5, 'two payments, 3.5 %');
   near(direction([[23, 3.5], [364, 3.4]]), 0.5, 'a yearly dividend paid earlier than the year before: once');
-  near(direction(Array.from({ length: 12 }, (_, i) => [5 + i * 30.6, 3.5 / 12])), 0.5, 'twelve monthly payments: all of them');
+  near(direction([[23, 3.5], [364, 0.9]]), 0.5, 'the same, with another amount');
+  for (const count of [12, 13]) near(direction(Array.from({ length: count }, (_, i) => [1 + i * 30.2, 3.5 / 12])), 0.5, `${count} monthly payments: a year of them`);
+  near(direction([[23, 0.5], [115, 1], [205, 1], [296, 1], [364, 0.5]]), 0.5, 'five quarterly payments: four');
+  near(direction([[23, 0.5], [205, 3], [364, 0.4]]), 0.5, 'three half-yearly payments: two');
   near(direction([[20, 3.5], [365, 1], [366, 1]]), 0.5, 'a year, to the day');
   near(direction([[10, 3.5], [100, 2, { source: 'seed:demo' }]]), 0.5, 'a demonstration payment beside a real one');
   near(direction([[10, 3.5, { source: 'seed:demo' }]]), 0.5, 'demonstration payments alone, as in the demonstration');
+  assert.equal(direction([[10, 3.5, { source: 'seed:demo' }], [500, 3]]), null, 'a real company that has paid nothing for a year');
   near(direction([[10, 3.5], [100, 2, { status: 'cancelled' }]]), 0.5, 'a cancelled payment');
   near(direction([[10, 3.5], [100, 2, { status: 'estimated' }]]), 0.5, 'an estimated payment');
   near(direction([[10, 3.5], [10, 3.5, { source: 'live:dividends-feed' }]]), 0.5, 'the same payment from two sources');
@@ -48,7 +53,7 @@ test('Last dividend: neither cancelled nor estimated, the latest of the year, an
   const db = freshDb(); t.after(() => db.close());
   addCompany(db, 'A.PA');
   const add = (id, year, exDate, more = {}) => db.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, yield_pct, announce_date, ex_date, currency, status, source, created, updated)
-    VALUES (?, 'A.PA', ?, ?, 1, ?, ?, ?, 'EUR', ?, 'live:x', ?, 'x')`).run(id, year, more.label ?? id, more.yield ?? null, more.announced ?? null, exDate, more.status ?? 'paid', more.created ?? '2026-01-01T00:00:00Z');
+    VALUES (?, 'A.PA', ?, ?, 1, ?, ?, ?, 'EUR', ?, ?, ?, 'x')`).run(id, year, more.label ?? id, more.yield ?? null, more.announced ?? null, exDate, more.status ?? 'paid', more.source ?? 'live:x', more.created ?? '2026-01-01T00:00:00Z');
   const last = () => { const row = latestDividend(db, 'A.PA', run); const loaded = loadInputs(db, { ...run, regime: 'neutre' }, { reference: null, quotes: [] }).latestDiv; assert.equal(loaded?.id, row?.id, 'the forecast reads the same one'); return row?.id ?? null; };
   assert.equal(last(), null);
   add('older', 2024, '2025-11-01', { yield: 6 }); assert.equal(last(), 'older');
@@ -56,11 +61,20 @@ test('Last dividend: neither cancelled nor estimated, the latest of the year, an
   add('cancelled', 2027, '2026-11-01', { status: 'cancelled' }); add('estimated', 2027, '2027-05-01', { status: 'estimated' });
   add('announced-tomorrow', 2027, '2027-05-02', { announced: '2026-12-11' }); add('recorded-tomorrow', 2027, '2027-05-03', { created: '2026-12-11T00:00:00Z' });
   assert.equal(last(), 'a-second');
-  const published = (row) => publishedYield({ yield_pct: 5, ...row }, '2026-12-10');
-  assert.deepEqual([published({ ex_date: '2025-12-11' }), published({ ex_date: '2025-12-10' }), published({ ex_date: null, announce_date: '2025-12-01' }), published({ ex_date: '2027-05-01', announce_date: '2025-01-01' }), published({}), published({ yield_pct: null }), publishedYield(null, '2026-12-10')], [5, null, null, 5, 5, null, null]);
-  const layer = (latestDiv) => signalOf.dividendes({ db, run, market: { refPrice: 100 }, inputs: { latestDiv: { id: 'd', amount: 1, currency: 'EUR', announce_date: null, updated: before(5), ...latestDiv } } });
-  near(layer({ ex_date: '2026-10-01', yield_pct: 3.5 }).direction, 0.5, 'published');
-  near(layer({ ex_date: '2025-11-01', yield_pct: 3.5 }).direction, 0.125, 'too old: the two payments of the year, 2 %');
+  add('demo', 2028, '2026-12-01', { source: 'seed:demo', yield: 6 }); add('unverified', 2028, '2026-12-02', { source: 'unverified:legacy', yield: 6 });
+  assert.equal(last(), 'a-second', 'a demonstration row beside real ones');
+
+  // The yield of a provider: a year, to the day, from the ex-date or else from the announcement.
+  const other = freshDb(); t.after(() => other.close());
+  const yieldOf = (ticker, exDate, announced = null, value = 5) => {
+    addCompany(other, ticker);
+    other.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, yield_pct, announce_date, ex_date, currency, status, source, created, updated) VALUES (?, ?, 2026, 'x', 1, ?, ?, ?, 'EUR', 'paid', 'live:x', '2026-01-01T00:00:00Z', ?)`).run(ticker, ticker, value, announced, exDate, before(5));
+    return latestDividend(other, ticker, run).yield_pct;
+  };
+  assert.deepEqual([yieldOf('B.PA', '2025-12-11'), yieldOf('C.PA', '2025-12-10'), yieldOf('D.PA', null, '2025-12-01'), yieldOf('E.PA', '2027-05-01', '2025-01-01'), yieldOf('F.PA', null), yieldOf('G.PA', '2026-05-01', null, null)], [5, null, null, 5, 5, null]);
+  const layer = (ticker) => signalOf.dividendes({ db: other, run: { ...run, ticker }, market: { refPrice: 100 }, inputs: { latestDiv: latestDividend(other, ticker, run) } });
+  near(layer('B.PA').direction, 0.85, 'published: 5 %'); near(layer('G.PA').direction, -0.125, 'worked out: 1 %');
+  assert.equal(layer('C.PA'), null, 'nothing within a year');
 });
 
 test('Accounts layer: surprise against what was expected, a result of zero included', () => {
@@ -141,4 +155,18 @@ test('Weight of a layer in the score: the product of its parts, halved at each h
   assert.deepEqual([weigh({ ageDays: 0 }).decay, weigh({ ageDays: -5 }).decay, weigh({ ageDays: undefined }).decay, weigh({ ageDays: 1 }, { weight: 1, decay_days: 0 }).decay], [1, 1, 1, 0.5]);
   const wild = weigh({ direction: -3, intensity: 2, seriousness: -1, sourceConfidence: 5, horizonDays: 90 });
   assert.deepEqual([wild.direction, wild.intensity, wild.seriousness, wild.source_confidence, wild.horizon_days], [-1, 1, 0, 1, 90]);
+});
+
+test('Strategies: the yield of a stock comes from the same last dividend', async (t) => {
+  const db = freshDb(); t.after(() => db.close());
+  const day = (days) => new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const dates = sessions(300, day(1));
+  ['A.PA', 'B.PA', 'C.PA'].forEach((ticker, i) => {
+    addCompany(db, ticker, { sector: `S${i}` }); addSeries(db, ticker, dates, { seed: i + 1 });
+    const add = (id, year, exDate, yieldPct, status) => db.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, yield_pct, ex_date, currency, status, source, created, updated) VALUES (?, ?, ?, ?, 1, ?, ?, 'EUR', ?, 'live:x', '2026-01-01T00:00:00Z', 'x')`).run(`${id}${ticker}`, ticker, year, id, yieldPct, exDate, status);
+    if (ticker === 'A.PA') { add('paid', 2098, day(30), 3, 'paid'); add('cancelled', 2099, day(20), 7, 'cancelled'); }
+    if (ticker === 'B.PA') add('old', 2098, day(400), 6, 'paid');
+  });
+  const { allocations } = await proposeStrategy(db, null);
+  assert.deepEqual(Object.fromEntries(allocations.map((row) => [row.ticker, row.dividend_yield]).sort()), { 'A.PA': 3, 'B.PA': null, 'C.PA': null });
 });

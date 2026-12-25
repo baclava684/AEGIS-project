@@ -68,7 +68,7 @@ function statedFacts(run, { reference, refPrice }, { latestEarn, latestDiv }, { 
   const facts = [
     `${referenceLabel(reference, run, 'Recorded but unattested')} reference price on ${reference.date}: ${readable(refPrice)} ${currency} (source: ${reference.source || 'SQLite'}).`,
     latestEarn ? `Latest publication in the database${demo(latestEarn)} ${latestEarn.period} (${latestEarn.date_publication}): ${latestEarn.guidance || 'no guidance provided'}.` : `Company classified in the ${displayValue(sector)} sector.`,
-    latestDiv ? `Recorded dividend${demo(latestDiv)} FY${latestDiv.fiscal_year}: ${latestDiv.amount} ${latestDiv.currency} (yield ${latestDiv.yield_pct === null ? 'missing data' : `${latestDiv.yield_pct}%`}), status ${latestDiv.status}, ex-dividend ${latestDiv.ex_date || 'N/A'}.` : 'No dividend recorded in the database.',
+    latestDiv ? `Recorded dividend${demo(latestDiv)} FY${latestDiv.fiscal_year}: ${latestDiv.amount} ${latestDiv.currency} (yield ${latestDiv.yield_pct === null ? 'missing data' : `${latestDiv.yield_pct}%`}), status ${latestDiv.status}, ex-dividend ${latestDiv.ex_date || 'N/A'}.` : 'No dividend paid or announced is recorded.',
   ];
   if (latestConsensus) facts.push(`Multi-source price consensus on ${latestConsensus.quote_date}: ${latestConsensus.consensus_close} ${currency} (${latestConsensus.valid_count}/${latestConsensus.providers_count} valid sources, spread ${latestConsensus.spread_bps} bps, status ${latestConsensus.status}).`);
   if (macroFeatures.regime !== 'unknown') facts.push(`Observed macro regime (coverage ${macroFeatures.observed_count}/${macroFeatures.total_features}): ${macroFeatures.regime}${macroFeatures.regime_reasons.length ? ` (${macroFeatures.regime_reasons.join(', ')})` : ''}.`);

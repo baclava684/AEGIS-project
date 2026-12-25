@@ -1,5 +1,5 @@
 import { displayValue } from '../valueLabels.js';
-import { computeDividendYields, epsOfTwelveMonths, latestDividend, publishedYield } from './dividends.js';
+import { computeDividendYields, epsOfTwelveMonths, latestDividend } from './dividends.js';
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { httpError } from '../errors.js';
@@ -215,7 +215,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       : null;
     // Rendement publié s'il existe ; sinon rendement 12 mois glissants recalculé sur les détachements réels
     // (même calcul que l'onglet Dividendes, sources démo/non vérifiées exclues).
-    let divYield = publishedYield(div, today);
+    let divYield = div?.yield_pct ?? null;
     if (divYield === null) {
       const ttm = computeDividendYields(db, { asOf: today, ticker: co.ticker, limit: 1 }).data?.[0];
       // Rendement signalé « élevé, à vérifier » (≥ 8 % : versement exceptionnel probable, ex. Bolloré 2026)
