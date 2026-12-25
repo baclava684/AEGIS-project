@@ -153,10 +153,16 @@ export function buildTrackRecord(db, { now = new Date(), recentLimit = 200, dire
   const horizons = Object.keys(FORECAST_HORIZON_DAYS);
   const byHorizon = Object.fromEntries(horizons.map((h) => [h, summarizeRows(verified.filter((r) => r.horizon === h))]));
 
-  const replayRows = db.prepare(`SELECT horizon, ${COUNT_COLUMNS}, COUNT(DISTINCT ticker) AS tickers, MIN(issued_at) AS first_issued, MAX(resolved_at) AS last_resolved
-    FROM model_replay_forecasts WHERE model_version = ? GROUP BY horizon ORDER BY horizon`).all(WALK_FORWARD_VERSION);
-  const replayDays = Map.groupBy(db.prepare(`SELECT horizon, substr(issued_at, 1, 10) AS date, ${COUNT_COLUMNS}
+  // Tens of thousands of rows: read once, by day; the totals of a horizon are the sums of its days.
+  const replayDays = Map.groupBy(db.prepare(`SELECT horizon, substr(issued_at, 1, 10) AS date, MIN(issued_at) AS first_issued, MAX(resolved_at) AS last_resolved, ${COUNT_COLUMNS}
     FROM model_replay_forecasts WHERE model_version = ? GROUP BY horizon, date`).all(WALK_FORWARD_VERSION), (row) => row.horizon);
+  const replayRows = db.prepare('SELECT horizon, COUNT(DISTINCT ticker) AS tickers FROM model_replay_forecasts WHERE model_version = ? GROUP BY horizon ORDER BY horizon').all(WALK_FORWARD_VERSION)
+    .map((row) => replayDays.get(row.horizon).reduce((total, { horizon, date, first_issued: first, last_resolved: last, ...counts }) => {
+      for (const [name, value] of Object.entries(counts)) total[name] = (total[name] ?? 0) + value;
+      if (!total.first_issued || first < total.first_issued) total.first_issued = first;
+      if (last !== null && (total.last_resolved == null || last > total.last_resolved)) total.last_resolved = last;
+      return total;
+    }, { ...row, last_resolved: null }));
 
   return {
     version: TRACK_RECORD_VERSION,
