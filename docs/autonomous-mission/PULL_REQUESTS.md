@@ -132,3 +132,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [197](https://github.com/baclava684/AEGIS-project/pull/197) | Dividends: the payout ratio exists for real companies, and says why when it does not | Merged `b060048` by this session, after an independent review |
 | [198](https://github.com/baclava684/AEGIS-project/pull/198) | The splits that came before a stock was followed are remembered for its accounts | Merged `9fae08e` by this session, at the owner's request |
 | [199](https://github.com/baclava684/AEGIS-project/pull/199) | Assistant: stocks are recognised by their usual name, and left out by it | Merged `fa21068` by this session |
+| [200](https://github.com/baclava684/AEGIS-project/pull/200) | MCP: answers that an assistant can read | Open, merged as soon as its checks are green |

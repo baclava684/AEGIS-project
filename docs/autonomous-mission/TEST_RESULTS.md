@@ -129,3 +129,4 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | PR 195 on GitHub, first run | `7a169af` | all green but `browser`: `answer-fields` refused `split_ratio`, sent only after a split. Now always sent (`3cb6f85`) | 1 fail, corrected |
 | `improvement/data-earlier-splits` (198), with 195 to 197 | `f1e8d71` | 1421: 1420 pass, 1 skipped | 30 of 30, here |
 | `improvement/frontend-assistant-names` (199), on `main` `b060048` | `bb22d47` | 1421: 1420 pass, 1 skipped | 30 of 30, here |
+| `improvement/data-mcp-answers` (200), on `main` `9fae08e` | `f7c4e4f` | 1428: 1427 pass, 1 skipped | CI only |

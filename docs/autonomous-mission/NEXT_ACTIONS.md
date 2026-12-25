@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. `improvement/data-mcp-answers` (`f7c4e4f`): open and merge once its full run is green (text `pr113.md` in the scratchpad).
+1. 200 is merged as soon as its checks are green. Then measure the answer of `run_forecast`, which also carries the notes of the company.
    Known limits, not corrected: a message posted before the opening on the day of a split is read in the new shares; a forecast made during that session starts from a history that is not yet restated, until 19:05; a history taken from Stooq gives no splits.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
