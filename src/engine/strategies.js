@@ -16,6 +16,7 @@ import {
 } from './portfolio.js';
 import { filingCurrency, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule } from './marketQuotes.js';
 import { clamp, mean, median, simpleReturns, standardDeviation, medianAbsoluteDeviation } from './statistics.js';
+import { rollBack } from '../db/transaction.js';
 
 const STRATEGY_MODEL = 'aegis-multifactor-hrp-1.0.0';
 
@@ -487,7 +488,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       JSON.stringify(run.curve), JSON.stringify(run.methodology), backtestSource, nowIso, nowIso);
     db.exec('COMMIT;');
   } catch (err) {
-    db.exec('ROLLBACK;');
+    rollBack(db);
     throw err;
   }
 

@@ -264,6 +264,8 @@ const FRENCH = {
   'The forecast was resolved during the analysis; rerun the pipeline.': 'La prévision est arrivée à son terme pendant l’analyse : relancez-la.',
   'The recommendation was closed during the analysis; rerun the pipeline.': 'La recommandation a été close pendant l’analyse : relancez-la.',
   'This operation is already running.': 'Cette opération est déjà en cours.',
+  'The drive is full: nothing more can be saved. Free some space, then try again.': 'Le disque est plein : plus rien ne peut être enregistré. Libérez de la place, puis réessayez.',
+  'Not enough room on the drive for this copy: {0} MB to write, {1} MB free. Free some space, then try again.': 'Pas assez de place sur le disque pour cette copie : {0} Mo à écrire, {1} Mo libres. Libérez de la place, puis réessayez.',
   'Vault synchronization in progress: try again in a few moments.': 'La mise à jour des notes est en cours : réessayez dans un instant.',
   'The knowledge index is turned off: set ENABLE_KNOWLEDGE_INDEX=true, then restart AEGIS.': 'L’index des connaissances est éteint : réglez ENABLE_KNOWLEDGE_INDEX=true, puis redémarrez AEGIS.',
   'Only the current week can be generated; historical data does not allow a faithful reconstruction.': 'Seul le rapport de la semaine en cours peut être créé : les données du passé ne permettent pas de le refaire fidèlement.',
