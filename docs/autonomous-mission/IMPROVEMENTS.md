@@ -150,4 +150,5 @@
 | Operations | Twelve maintenance commands refuse an unknown or empty option, and fail in one sentence | `backfill --ticker=` collected every company; `admin:key --help` replaced the key | 225 |
 | Interface | An unknown number is a dash, never "null"; an open forecast shows its term | 49 pages read with values missing at random: none shows "null" | 226 |
 | Reliability | A drive that fills up is announced before, and named when it is full; a backup that would fill it is refused | On a real full drive: "cannot rollback" in 18 files → the cause; 5 files left after 5 failed backups → 0 | 227 |
+| Interface | Pages that can be read on paper: light colours, notice of the demo data, tables that fit | Light grey on white, a link over a line of each sheet → 20 pages checked from both themes | 228 |
 | Performance | Comment lines stay in the sources of the interface | First visit, compressed: 204,487 → 193,261 bytes; same program symbol by symbol | 229 |

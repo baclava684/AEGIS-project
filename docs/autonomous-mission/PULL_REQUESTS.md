@@ -160,5 +160,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [225](https://github.com/baclava684/AEGIS-project/pull/225) | Maintenance commands: one written wrong is refused before anything is done | Merged 13:46 (`ec0d7cd`), delivered |
 | [226](https://github.com/baclava684/AEGIS-project/pull/226) | Pages: an unknown number is a dash, never "null", and an open forecast shows its term | Merged 13:55 (`2184099`), delivered |
 | [227](https://github.com/baclava684/AEGIS-project/pull/227) | A drive that fills up is announced before, and named when it is full | Merged 15:40 (`187ce8c`) from the account of the owner, delivered |
-| [228](https://github.com/baclava684/AEGIS-project/pull/228) | Pages that can be read on paper | Open: refused by one check at 14:10, corrected, run again |
+| [228](https://github.com/baclava684/AEGIS-project/pull/228) | Pages that can be read on paper | Merged 15:50 (`55e04c1`) |
 | [229](https://github.com/baclava684/AEGIS-project/pull/229) | A first visit downloads 11 KB less: the comments stay in the sources | Merged 15:40, with 227 which contained it |
