@@ -333,7 +333,7 @@ export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl
   const state = db.prepare('UPDATE alert_webhooks SET last_sent_at = ?, last_status = ?, last_error = ?, updated_at = ? WHERE id = ?');
   const key = signingSecret || config.sessionSecret || 'aegis';
 
-  for (const hook of db.prepare('SELECT * FROM alert_webhooks w WHERE enabled = 1 AND (?1 IS NULL OR owner_key_id = ?1) AND EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.webhook_id = w.id AND d.next_try_at <= ?2) ORDER BY id').all(ownerId, at(0))) {
+  for (const hook of db.prepare('SELECT * FROM alert_webhooks w WHERE enabled = 1 AND (? IS NULL OR owner_key_id = ?) AND EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.webhook_id = w.id AND d.next_try_at <= ?) ORDER BY id').all(ownerId, ownerId, at(0))) {
     while (performance.now() - started < budgetMs) {
       const rows = due.all(hook.id, at(0), BATCH[hook.kind] ?? 1); if (!rows.length) break;
       for (const row of rows) later.run(0, at(CLAIM_MS), row.id);
@@ -348,6 +348,6 @@ export async function dispatchAlertWebhooks({ db, config, events = [], fetchImpl
       break;
     }
   }
-  report.waiting = db.prepare('SELECT COUNT(*) AS n FROM alert_deliveries d JOIN alert_webhooks w ON w.id = d.webhook_id WHERE ?1 IS NULL OR w.owner_key_id = ?1').get(ownerId).n;
+  report.waiting = db.prepare('SELECT COUNT(*) AS n FROM alert_deliveries d JOIN alert_webhooks w ON w.id = d.webhook_id WHERE ? IS NULL OR w.owner_key_id = ?').get(ownerId, ownerId).n;
   return report;
 }
