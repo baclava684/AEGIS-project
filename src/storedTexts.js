@@ -291,7 +291,8 @@ const FRENCH = {
   'Latest publication in the database {0} ({1}): {2}.': 'Dernière publication enregistrée, {0} ({1}) : {2}.',
   'no guidance provided': 'aucun objectif communiqué',
   'Company classified in the {0} sector.': 'Société du secteur {0}.',
-  'No dividend recorded in the database.': 'Aucun dividende enregistré.',
+  'No dividend recorded in the database.': 'Aucun dividende enregistré.', // forecasts issued before 25 December 2026
+  'No dividend paid or announced is recorded.': 'Aucun dividende versé ou annoncé n’est enregistré.',
   'Composite score of available layers: {0}, coverage {1}% → P50 target {2} {3} ({4}%).': 'Score des informations disponibles : {0}, couverture {1} % → valeur centrale {2} {3} ({4} %).',
   'Continuity of the market regime “{0}” over the {1} horizon; detected descriptive regime: {2}.': 'On suppose que le régime de marché « {0} » dure pendant l’échéance de {1} ; régime observé : {2}.',
   'Close below P10 ({0} {1}) at the {2} horizon': 'Clôture sous P10 ({0} {1}) à l’échéance de {2}',

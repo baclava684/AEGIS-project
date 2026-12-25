@@ -73,6 +73,18 @@ kept (required by the specification) but without emphasis and under a warning.
   tabs, divergence, currency, high yield; axe WCAG 2.2 AA on both tabs, 1440/390 px,
   light/dark themes — `docs/verification/dividends-browser.json`.
 
+## In the forecasts
+
+The dividend layer of a forecast follows the same rules (`paidOverTwelveMonths`): neither cancelled nor estimated payments, one amount when two sources agree, none when they disagree or when a payment is
+in another currency. Three differences:
+
+- Payments more than 340 days before the last one are left out: a yearly dividend paid a few days earlier than the year before would count twice (the page shows both, with a warning). With ten
+  payments or more, the last twelve count.
+- A computed yield of 8% or more is not used.
+- Demonstration or unverified payments count for a stock that has no other, and the forecast says so.
+
+A yield published by a provider is used first, unless its dividend is more than a year old.
+
 ## Limitations
 
 - No real data: quality depends on the configured sources (licensed feeds, Yahoo, FMP).

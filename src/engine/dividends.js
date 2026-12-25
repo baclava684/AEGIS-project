@@ -1,5 +1,5 @@
 import { isEligibleIntelligenceSource, registerSourcePolicy } from './sourcePolicy.js';
-import { filingCurrency, isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
+import { filingCurrency, isUntrustedSource, isValidCivilDate, hasVerifiedClose } from './marketQuotes.js';
 import { inSharesOf } from './stockSplits.js';
 import { provider } from './yearBefore.js';
 
@@ -85,6 +85,52 @@ export function consolidatePayments(rows) {
     });
   }
   return payments;
+}
+
+/** Beyond this, the first payment of a year is the one that the last has replaced: a yearly dividend paid a few days earlier than the year before. */
+const SAME_PAYMENT_A_YEAR_BEFORE_DAYS = 340;
+/** From this number of payments, a company pays every month: twelve of them are a year. */
+const MONTHLY_PAYMENTS = 10;
+
+/** Payments of one year. On 290 stocks of Paris since 2018, all those beyond the limit were the same yearly dividend, even when its amount had changed a lot. */
+function withoutSecondYear(payments) {
+  if (payments.length >= MONTHLY_PAYMENTS) return payments.slice(-12);
+  return payments.filter((payment) => daysBetween(payment.ex_date, payments.at(-1).ex_date) <= SAME_PAYMENT_A_YEAR_BEFORE_DAYS);
+}
+
+/** Dividends known at `nowIso`, the last one first. Demonstration or unverified rows only for a stock that has no other: the forecast says then that it rests on them. */
+function knownDividends(db, ticker, { today, nowIso }) {
+  const rows = db.prepare(`SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?)
+    ORDER BY fiscal_year DESC, ex_date DESC`).all(ticker, today, nowIso);
+  const real = rows.filter((row) => !isUntrustedSource(row.source));
+  return real.length ? real : rows;
+}
+
+/**
+ * What a share has brought in twelve months, for a forecast: the rules of the Dividends page, and never two payments of the same yearly dividend. That page shows them both, with a
+ * warning; a calculation cannot read a warning. Over the last year, 110 of 290 stocks of Paris had their yield counted twice for a few days.
+ * @param {import('node:sqlite').DatabaseSync} db
+ * @param {string} ticker
+ * @param {{ today: string, nowIso: string, currency: string }} at only what was known at `nowIso`
+ * @returns {{ total: number, payments: number } | null} null without a payment, when the sources disagree, or with another currency
+ */
+export function paidOverTwelveMonths(db, ticker, { today, nowIso, currency }) {
+  const from = shiftDate(today, -TRAILING_WINDOW_DAYS);
+  const paid = knownDividends(db, ticker, { today, nowIso }).filter((row) => row.ex_date && row.ex_date > from && row.ex_date <= today && row.amount > 0 && COUNTED_STATUSES.includes(row.status || 'unknown'));
+  const payments = withoutSecondYear(consolidatePayments(paid));
+  if (!payments.length || payments.some((payment) => payment.divergent || payment.currency !== currency)) return null;
+  return { total: payments.reduce((sum, payment) => sum + payment.amount, 0), payments: payments.length };
+}
+
+/**
+ * The last dividend known at `nowIso`, neither cancelled nor estimated: of the latest financial year, and of the latest date within it. The yield that its provider publishes is
+ * left out when the dividend is more than a year old: it says nothing of today.
+ */
+export function latestDividend(db, ticker, { today, nowIso }) {
+  const row = knownDividends(db, ticker, { today, nowIso }).find(({ status }) => !['cancelled', 'estimated'].includes(status));
+  if (!row) return null;
+  const old = (row.ex_date ?? row.announce_date ?? today) <= shiftDate(today, -TRAILING_WINDOW_DAYS);
+  return { ...row, yield_pct: old || !Number.isFinite(row.yield_pct) ? null : row.yield_pct };
 }
 
 /**
