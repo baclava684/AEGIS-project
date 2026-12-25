@@ -4,9 +4,11 @@
  * Améliorations par rapport au comptage brut historique :
  * - pondération temporelle (demi-vie 240 jours) ;
  * - force du signal prise en compte, sans compter deux fois sa direction ;
- * - rétrécissement bayésien vers le taux de base de l'échantillon ;
+ * - réussite comparée à celle que le hasard donnerait à la même couche, et non à la part de hausses (ADR-050) ;
+ * - rétrécissement bayésien vers cette réussite de hasard ;
+ * - chaque résultat ne compte qu'une fois, même si la recalibration tourne chaque semaine (ADR-050) ;
  * - Brier/log-loss et taille effective par couche ;
- * - normalisation par plus forts restes pour une somme exactement égale à 1.
+ * - normalisation dans les bornes, par plus forts restes pour une somme exactement égale à 1.
  */
 
 import { hasVerifiedOutcome } from './marketQuotes.js';
@@ -20,6 +22,9 @@ import { summarizeBinaryCalibration } from './calibration.js';
 const DAY_MS = 86400000;
 const HALF_LIFE_DAYS = 240;
 const PRIOR_STRENGTH = 12;
+const [LEAST, MOST] = [0.05, 0.35];
+const RULE = 'Bounded v3 recalibration';
+const EARLIER_RULE = 'Bounded v2 recalibration';
 
 function temporalWeight(row, nowMs) {
   const timestamp = Date.parse(row.resolved_at || row.updated || row.created || '');
@@ -58,6 +63,28 @@ export function normalizeWeightRows(rows, { decimals = 4 } = {}) {
   return rows.map((row, index) => ({ ...row, weight: Number((units[index] / scale).toFixed(decimals)) }));
 }
 
+/** Same proportions with a sum of 1, no weight leaving its bounds: a plain division would push a weight of 0.35 above them. */
+function withinBounds(rows) {
+  if (rows.length * MOST < 1 || rows.length * LEAST > 1) return rows;
+  const scaled = (factor) => rows.map((row) => ({ ...row, weight: clamp(row.weight * factor, LEAST, MOST) }));
+  let [low, high] = [0, MOST / LEAST];
+  for (let i = 0; i < 60; i += 1) {
+    const middle = (low + high) / 2;
+    if (scaled(middle).reduce((sum, row) => sum + row.weight, 0) < 1) low = middle;
+    else high = middle;
+  }
+  return scaled(high);
+}
+
+/**
+ * Where the weights start from, and since when the results are new. A weight never recalibrated counts them all. One that the earlier rule moved starts again from its
+ * default: that rule rewarded a layer for saying "down" in a market that falls, and counted the same results every week.
+ */
+function startingPoint(rows) {
+  if (rows.some((row) => row.justification?.startsWith(EARLIER_RULE))) return { since: '', weights: rows.map((row) => ({ ...row, weight: row.default_weight })) };
+  return { since: rows.some((row) => row.n_observations > 0) ? rows.map((row) => row.updated_at).sort().at(-1) : '', weights: rows };
+}
+
 export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date().toISOString(), timezone = 'Europe/Paris' } = {}) {
   const nowDate = new Date(now);
   if (!Number.isFinite(nowDate.getTime())) throw new Error('Invalid recalibration date.');
@@ -86,12 +113,17 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
   const nowMs = nowDate.getTime();
   const timeWeights = resolved.map((row) => temporalWeight(row, nowMs));
   const outcomes = resolved.map((row) => (row.outcome_price - row.reference_price) >= 0 ? 1 : 0);
-  const globalHit = weightedMean(outcomes, timeWeights) ?? 0.5;
-  const stats = new Map(currentWeights.map((row) => [row.layer, {
+  const upShare = weightedMean(outcomes, timeWeights) ?? 0.5;
+  const { since, weights: startingWeights } = startingPoint(currentWeights);
+  const isNew = resolved.map((row) => !since || Date.parse(row.resolved_at) > Date.parse(since));
+  const newShare = weightedMean(isNew.map(Number), timeWeights) ?? 0;
+  const stats = new Map(startingWeights.map((row) => [row.layer, {
     layer: row.layer,
     current_weight: row.weight,
     weighted_total: 0,
     weighted_hits: 0,
+    weighted_up: 0,
+    weighted_called_up: 0,
     probabilities: [],
     outcomes: [],
     sample_weights: [],
@@ -115,6 +147,8 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
       const stat = stats.get(driver.layer);
       stat.weighted_total += sampleWeight;
       stat.weighted_hits += sampleWeight * hit;
+      stat.weighted_up += sampleWeight * outcomes[index];
+      stat.weighted_called_up += sampleWeight * (driver.direction > 0 ? 1 : 0);
       stat.probabilities.push(probability);
       stat.outcomes.push(outcomes[index]);
       stat.sample_weights.push(sampleWeight);
@@ -122,26 +156,30 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
   }
 
   const proposed = [];
-  for (const current of currentWeights) {
+  for (const current of startingWeights) {
     const stat = stats.get(current.layer);
     const nEff = effectiveSampleSize(stat.sample_weights);
     const rawAccuracy = stat.weighted_total > 0 ? stat.weighted_hits / stat.weighted_total : null;
-    const shrunkAccuracy = (stat.weighted_hits + PRIOR_STRENGTH * globalHit) / (stat.weighted_total + PRIOR_STRENGTH);
+    // What chance gives to a layer that says "up" as often as this one does (Pesaran and Timmermann 1992): a layer that always says the same thing has no skill.
+    const [up, calledUp] = stat.weighted_total > 0 ? [stat.weighted_up / stat.weighted_total, stat.weighted_called_up / stat.weighted_total] : [0.5, 0.5];
+    const chanceAccuracy = up * calledUp + (1 - up) * (1 - calledUp);
+    const shrunkAccuracy = (stat.weighted_hits + PRIOR_STRENGTH * chanceAccuracy) / (stat.weighted_total + PRIOR_STRENGTH);
     const binary = summarizeBinaryCalibration(stat.probabilities.map((probability, index) => ({
       probability,
       outcome: stat.outcomes[index],
       weight: stat.sample_weights[index],
     })), { bins: 5 });
-    const skill = shrunkAccuracy - globalHit;
+    const skill = shrunkAccuracy - chanceAccuracy;
     const significance = nEff / (nEff + 15);
     const brierComponent = Number.isFinite(binary.brier_skill_score) ? clamp(binary.brier_skill_score, -1, 1) * 0.015 : 0;
-    const delta = clamp((skill * 0.10 + brierComponent) * significance, -0.03, 0.03);
-    const bounded = clamp(current.weight + delta, 0.05, 0.35);
+    const delta = clamp((skill * 0.10 + brierComponent) * significance, -0.03, 0.03) * newShare;
+    const bounded = clamp(current.weight + delta, LEAST, MOST);
     proposed.push({
       layer: current.layer,
       weight: bounded,
       accuracy: Number(shrunkAccuracy.toFixed(4)),
       raw_accuracy: rawAccuracy === null ? null : Number(rawAccuracy.toFixed(4)),
+      chance_accuracy: Number(chanceAccuracy.toFixed(4)),
       delta: Number(delta.toFixed(5)),
       effective_observations: Number(nEff.toFixed(2)),
       brier: binary.brier,
@@ -152,21 +190,23 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
     });
   }
 
-  const normalized = normalizeWeightRows(proposed);
+  const normalized = normalizeWeightRows(withinBounds(proposed));
   const update = db.prepare(`
     UPDATE layer_weights
     SET weight = ?, n_observations = ?, updated_at = ?, justification = ?, updated = ?
     WHERE layer = ? AND regime = ?
   `);
   const updatedWeights = [];
+  const newCount = isNew.filter(Boolean).length;
   for (const item of normalized) {
-    const justification = `Bounded v2 recalibration on n=${resolved.length} (n_eff=${item.effective_observations}, acc=${(item.accuracy * 100).toFixed(1)}%, Brier=${item.brier ?? 'N/A'}, half-life ${HALF_LIFE_DAYS} d)`;
+    const justification = `${RULE} on n=${resolved.length} (${newCount} new, n_eff=${item.effective_observations}, acc=${(item.accuracy * 100).toFixed(1)}% for ${(item.chance_accuracy * 100).toFixed(1)}% by chance, Brier=${item.brier ?? 'N/A'}, half-life ${HALF_LIFE_DAYS} d)`;
     update.run(item.weight, resolved.length, now, justification, now, item.layer, regime);
     updatedWeights.push({
       layer: item.layer,
       weight: item.weight,
       accuracy: Number(item.accuracy.toFixed(3)),
       raw_accuracy: item.raw_accuracy,
+      chance_accuracy: item.chance_accuracy,
       delta: item.delta,
       effective_observations: item.effective_observations,
       brier: item.brier,
@@ -179,8 +219,9 @@ export function recalibrateLayerWeights(db, { regime = 'neutre', now = new Date(
     recalibrated: true,
     regime,
     n_observations: resolved.length,
+    new_observations: newCount,
     effective_observations: Number(effectiveSampleSize(timeWeights).toFixed(2)),
-    global_hit_rate: Number(globalHit.toFixed(4)),
+    up_share: Number(upShare.toFixed(4)),
     half_life_days: HALF_LIFE_DAYS,
     weights: updatedWeights,
   };

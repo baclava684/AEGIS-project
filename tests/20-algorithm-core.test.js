@@ -522,17 +522,18 @@ test('Recalibration : seuil n≥30, bornes, pondération temporelle et normalisa
     assert.equal(recalibrateLayerWeights(h.db, { now: AS_OF.toISOString() }).recalibrated, false);
 
     for (let index = 0; index < 40; index += 1) {
-      // `fondamentaux` a toujours raison, `actualites` toujours tort.
+      // Le marché monte puis baisse : `fondamentaux` a toujours raison, `actualites` toujours tort.
+      const actual = index % 2 === 0 ? 1 : -1;
       const drivers = driversFor(index, true).map((driver) => ({
         ...driver,
-        direction: driver.layer === 'fondamentaux' ? 1 : driver.layer === 'actualites' ? -1 : driver.direction,
+        direction: driver.layer === 'fondamentaux' ? actual : driver.layer === 'actualites' ? -actual : driver.direction,
       }));
       insertResolved(h.db, {
         id: `recent_${index}`,
         issuedAt: '2026-10-01T08:00:00Z',
         resolvedAt: '2026-11-30T20:00:00Z',
         drivers,
-        outcome: 112,
+        outcome: actual > 0 ? 112 : 88,
       });
     }
     // Résolution future : elle ne doit jamais influencer la recalibration.
