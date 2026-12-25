@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { shareWithOtherProcesses } from '../db/database.js';
+import { rollBack } from '../db/transaction.js';
 
 /** Raise it when a table, the cutting of the texts or the documents read change: the index is then built again. */
 const INDEX_VERSION = '1';
@@ -71,7 +72,7 @@ export class KnowledgeStore {
   /** All or nothing: a text is never found without its document. */
   #atomic(work) {
     this.db.exec('BEGIN IMMEDIATE');
-    try { const out = work(); this.db.exec('COMMIT'); return out; } catch (err) { try { this.db.exec('ROLLBACK'); } catch { /* already undone */ } throw err; }
+    try { const out = work(); this.db.exec('COMMIT'); return out; } catch (err) { rollBack(this.db); throw err; }
   }
 
   /** What is known of the documents of one origin: id → fingerprint and stamp. */

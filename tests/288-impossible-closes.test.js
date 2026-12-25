@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contradictsItsSession, hasVerifiedClose } from '../src/engine/marketQuotes.js';
+import { contradictsItsSession, hasVerifiedClose, sortOutImpossible } from '../src/engine/marketQuotes.js';
 import { importMarketData } from '../src/db/importMarketData.js';
 import { runLiveBackfill } from '../src/ingestion/backfill.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
@@ -49,10 +49,27 @@ test('A price that the person imported is not taken out', async (t) => {
   const s = setup(t, { stored: days.map((d) => (d === days[3] ? { ...wrong(d), source: 'my file' } : good(d))), answer: () => days.slice(-22).map(good) }); await s.service.fetchQuoteHistory({ tickers: [T] }); assert.equal(s.close(days[3]), wrong(days[3]).close); assert.equal(s.warnings.length, 0);
 });
 
+test('The sessions without a trade that repeat a wrong close go with it', async (t) => {
+  // Yahoo, November 2026, ALALO.PA: 0.0002 between 2 and 2 on the 10th, then the same without a trade until the 13th.
+  const flat = (date, close, volume = 0) => ({ date, open: close, high: close, low: close, close, volume }); const real = [flat('2026-11-09', 2, 5), { ...flat('2026-11-10', 2, 28), close: 0.0002 }, flat('2026-11-11', 0.0002), flat('2026-11-12', 0.0002), flat('2026-11-13', 0.0002), flat('2026-11-16', 1.999, 31)];
+  assert.deepEqual(sortOutImpossible(real).kept.map((b) => b.date), ['2026-11-09', '2026-11-16']); assert.deepEqual(sortOutImpossible(real.slice(3), 2).kept.map((b) => b.date), ['2026-11-16'], 'the month asked for starts among the copies');
+  assert.equal(sortOutImpossible([flat('2026-11-09', 2, 5), flat('2026-11-10', 1.2), flat('2026-11-11', 0.3, 900)]).refused.length, 0, 'a quote without a trade may move, and a trade settles any price');
+  assert.equal(sortOutImpossible([flat('2025-06-30', 0.0024, 9), ...[1, 2, 3].map((d) => flat(`2025-07-0${d}`, 2.4))]).refused.length, 0, 'ALSAF.PA after a consolidation: the new price stays');
+  const copies = days.slice(-4, -2); const like = (date) => ({ ...wrong(WRONG), date, open: wrong(WRONG).close, high: wrong(WRONG).close, low: wrong(WRONG).close, volume: 0 });
+  const s = setup(t, { stored: days.map((d) => (d === WRONG ? wrong(d) : copies.includes(d) ? like(d) : good(d))), answer: () => days.slice(-22).map((d) => (d === WRONG ? wrong(d) : copies.includes(d) ? like(d) : good(d))) });
+  await s.service.fetchQuoteHistory({ tickers: [T] }); assert.deepEqual([WRONG, ...copies].map(s.close), [undefined, undefined, undefined]); assert.equal(s.count(), 257); assert.equal(s.close(days.at(-2)), good(days.at(-2)).close);
+});
+
+test('Whatever the source of AEGIS that gave it, a wrong close is taken out', async (t) => {
+  const sources = ['yahoo:history-5y', 'tiingo:daily', 'polygon_io:prev-agg', 'consensus:stooq+yahoo', 'quotes_fallback:chart-json', 'twelve_data:time_series', 'alpha_vantage:daily', 'eodhd:eod'];
+  const s = setup(t, { stored: days.map((d, i) => (i < sources.length ? { ...wrong(d), source: sources[i] } : good(d))), answer: () => days.slice(-22).map(good) }); await s.service.fetchQuoteHistory({ tickers: [T] }); assert.equal(s.count(), 260 - sources.length);
+});
+
 test('A split is still recognised the month of such a close', async (t) => {
   const half = (b) => ({ ...b, open: b.open / 2, high: b.high / 2, low: b.low / 2, close: b.close / 2 }); const first = days.at(-22);
   const s = setup(t, { stored: days.map(good), answer: (range) => (range === '10y' ? days : days.slice(-22)).map((d) => half(d === first ? wrong(d) : good(d))) }); await s.service.fetchQuoteHistory({ tickers: [T] });
   assert.equal(s.close(days[0]), good(days[0]).close / 2, 'the whole history was read again'); assert.equal(s.close(days.at(-1)), good(days.at(-1)).close / 2);
+  assert.equal(s.close(first), undefined, 'not left at its price from before the split'); assert.equal(s.count(), 259);
 });
 
 test('The latest price: the next source is asked', async (t) => {

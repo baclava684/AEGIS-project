@@ -1,4 +1,4 @@
-import { contradictsItsSession } from '../engine/marketQuotes.js';
+import { sortOutImpossible } from '../engine/marketQuotes.js';
 import { persistRegulatoryFilings } from './amfBdif.js';
 import { getProviderUsageSummary } from './providerQuota.js';
 import { pruneHttpCache } from './httpCache.js';
@@ -33,7 +33,7 @@ export const BACKFILL_SECTIONS = Object.freeze([
 function usableBars(ticker, answer) {
   if (!Array.isArray(answer)) return [];
   // London, Johannesburg, Tel Aviv: without a currency, pence and pounds cannot be told apart.
-  return dropPhantomHolidayBars(answer.filter((row) => !contradictsItsSession(row) && (row.currency || !quotedInSubunit(ticker))), ticker).bars;
+  return dropPhantomHolidayBars(sortOutImpossible(answer.filter((row) => row.currency || !quotedInSubunit(ticker))).kept, ticker).bars;
 }
 
 /** Choisit la fenêtre Yahoo minimale nécessaire selon la dernière date stockée en base. */
