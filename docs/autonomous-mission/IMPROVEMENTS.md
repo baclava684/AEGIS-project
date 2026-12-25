@@ -107,3 +107,5 @@
 | Statistics | Verdict of the Registry with stocks that move together (ADR-049) | Sound bands declared wrong: 46 % → 8.7 % | 182 |
 | Model | Weights of the layers against chance, each result once (ADR-050) | "Always down" in a falling market after 26 weeks: 0.31 → 0.149, from 0.143 | 183 |
 | Performance | Forecasts and recommendations read a few at a time for their notes | Longest freeze every five minutes with 48 stocks: 0.95, 1.04, 0.86 s → 0.52, 0.47, 0.47 s; memory 414 → 159 MB | 184 |
+| Strategies | The sweep opens for a strategy with the default name; a journal title can hold a dot | 404 before, the table now | 185, open |
+| Interface | Strategies and Models in the language of the page | 16 sentences left in English in French, internal codes in the names → none on these pages | 186, open |

@@ -117,3 +117,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [182](https://github.com/baclava684/AEGIS-project/pull/182) | Registry: the verdict on the bands allows for stocks that move together | Merged `fc49bbd` from the account of the owner |
 | [183](https://github.com/baclava684/AEGIS-project/pull/183) | Model: a layer gains weight when it does better than chance, and each result counts once | Merged `2989838` from the account of the owner |
 | [184](https://github.com/baclava684/AEGIS-project/pull/184) | Synchronising the notes freezes the application half as long | Merged from the account of the owner |
+| [185](https://github.com/baclava684/AEGIS-project/pull/185) | The sweep opens for a strategy with the default name; a journal title can hold a dot | Open, waits for the owner |
+| [186](https://github.com/baclava684/AEGIS-project/pull/186) | Strategies and Models: every text in the language of the page | Open, waits for the owner. Built on 185 |

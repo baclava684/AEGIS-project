@@ -162,3 +162,7 @@
 - 00:07 183 and 184 assembled with this `main`: full run green.
 - 00:09 PR 183, then 184, merged into `main` from the account of the owner, not by this session.
 - 00:12 The last parts that no audit had read. The 90 % interval of a strategy holds the middle return of the process in 87 to 88 % of 600 simulations (four cases: one and three years, with and without persistence of returns and of volatility), and the middle drawdown in 94 to 96 %: nothing to correct. `tpe.js` is used nowhere in the application and is right as read. `factormodel.js` only serves a developer script; not checked by computation.
+- 00:12 Both changed pages used like a user, on the simulated year. The Registry shows "Too early to tell" as intended. The sweep of a strategy answered 404: the default name holds a dot, which its address refused. No test had ever used the default name. PR 185, with the same fault in the journal.
+- 00:19 Delivery of `main` `24ca483` (183 and 184) done.
+- 00:25 PR 186: the pages Strategies and Models in the language of the page. Its base is `main`, though it is built on 185, so that it cannot be merged into the wrong branch.
+- Lesson: after a change of a page, use the page with the values that AEGIS proposes by default, not only those of the tests.
