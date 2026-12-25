@@ -1,3 +1,4 @@
+import { latestDividend } from '../dividends.js';
 import { isDemoSource, isUntrustedSource } from '../marketQuotes.js';
 import { latestMacros } from '../macroSnapshot.js';
 
@@ -10,7 +11,7 @@ export function loadInputs(db, run, { reference, quotes }) {
   // reste alimente le diagnostic de tendance fondamentale (ADR-010).
   const earningsHistory = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 8').all(ticker, today, nowIso);
   const latestEarn = earningsHistory[0] ?? null;
-  const latestDiv = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(ticker, today, nowIso);
+  const latestDiv = latestDividend(db, ticker, run);
   const allMacros = latestMacros(db, nowIso);
   // Filtre société/secteur AVANT la limite : sinon, avec un volume réel d'actualités, les dépêches
   // d'autres titres évinçaient celles du titre analysé.

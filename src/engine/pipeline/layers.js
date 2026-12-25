@@ -2,7 +2,7 @@
  * ÉTAGE 3 — les sept couches pondérées. Chaque fonction lit les données déjà chargées et rend un signal déterministe,
  * ou null si la couche ne peut pas être évaluée. Aucune ne connaît les autres.
  */
-import { HIGH_YIELD_THRESHOLD_PCT } from '../dividends.js';
+import { HIGH_YIELD_THRESHOLD_PCT, paidOverTwelveMonths } from '../dividends.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from '../discord.js';
 import { filingCurrency, marketDate } from '../marketQuotes.js';
 import { inSharesOf } from '../stockSplits.js';
@@ -56,12 +56,10 @@ function reportedGrowth(db, run, latestEarn) {
 }
 
 function earningsSurprise(db, run, latestEarn) {
-  const revSurprise = latestEarn.revenue && latestEarn.revenue_est
-    ? (latestEarn.revenue - latestEarn.revenue_est) / latestEarn.revenue_est
-    : 0;
-  const epsSurprise = latestEarn.eps && latestEarn.eps_est
-    ? (latestEarn.eps - latestEarn.eps_est) / Math.abs(latestEarn.eps_est)
-    : revSurprise;
+  // Zero is a result like another one: nothing earned where 0.50 was expected is a surprise of −100 %.
+  const surprise = (value, expected) => (Number.isFinite(value) && Number.isFinite(expected) && expected !== 0 ? (value - expected) / Math.abs(expected) : null);
+  const revSurprise = surprise(latestEarn.revenue, latestEarn.revenue_est) ?? 0;
+  const epsSurprise = surprise(latestEarn.eps, latestEarn.eps_est) ?? revSurprise;
   if (Number.isFinite(latestEarn.revenue_est) || Number.isFinite(latestEarn.eps_est)) return { revSurprise, epsSurprise, basis: 'surprise vs consensus' };
   return reportedGrowth(db, run, latestEarn) || { revSurprise, epsSurprise, basis: 'no comparable consensus or history' };
 }
@@ -89,14 +87,12 @@ function fundamentals({ db, run, inputs: { latestEarn } }) {
  */
 function dividendYield(db, { ticker, today, nowIso, company }, latestDiv, refPrice) {
   if (Number.isFinite(latestDiv.yield_pct)) return { value: latestDiv.yield_pct, label: 'published' };
-  const ttm = db.prepare(`SELECT SUM(amount) AS total, COUNT(*) AS n FROM dividends
-        WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND ex_date > date(?, '-365 days') AND currency = ?
-          AND amount > 0 AND julianday(created) <= julianday(?)`).get(ticker, today, today, company.currency, nowIso);
-  if (!(ttm?.n > 0 && Number.isFinite(ttm.total))) return null;
-  const computed = Math.round((ttm.total / refPrice) * 10000) / 100;
+  const paid = paidOverTwelveMonths(db, ticker, { today, nowIso, currency: company.currency });
+  if (!paid) return null;
+  const computed = Math.round((paid.total / refPrice) * 10000) / 100;
   // ≥ 8 % (seuil de l'onglet Dividendes) : versement exceptionnel probable, non récurrent → non utilisé.
   if (!(computed < HIGH_YIELD_THRESHOLD_PCT)) return null;
-  return { value: computed, label: `computed on trailing 12 months (${ttm.n} ex-dividend date(s))` };
+  return { value: computed, label: `computed on trailing 12 months (${paid.payments} ex-dividend date(s))` };
 }
 
 /** Couche 2 : Dividendes (12%) */
@@ -205,10 +201,12 @@ function discord({ db, run, inputs: { discordFcs } }) {
     };
   }
   let weightedDir = 0;
+  let weightedAge = 0;
   let wSum = 0;
   for (const df of eligibleDiscord) {
     const w = Math.min(0.4, df.layer_weight);
     weightedDir += (df.direction === 'bull' ? 1 : -1) * w;
+    weightedAge += daysBetween(df.posted_at, run.nowMs) * w;
     wSum += w;
   }
   return {
@@ -216,7 +214,7 @@ function discord({ db, run, inputs: { discordFcs } }) {
     intensity: clamp(wSum * 2, 0.2, 0.8),
     seriousness: 0.65,
     sourceConfidence: 0.75,
-    ageDays: daysBetween(eligibleDiscord[0].posted_at, run.nowMs),
+    ageDays: weightedAge / wSum, // of all the calls, like the news: that of the first one read made them all old, or all new
     label: `${eligibleDiscord.length} verified contributor signal(s) (n ≥ 20)`,
     evidence: eligibleDiscord.map((d) => d.id),
   };
