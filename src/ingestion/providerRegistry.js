@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { SecretBox, SecretBoxError, masterKeyStatus } from '../security/secretBox.js';
 import { parseEcbExrCsv, parseFrankfurterRates } from './live.js';
 import { parseAmfPage } from './amf.js';
+import { rollBack } from '../db/transaction.js';
 
 /**
  * Registre central des fournisseurs de données (cahier des charges §5.6).
@@ -1020,7 +1021,7 @@ export class ProviderRegistry {
       this.db.exec('COMMIT');
       replaced = previous ? previous.id : null;
     } catch (err) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      rollBack(this.db);
       throw err;
     }
     return { provider: this.describe(entry.id), replaced };

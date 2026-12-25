@@ -13,6 +13,7 @@ import { isTradingDay } from '../engine/exchangeCalendar.js';
 import { assessHistory, parseYahooSplits } from './historyQuality.js';
 import { closeBefore, currencyUnit, dividendInMajorUnit, quotedInSubunit } from './currencyUnits.js';
 import { withLastClose } from './yahooLastClose.js';
+import { rollBack } from '../db/transaction.js';
 
 const DEFAULT_YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/{ticker}';
 const MAX_BARS = 6_000; // ~ 24 ans de séances : borne de sécurité
@@ -232,7 +233,7 @@ export function persistQuoteHistory(db, bars, { now = new Date(), alsoWrite = nu
     alsoWrite?.();
     db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
+    rollBack(db);
     throw err;
   }
   return { written, attested };

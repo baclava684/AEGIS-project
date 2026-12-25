@@ -53,5 +53,5 @@ export function retrySecQueueEntry(db,body,actor) {
       .run(reviewId,new Date().toISOString(),actor,`${cik}:${body.accession_number}`,JSON.stringify({reason:body.reason,previous_failure_count:row.failure_count,previous_attempt_id:row.last_attempt_id,previous_attempt_at:row.last_attempt_at,previous_error_code:row.last_error_code,attempt_count:row.attempt_count,ticker:row.ticker}));
     db.exec('RELEASE sec_queue_review');
     return {cik,accession_number:body.accession_number,state:'pending',review_id:reviewId,download_started:false};
-  } catch(err) {db.exec('ROLLBACK TO sec_queue_review; RELEASE sec_queue_review');throw err;}
+  } catch(err) {if (db.isTransaction) { db.exec('ROLLBACK TO sec_queue_review; RELEASE sec_queue_review'); }throw err;}
 }
