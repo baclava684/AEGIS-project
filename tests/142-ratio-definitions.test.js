@@ -20,7 +20,7 @@ function fixture(count = 800) {
   const rows = db.prepare('SELECT date, close FROM quotes_daily ORDER BY date').all(); const closes = rows.map((r) => r.close); const dates = rows.map((r) => r.date);
   return { db, dates, closes, returns: closes.slice(1).map((c, i) => c / closes[i] - 1) };
 }
-const simulate = (f, riskFreeRatePct) => { const zero = f.closes.map(() => 0); return summarizeSimulation({ dates: f.dates, equity: f.closes, cash: zero, positionsValue: f.closes, turnover: zero, fees: zero, slippage: zero, orders: [], fills: [], initialCash: f.closes[0], riskFreeRatePct }); };
+const simulate = (f, riskFreeRatePct) => { const zero = f.closes.map(() => 0); return summarizeSimulation({ dates: f.dates, equity: f.closes, cash: zero, positionsValue: f.closes, turnover: zero, fees: zero, taxes: zero, slippage: zero, orders: [], fills: [], initialCash: f.closes[0], riskFreeRatePct }); };
 
 test('Ratios: the definition, by hand', () => {
   const r = Array.from({ length: 24 }, (_, i) => (i % 2 ? 0.03 : -0.01)); // mean 0.01, sample deviation 0.02·√(24/23), downside 0.01·√(1/2)
