@@ -60,3 +60,12 @@ test('SEC accounts: a corrected filing for the same period replaces the first on
   const bank = read({ RevenuesNetOfInterestExpense: usd([flow(Q, '2025-07-01', '2025-09-30', 46e9), flow(Q, '2026-07-01', '2026-09-30', 50e9)]) });
   assert.equal(bank['2026-Q3'].revenue, 50e9);
 });
+
+test('SEC accounts: the source declares the currency, and a line never holds two', () => {
+  const year = '2025-FY';
+  assert.equal(read(facts())[year].source, 'sec_edgar:companyfacts:USD');
+  const euros = facts();
+  euros.EarningsPerShareDiluted = { units: { 'EUR/shares': euros.EarningsPerShareDiluted.units['USD/shares'] } };
+  const { revenue, eps, source } = read(euros)[year];
+  assert.deepEqual([revenue, eps, source], [416e9, null, 'sec_edgar:companyfacts:USD']);
+});

@@ -53,8 +53,8 @@
         <td>${t(`dividends.freq.${r.observed_frequency.label}`)}<br><span class="t-micro">${t('dividends.freqCount', { n: r.observed_frequency.payments_24m })}</span></td>
         <td>${r.flags.map(flagChip).join(' ') || t('common.dash')}</td>
         <td style="font-size:12.5px;">${r.sustainability.payout_ratio !== null
-          ? `${t('dividends.payout', { pct: fmt(r.sustainability.payout_ratio * 100, 1) })}<br><span class="t-micro">${t('dividends.cover', { x: fmt(r.sustainability.earnings_cover, 2), periods: esc(r.sustainability.eps_periods.at(-1) + ' → ' + r.sustainability.eps_periods[0]) })}</span>${(r.sustainability.flags || []).includes('payout_above_earnings') ? `<br><span class="c-chip c-chip--warn">${t('dividends.payoutAbove')}</span>` : ''}`
-          : `${missing}<br><span class="t-micro">${esc(r.sustainability.reason || '')}</span>`}</td>
+          ? `${t('dividends.payout', { pct: fmt(r.sustainability.payout_ratio * 100, 1) })}<br><span class="t-micro">${t('dividends.cover', { x: fmt(r.sustainability.earnings_cover, 2), periods: esc([...new Set([r.sustainability.eps_periods.at(-1), r.sustainability.eps_periods[0]])].join(' → ')) })}${r.sustainability.currency_assumption ? ` ${t('dividends.epsCurrencyAssumed')}` : ''}</span>${(r.sustainability.flags || []).includes('payout_above_earnings') ? `<br><span class="c-chip c-chip--warn">${t('dividends.payoutAbove')}</span>` : ''}`
+          : `${missing}<br><span class="t-micro">${esc(storedSentence(r.sustainability.reason || ''))}</span>`}</td>
       </tr>`;
     }).join('') || `<tr><td colspan="6">${t('dividends.noYields')}</td></tr>`;
     const byDay = new Map();
@@ -120,7 +120,7 @@
       </section>
       <section role="tabpanel" id="div-panel-yields" aria-labelledby="div-tab-yields" ${tab === 'yields' ? '' : 'hidden'} style="display:grid;gap:12px;">
         <div class="c-card" role="note"><strong>${t('dividends.yieldWarningTitle')}</strong><p style="margin:6px 0 0;">${t('dividends.yieldWarning')}</p></div>
-        <p class="t-micro">${esc(yields.method.definition)} ${t('dividends.priceAge', { days: yields.method.price_max_age_days })}</p>
+        <p class="t-micro">${esc(storedSentence(yields.method.definition))} ${t('dividends.priceAge', { days: yields.method.price_max_age_days })}</p>
         <p class="t-micro">${t('dividends.yieldsCoverage', { ranked: yields.coverage.ranked, unavailable: yields.coverage.unavailable, excluded: yields.coverage.excluded_ineligible_sources_in_window })} ${yields.pagination.has_more ? t('dividends.truncated', { shown: yields.data.length, total: yields.pagination.total }) : ''}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('dividends.tabYields')}"><table class="c-table">
           <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colYield')}</th><th>${t('dividends.colCalc')}</th><th>${t('dividends.colFrequency')}</th><th>${t('dividends.colFlags')}</th><th>${t('dividends.colSustainability')}</th></tr></thead>

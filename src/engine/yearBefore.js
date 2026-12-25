@@ -18,7 +18,8 @@ export function periodYearBefore(period) {
   return null;
 }
 
-const provider = (row) => String(row.source || '').split(':').slice(0, 2).join(':');
+/** Two providers do not always count the quarters of a company in the same way. */
+export const provider = (/** @type {{ source: string }} */ row) => String(row.source || '').split(':').slice(0, 2).join(':');
 
 /**
  * @template {{ period: string, date_publication: string, source: string }} T

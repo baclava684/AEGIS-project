@@ -1,5 +1,5 @@
 import { displayValue } from '../valueLabels.js';
-import { computeDividendYields } from './dividends.js';
+import { computeDividendYields, epsOfTwelveMonths } from './dividends.js';
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { httpError } from '../errors.js';
@@ -237,14 +237,15 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       Number.isFinite(margin) ? margin / 4 : null,
       surprise,
     ]);
-    // PER publié ; sinon rendement bénéficiaire dérivé du BPA déposé (dernier exercice connu à la date)
-    // et de la dernière clôture attestée, UNIQUEMENT si la devise du dépôt est celle de la cotation
-    // (aucune conversion de change n'est inventée).
+    // PER publié ; sinon rendement bénéficiaire dérivé du BPA de douze mois (jamais celui d'un seul trimestre) et de la dernière
+    // clôture attestée, UNIQUEMENT si la devise du dépôt est celle de la cotation (aucune conversion de change n'est inventée).
+    // Dépôts européens seulement : pour les comptes américains, une division antérieure à l'installation n'est pas connue.
     const earningsCurrency = filingCurrency(earn?.source);
     let earningsYield = Number.isFinite(earn?.per) && earn.per > 0 ? 100 / earn.per : null;
-    if (earningsYield === null && Number.isFinite(earn?.eps) && earn.eps > 0 && verifiedRows.length) {
+    if (earningsYield === null && verifiedRows.length) {
+      const eps = epsOfTwelveMonths(db, co.ticker, today, { only: 'live:esef' });
       const lastClose = verifiedRows[verifiedRows.length - 1].close;
-      if (earningsCurrency && earningsCurrency === co.currency && Number.isFinite(lastClose) && lastClose > 0) earningsYield = (earn.eps / lastClose) * 100;
+      if (eps.value > 0 && eps.declared[0] === co.currency && lastClose > 0) earningsYield = (eps.value / lastClose) * 100;
     }
     // Same rule for free cash flow; a source without a declared currency is in the listing currency.
     const fcfYield = (earningsCurrency ?? co.currency) === co.currency && Number.isFinite(earn?.fcf) && Number.isFinite(co.market_cap) && co.market_cap > 0 ? earn.fcf / co.market_cap * 100 : null;

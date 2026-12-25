@@ -137,6 +137,17 @@ const FRENCH = {
   'Past results: they do not predict future results.': 'Résultats passés : ils ne prédisent pas les résultats futurs.',
   'Past regimes do not repeat identically.': 'Les régimes passés ne se répètent pas à l’identique.',
 
+  // Dividends: how the yield is computed, and why a payout ratio is missing
+  'Trailing 12-month yield = sum of dividends whose ex-date falls in ]as_of − 365 d; as_of], divided by the last eligible price at as_of at the latest.':
+    'Rendement sur 12 mois : dividendes détachés pendant les 365 derniers jours, divisés par le dernier cours vérifiable.',
+  'The yield is not computed, so the payout is not either.': 'Le rendement n’est pas calculé, la distribution non plus.',
+  'The last published accounts give no earnings per share.': 'Les derniers comptes publiés ne donnent pas de bénéfice par action.',
+  'No earnings per share published for the last twelve months.': 'Aucun bénéfice par action publié sur les douze derniers mois.',
+  'Earnings per share published in {0}, dividends paid in {1}: not compared.': 'Bénéfice par action publié en {0}, dividendes versés en {1} : pas de comparaison.',
+  'Earnings published for one ordinary share, price of an American certificate: not compared.':
+    'Bénéfice publié pour une action ordinaire, cours d’un certificat américain : pas de comparaison.',
+  'Earnings per share negative or zero: a payout ratio would mean nothing.': 'Bénéfice par action négatif ou nul : un taux de distribution n’aurait pas de sens.',
+
   // What an access key allows
   'Read market data, analyses, forecasts and signals (API and MCP).': 'Lire les cours, les analyses, les prévisions et les signaux (API et MCP).',
   'Read Obsidian vault context.': 'Lire les notes du coffre Obsidian.',
