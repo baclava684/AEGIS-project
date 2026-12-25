@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. 208 is merged as soon as its checks are green. Then read `rank.txt` in the scratchpad (quick measure of the 27 calculations left) and start with the weakest: write it again apart, compare, correct, hold it to reference values.
+1. `improvement/quant-layers` (test 266): wait for the review and the full run, then open and merge. Then `src/engine/portfolio.js` and `src/engine/strategies.js`, the weakest of the quick measure (`rank.txt` in the scratchpad), and finish that measure for the files after `statistics.js`.
    Known limits, not corrected: a message posted before the opening on the day of a split is read in the new shares; a forecast made during that session starts from a history that is not yet restated, until 19:05; a history taken from Stooq gives no splits.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
