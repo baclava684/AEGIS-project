@@ -94,6 +94,7 @@ const run = runEventBacktest({
 | Slippage | Adverse `slippageBps` + quadratic impact `priceImpact × participation²` |
 | Volume | `maxVolumeShare` caps the quantity; absent/zero volume → no execution if the cap is active |
 | Fees | `fixedFee` per execution + `feeBps` on the notional |
+| Tax of the buyer | `purchaseTaxBps(ticker, date)`, on the notional of purchases only, at the rate of the day of execution; counted apart from the fees (`tax`, `total_taxes`) |
 | Partial | `day`: remainder expired; `gtc`: remainder carried over |
 | Cash | Purchasable quantity recomputed until convergence; no execution if the total cost exceeds cash |
 | End of backtest | Unexecuted intentions cancelled with reason `backtest_ended` |
@@ -172,8 +173,9 @@ cards and baselines.
 
 ## 9. Accepted limits
 
-- No order book, no queues, no latency, no partially open market, no foreign
-  exchange and no taxation.
+- No order book, no queues, no latency, no partially open market and no foreign
+  exchange. The only tax is that of the buyer, when `purchaseTaxBps` is given:
+  none on gains or dividends.
 - No short selling, no margin, no derivatives.
 - Dividends/splits must be built into the input prices.
 - The causal contract assumes that a strategy uses only `context` (or the

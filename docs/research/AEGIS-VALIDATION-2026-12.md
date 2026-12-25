@@ -85,8 +85,10 @@ A buyer of French, Italian or British shares pays a tax ([rates and lists](../PU
 strategies that trade the most. The simulated portfolio, the decisions and the strategies of the application already counted it.
 
 Everything else is as before: same method, parameters and bar. The two columns below come from the same prices (40 stocks, 39 of them in Paris, test from
-2018-12-20 to 2026-12-16), so they differ by the taxes only. They are not the figures of the first tables: the period moved by four sessions, and
-the Sharpe ratio changed definition ([ADR-027](../adr/027-one-definition-of-sharpe-and-sortino.md)).
+2018-12-20 to 2026-12-16), so they differ by the taxes only. They are not the figures of the first tables: the prices were collected again, on another
+day, the period moved by four sessions, and the Sharpe ratio changed definition ([ADR-027](../adr/027-one-definition-of-sharpe-and-sortino.md)).
+
+The shares are bought anew at the start of each of the five test periods, a convention of this study: for the benchmark, two thirds of the taxes come from it.
 
 | Strategy | Traded per year (times the capital) | Annual return, before → after | Sharpe, before → after | Return gap to the benchmark, before | after |
 |---|---:|---:|---:|---|---|
@@ -102,8 +104,8 @@ the Sharpe ratio changed definition ([ADR-027](../adr/027-one-definition-of-shar
 | Absolute momentum, 10 stocks | 7.5 | 5.12% → 3.91% | 0.22 → 0.17 | −2.62 [−12.99 ; 7.17] | −3.48 [−13.88 ; 6.27] |
 | Turbulence exit (FinRL) | 32.2 | 2.35% → −2.60% | 0.07 → −0.21 | −6.07 [−14.89 ; 3.46] | −10.65 [−20.02 ; −0.59] |
 
-- **No verdict changes**: the ten strategies were rejected and stay so. The losses from a peak, which judge the protection methods, move by 0.2 point at most except
-  for the turbulence exit and hierarchical risk parity, where they get worse.
+- **No verdict changes**: the ten strategies were rejected and stay so. The gap of the losses from a peak (CDaR), which judges the protection methods, moves by 0.2 point at
+  most, except for the turbulence exit (3.3 → 13.3) and hierarchical risk parity (2.4 → 3.0), where it gets worse.
 - **The learned model of Qlib** was the only one ahead of the benchmark, by 0.28 point a year. It is now behind it.
 - **The turbulence exit** is the only one whose whole interval is below zero: it does worse than holding the stocks, and not by chance alone.
 - The French list known is that of 2026. Before, the rate is that of the day and the companies those of that list.
