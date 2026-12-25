@@ -133,3 +133,14 @@
 | Alerts, quantitative | A late filing shows the longest of its delays. The forecast formula is verified by a calculation made apart | 40 days instead of 10 in the case reproduced. 300 random series: the same levels to the last decimal. Errors noticed by the tests: `forecasting.js` 110 → 481 of 676, `dividends.js` 239 → 294 of 348 | 208 |
 | Forecasts | One reading of the dividends for the forecasts and the strategies; a result of zero is a result; the Discord layer is as old as all of its calls | 110 of 290 stocks of Paris had their yield counted twice for a few days a year. Recorded scenarios: median moved by 0.6 % at most, no recommendation changed | 209 |
 | Quantitative | Equal shares of risk: descent one coordinate after the other. The allocation of the strategies verified with scipy | Not reached for 153 random portfolios of 500 → 0. Errors noticed by the tests of `portfolio.js`: 19 of 52 in a sample → 377 of 630 | 210 |
+| Tests | Stress tests, checks of the announced losses and market signals held to values worked out apart | Errors put in on purpose and noticed: stress tests 159 of 225, market signals 101 of 129 | 211 |
+| Quantitative | Trial of the strategies: a rebalancing pays for what it sells as well | 29 measures of 40 random portfolios: the same as a calculation made apart | 212 |
+| Tests | Decision centre, state of the market and replay of the forecasts held to values worked out apart | Twelve modules on 96 stocks, 24 dates, 3,864 forecasts: the same figures | 213 |
+| Discord | A ticker with a digit is read whole | 527 tickers of 527 read; those with a digit were cut before | 214 |
+| Tests | The limits on a calculation count the processor, not the clock | A full run no longer fails because the machine is busy | 215 |
+| Interface | Each Discord message says whether it counts, and why it does not | Looked at with four messages, computer and phone | 216 |
+| Data | A source that has stopped no longer keeps the market in crisis, nor hides the fresh figures of another | 120 scenarios compared: 33 change, in the state of the market only | 217 |
+| Notes | Notes of the accounts: readable amounts, one year of growth, one line for what the source does not give | "Revenue: 17800000000 (estimate: null)" no longer appears | 218 |
+| Quantitative | Strategies and Sweep count the taxes on purchases, at the rate of the day | French stocks, rebalanced each quarter: 0.76 point over three years on average | 219 |
+| Notes | Obsidian through its REST plugin: the index holds for the time of a synchronization; a lock left behind is taken again; no second note | First synchronization of 300 notes: 52,969 requests → 1,967, 12.2 → 1.5 s. Vaults blocked after 40 interruptions: 26 → 0 | 220 |
+| Tests | Real answers of seven free sources replayed without the network | An address or a format that changes by mistake makes a test fail | 221 |

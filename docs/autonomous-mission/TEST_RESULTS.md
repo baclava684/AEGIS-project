@@ -142,3 +142,18 @@ Node 22.16: 1144 tests, 1143 pass, 1 skipped, 0 fail; static checks, build and s
 | `improvement/quant-layers`, on `main` `f092f1e` | `3933dab` | 1524: 1523 pass, 1 skipped | CI only |
 | `improvement/quant-layers` (209), on `main` `f092f1e` | `6206130` | 1525: 1524 pass, 1 skipped | CI only |
 | `improvement/quant-allocation`, on `main` `f092f1e` | `1e6a9cb` | 1520: 1519 pass, 1 skipped | CI only |
+| `improvement/testing-cpu-time` | `ae15df5` | 1547: 1546 pass, 1 skipped | CI only |
+| `improvement/frontend-discord-reasons` | `eead8a0` | 1535: 1534 pass, 1 skipped | CI only |
+| `improvement/frontend-unknown-numbers` | `1a5fb0c` | 1538: 1536 pass, 1 skipped, **1 fail**: the REST vault, 61 s for a limit of 60 (corrected in 220) | CI only |
+| `improvement/data-macro-state-age` | `5aed096` | 1533: 1532 pass, 1 skipped | CI only |
+| `improvement/frontend-earnings-notes` | `ee2bc42` | 1550: 1549 pass, 1 skipped | CI only |
+| `improvement/quant-backtest-taxes` | `9c9b7fb` | 1565: 1564 pass, 1 skipped | CI only |
+| `improvement/testing-recorded-answers` | `57efa63` | 1575: 1573 pass, 1 skipped, **1 fail**: the REST vault, 61 s for a limit of 60 (corrected in 220) | CI only |
+| `improvement/quant-small-universe` | `6b3b45c` | 1579: 1578 pass, 1 skipped | CI only |
+| `improvement/frontend-long-sync` | `3e6cc75` | 1567: 1565 pass, 1 skipped, **1 fail**: the REST vault, 61 s for a limit of 60 (corrected in 220) | CI only |
+| `improvement/performance-rest-vault` | `07426be` | 1577: 1576 pass, 1 skipped | CI only |
+| `improvement/performance-rest-vault` | `c31e204` | 1585: 1584 pass, 1 skipped | CI only |
+| `improvement/performance-rest-vault` | `89784f3` | 1588: 1587 pass, 1 skipped | CI only |
+| `improvement/testing-recorded-answers` | `7504f6a` | 1600: 1599 pass, 1 skipped | CI only |
+| `improvement/frontend-unknown-numbers` | `f62ea08` | 1593: 1592 pass, 1 skipped | CI only |
+| `improvement/frontend-long-sync` | `e7859cc` | 1607: 1606 pass, 1 skipped | CI only |
