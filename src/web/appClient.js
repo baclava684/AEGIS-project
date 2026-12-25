@@ -59,13 +59,33 @@
   // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
-  /** What the server refused, in the language of the page. `{x}` in a known sentence stands for the name or the number that the answer holds. */
-  const errorText = (message) => {
+  let sentences = null;
+  /** The known sentences that hold names or numbers (`{0}`, `{1}`…) of the page's language, each with what recognises it, and the values that the engine writes in English. */
+  function knownSentences() {
+    if (sentences?.locale === locale) return sentences;
+    const [shown, english] = [I18N[locale] || {}, I18N.en || {}];
+    const known = Object.keys(shown).filter((key) => key.startsWith('value.'));
+    const list = known.filter((key) => key.includes('{0}')).map((key) => ({
+      text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),
+    }));
+    sentences = { locale, list, values: new Map(known.map((key) => [String(english[key]).toLowerCase(), shown[key]])) };
+    return sentences;
+  }
+  /** A name, a number or a date held by a sentence, as the page writes them. */
+  function heldValue(value) {
+    if (/^-?\d+(\.\d+)?$/.test(value)) return fmt(value, (value.split('.')[1] || '').length);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dateFr(value);
+    const word = knownSentences().values.get(value.toLowerCase());
+    if (!word) return value;
+    return /^[A-Z ]{2,}$/.test(value) ? word.toUpperCase() : word;
+  }
+  /** A sentence that the engine or the server wrote in English, in the language of the page; one that is not known stays as it is. */
+  const storedSentence = (message) => {
     const whole = storedText(message);
-    if (whole !== message) return whole;
-    for (const [key, text] of Object.entries(I18N[locale] || {})) {
-      const [start, end] = key.startsWith('value.') ? key.slice(6).split('{x}') : [];
-      if (end !== undefined && message.length > start.length + end.length && message.startsWith(start) && message.endsWith(end)) return text.replace('{x}', () => message.slice(start.length, message.length - end.length));
+    if (locale === 'en' || whole !== message) return whole;
+    for (const { pattern, text } of knownSentences().list) {
+      const held = pattern.exec(message);
+      if (held) return text.replace(/\{(\d)\}/g, (_, n) => heldValue(held[Number(n) + 1]));
     }
     return message;
   };
@@ -191,7 +211,7 @@
       }
     }
     if (!res.ok && !unchanged) {
-      const err = new Error(data.error ? errorText(String(data.error)) : t('common.apiError', { status: res.status }));
+      const err = new Error(data.error ? storedSentence(String(data.error)) : t('common.apiError', { status: res.status }));
       err.status = res.status;
       throw err;
     }
@@ -1595,7 +1615,7 @@
       <div class="c-details__body"><div class="c-grid-2">
         <div class="l-stack" style="gap:8px;"><h3>${t('models.gate')}</h3>${protection ? `<p class="t-micro">${t('models.role.protection')}</p>` : ''}<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.gate')}"><table class="c-table"><thead><tr><th scope="col"></th><th scope="col" class="is-num">${t('cc.observed')}</th><th scope="col" class="is-num">${t('cc.limit')}</th><th scope="col"></th></tr></thead><tbody>${m.gate.criteria.map((c) => `<tr><th scope="row">${t(`gate.${c.id}`)}</th><td class="is-num">${criterionText(c.value)}</td><td class="is-num">${criterionText(c.limit)}</td><td><span class="c-chip c-chip--${c.ok === null ? 'missing' : c.ok ? 'up' : 'down'}">${t(`models.${c.ok === null ? 'unknown' : c.ok ? 'pass' : 'fail'}`)}</span></td></tr>`).join('')}</tbody></table></div>
           ${folds.length ? `<h3>${t('models.folds')}</h3><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.folds')}"><table class="c-table"><thead><tr><th scope="col">${t('models.period')}</th><th scope="col" class="is-num">${t('models.foldReturn')}</th><th scope="col">${t(protection ? 'models.saved' : 'models.foldExcess')}</th></tr></thead><tbody>${folds.map((f) => `<tr><td class="t-num">${esc(f.start.slice(0, 7))} – ${esc(f.end.slice(0, 7))}</td><td class="is-num">${signed(f.return_pct, 1, ' %')}</td><td data-value="${gain(f) ?? ''}" style="white-space:nowrap;">${divergingBar(gain(f), scale, { width: 80 })} <span class="t-num">${signed(gain(f), 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : ''}</div>
-        <div class="l-stack" style="gap:8px;"><h3>${t('models.parameters')}</h3><dl class="c-kv"><dt>${t('models.trainingPeriod')}</dt><dd>${m.training_start ? `${esc(m.training_start)} – ${esc(m.training_end)}` : missingTag()}</dd>${v.test_start ? `<dt>${t('models.testPeriod')}</dt><dd>${esc(v.test_start)} – ${esc(v.test_end)}</dd>` : ''}${v.evaluated_at ? `<dt>${t('models.evaluatedAt')}</dt><dd>${dateFr(v.evaluated_at)}</dd>` : ''}<dt>${t('models.sources')}</dt><dd>${esc((m.data_sources || []).join(', '))}</dd>${Object.entries(m.parameters || {}).map(([k, x]) => `<dt class="t-mono">${esc(k)}</dt><dd>${esc(typeof x === 'object' ? JSON.stringify(x) : x)}</dd>`).join('')}</dl>
+        <div class="l-stack" style="gap:8px;"><h3>${t('models.parameters')}</h3><dl class="c-kv"><dt>${t('models.trainingPeriod')}</dt><dd>${m.training_start ? `${esc(m.training_start)} – ${esc(m.training_end)}` : missingTag()}</dd>${v.test_start ? `<dt>${t('models.testPeriod')}</dt><dd>${esc(v.test_start)} – ${esc(v.test_end)}</dd>` : ''}${v.evaluated_at ? `<dt>${t('models.evaluatedAt')}</dt><dd>${dateFr(v.evaluated_at)}</dd>` : ''}<dt>${t('models.sources')}</dt><dd>${esc((m.data_sources || []).join(', '))}</dd>${Object.entries(m.parameters || {}).map(([k, x]) => `<dt class="t-mono">${esc(k)}</dt><dd>${typeof x === 'object' ? esc(JSON.stringify(x)) : storedLabel(x)}</dd>`).join('')}</dl>
           <h3>${t('models.limitations')}</h3><ul class="c-list">${m.limitations.map((l) => `<li>${storedLabel(l)}</li>`).join('')}</ul></div>
       </div>${actions}<span class="t-micro">${esc(m.id)}</span></div></details>`;
   }
@@ -1781,7 +1801,7 @@
                   <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
                   <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
-                <div style="font-size:13px;color:var(--text-mid);">${invs.map((i) => `<div>• <strong>${t('company.invalidation')}</strong> ${esc(i.condition)}</div>`).join('')}</div>
+                <div style="font-size:13px;color:var(--text-mid);">${invs.map((i) => `<div>• <strong>${t('company.invalidation')}</strong> ${esc(storedSentence(i.condition))}</div>`).join('')}</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" class="c-btn c-btn--ghost c-btn--sm" id="review-toggle-btn">${fc.review_flagged === 1 ? t('company.reviewClear') : t('company.reviewRequest')}</button>
                 </div>
@@ -1790,7 +1810,7 @@
 
             <div class="c-card">
               <div class="c-card__label">${t('company.epistemicArgs')}</div>
-              ${args.map((a) => `<div style="display:flex;gap:8px;align-items:flex-start;font-size:13px;"><span class="c-chip c-chip--${a.tag === 'FAIT' ? 'fait' : a.tag === 'ESTIMATION' ? 'estimation' : 'hypothese'}">${storedLabel(a.tag)}</span><span>${esc(a.text)}</span></div>`).join('') || t('common.missing')}
+              ${args.map((a) => `<div style="display:flex;gap:8px;align-items:flex-start;font-size:13px;"><span class="c-chip c-chip--${a.tag === 'FAIT' ? 'fait' : a.tag === 'ESTIMATION' ? 'estimation' : 'hypothese'}">${storedLabel(a.tag)}</span><span>${esc(storedSentence(a.text))}</span></div>`).join('') || t('common.missing')}
             </div>
           </div>
         </div>
@@ -1832,7 +1852,7 @@
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.risks')}</div>
-            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(r.description)}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
+            ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(storedSentence(r.description))}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('company.lessons', { n: data.vault_context?.counts.lessons ?? data.lessons.length })}${data.lessons.length < (data.vault_context?.counts.lessons ?? 0) ? ` · ${t('company.lessonsLatest', { n: data.lessons.length })}` : ''}</div>
@@ -2072,7 +2092,7 @@
     const table = (list) => `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
         <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('recommendations.dateCol')}</th><th>${t('dashboard.reco')}</th><th class="is-num">${t('recommendations.convictionCol')}</th><th>${t('recommendations.thesisCol')}</th><th>${t('recommendations.invalidationCol')}</th><th>${t('recommendations.reviewCol')}</th></tr></thead>
         <tbody>${list.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a></td><td class="t-num" style="white-space:nowrap;">${dateFr(String(r.created).slice(0, 10))}</td><td><span class="c-chip c-chip--${TONE[r.action] || 'fait'}">${storedLabel(r.action)}</span></td><td class="is-num">${fmt(r.conviction)}</td>
-          <td style="min-width:260px;">${esc(r.thesis)}</td><td>${esc(r.invalidation_level)}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(7, t('common.noRows'))}</tbody></table></div>`;
+          <td style="min-width:260px;">${esc(storedSentence(r.thesis))}</td><td>${esc(storedSentence(r.invalidation_level))}</td><td class="t-num" style="white-space:nowrap;">${dateFr(r.review_date) || missingTag()}</td></tr>`).join('') || emptyRow(7, t('common.noRows'))}</tbody></table></div>`;
     root.innerHTML = `<div class="l-stack">
       ${pageHeader('', t('recommendations.title'), `<a href="/decisions" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.decisions')}</a>`)}
       ${strip([{ k: t('recommendations.buy'), v: count('acheter') }, { k: t('recommendations.hold'), v: rows.length - count('acheter', 'vendre') }, { k: t('recommendations.sell'), v: count('vendre') }])}
@@ -3387,7 +3407,7 @@
             <tbody>
               ${Object.entries(h.jobs).sort(([, a], [, b]) => urgency(b) - urgency(a)).map(([name, j]) => `<tr>
                 <td>${jobLabel(name)} <span class="t-micro t-mono">${esc(name)}</span></td>
-                <td>${esc(j.window)}</td>
+                <td>${storedLabel(j.window)}</td>
                 <td>${jobChip(j.last_status)}</td>
                 <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
                 <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>
@@ -4199,7 +4219,7 @@
                 <thead><tr><th>${t('admin.job')}</th><th>${t('common.status')}</th><th class="is-num">${t('status.rows')}</th><th>${t('status.lastEnd')}</th><th></th></tr></thead>
                 <tbody>
                   ${jobs.specs.map((s) => { const last = jobs.status[s.name]; return `<tr>
-                    <td>${jobLabel(s.name)} <span class="t-micro t-mono">${esc(s.name)}</span><br><span class="t-micro">${esc(s.window)}</span></td>
+                    <td>${jobLabel(s.name)} <span class="t-micro t-mono">${esc(s.name)}</span><br><span class="t-micro">${storedLabel(s.window)}</span></td>
                     <td>${jobChip(last?.last_status || 'never_run')}</td>
                     <td class="is-num">${last?.last_ended_at ? fmt(last.last_rows, 0) : t('common.dash')}</td>
                     <td class="t-num" style="white-space:nowrap;">${last?.last_ended_at ? dateTimeFr(last.last_ended_at) : t('common.dash')}</td>
@@ -4219,7 +4239,7 @@
               <thead><tr><th>${t('admin.capability')}</th><th>${t('admin.requiredScope')}</th>${roleIds.map((r) => `<th class="is-num">${esc(roleLabel(r))}</th>`).join('')}</tr></thead>
               <tbody>
                 ${permissions.matrix.map((row) => `<tr>
-                  <td>${esc(row.capability)}<br><span style="font-size:11.5px;color:var(--text-low);">${esc(row.examples.join(' · '))}</span></td>
+                  <td>${storedLabel(row.capability)}<br><span style="font-size:11.5px;color:var(--text-low);">${esc(row.examples.join(' · '))}</span></td>
                   <td><code class="t-mono">${esc(row.scope)}</code></td>
                   ${roleIds.map((r) => `<td class="is-num">${row.roles.includes(r) ? `<span aria-label="${t('admin.granted')}">✓</span>` : `<span aria-label="${t('admin.notGranted')}" style="color:var(--text-low);">—</span>`}</td>`).join('')}
                 </tr>`).join('')}

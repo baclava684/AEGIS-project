@@ -186,7 +186,7 @@
             <tbody>
               ${Object.entries(h.jobs).sort(([, a], [, b]) => urgency(b) - urgency(a)).map(([name, j]) => `<tr>
                 <td>${jobLabel(name)} <span class="t-micro t-mono">${esc(name)}</span></td>
-                <td>${esc(j.window)}</td>
+                <td>${storedLabel(j.window)}</td>
                 <td>${jobChip(j.last_status)}</td>
                 <td class="is-num">${j.last_ended_at ? fmt(j.last_rows, 0) : t('common.dash')}</td>
                 <td class="t-num" style="white-space:nowrap;">${j.last_ended_at ? dateTimeFr(j.last_ended_at) : t('common.dash')}</td>

@@ -787,7 +787,6 @@ const ROWS = [
   ['styleguide.brand', 'Logo', 'Logo'],
   ['styleguide.dataKinds', 'Nature de la donnée et séries de graphique', 'Data kinds and chart series'],
   ['styleguide.series', 'Série {n}', 'Series {n}'],
-  ['settings.accent.steel', 'Acier', 'Steel'],
 ];
 
 for (const [value, [fr, en]] of Object.entries(VALUE_LABELS)) ROWS.push([`value.${value}`, fr, en]);

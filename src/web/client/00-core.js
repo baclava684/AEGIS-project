@@ -51,13 +51,33 @@
   // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
-  /** What the server refused, in the language of the page. `{x}` in a known sentence stands for the name or the number that the answer holds. */
-  const errorText = (message) => {
+  let sentences = null;
+  /** The known sentences that hold names or numbers (`{0}`, `{1}`…) of the page's language, each with what recognises it, and the values that the engine writes in English. */
+  function knownSentences() {
+    if (sentences?.locale === locale) return sentences;
+    const [shown, english] = [I18N[locale] || {}, I18N.en || {}];
+    const known = Object.keys(shown).filter((key) => key.startsWith('value.'));
+    const list = known.filter((key) => key.includes('{0}')).map((key) => ({
+      text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),
+    }));
+    sentences = { locale, list, values: new Map(known.map((key) => [String(english[key]).toLowerCase(), shown[key]])) };
+    return sentences;
+  }
+  /** A name, a number or a date held by a sentence, as the page writes them. */
+  function heldValue(value) {
+    if (/^-?\d+(\.\d+)?$/.test(value)) return fmt(value, (value.split('.')[1] || '').length);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dateFr(value);
+    const word = knownSentences().values.get(value.toLowerCase());
+    if (!word) return value;
+    return /^[A-Z ]{2,}$/.test(value) ? word.toUpperCase() : word;
+  }
+  /** A sentence that the engine or the server wrote in English, in the language of the page; one that is not known stays as it is. */
+  const storedSentence = (message) => {
     const whole = storedText(message);
-    if (whole !== message) return whole;
-    for (const [key, text] of Object.entries(I18N[locale] || {})) {
-      const [start, end] = key.startsWith('value.') ? key.slice(6).split('{x}') : [];
-      if (end !== undefined && message.length > start.length + end.length && message.startsWith(start) && message.endsWith(end)) return text.replace('{x}', () => message.slice(start.length, message.length - end.length));
+    if (locale === 'en' || whole !== message) return whole;
+    for (const { pattern, text } of knownSentences().list) {
+      const held = pattern.exec(message);
+      if (held) return text.replace(/\{(\d)\}/g, (_, n) => heldValue(held[Number(n) + 1]));
     }
     return message;
   };
@@ -183,7 +203,7 @@
       }
     }
     if (!res.ok && !unchanged) {
-      const err = new Error(data.error ? errorText(String(data.error)) : t('common.apiError', { status: res.status }));
+      const err = new Error(data.error ? storedSentence(String(data.error)) : t('common.apiError', { status: res.status }));
       err.status = res.status;
       throw err;
     }
