@@ -148,6 +148,8 @@ function eventText(event) {
   return { title: `${event.ticker ? `${event.ticker} — ` : ''}${label}`, text: alertFacts(event) };
 }
 /** Slack reads commands between angle brackets, such as a call to a whole channel: a title or a name that comes from a public document must stay a text. */
+/** In Discord, `[text](address)` shows the text alone and hides where it leads: kept as it is written. */
+const forDiscord = (text) => text.replaceAll('](', '] (');
 const forSlack = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /**
@@ -160,7 +162,7 @@ const [TITLE_MAX, TEXT_MAX] = [100, 480];
 /** @param {string} kind @param {Record<string, any> | Record<string, any>[]} events */
 export function formatWebhookPayload(kind, events) {
   const list = [events].flat(); const [event] = list;
-  if (kind === 'discord') return { username: 'AEGIS', embeds: list.slice(0, BATCH.discord).map((e) => { const { title, text } = eventText(e); return { title: title.slice(0, TITLE_MAX), description: text.slice(0, TEXT_MAX), timestamp: e.triggered_at ?? new Date().toISOString(), color: 0x3b82f6 }; }) };
+  if (kind === 'discord') return { username: 'AEGIS', embeds: list.slice(0, BATCH.discord).map((e) => { const { title, text } = eventText(e); return { title: forDiscord(title).slice(0, TITLE_MAX), description: forDiscord(text).slice(0, TEXT_MAX), timestamp: e.triggered_at ?? new Date().toISOString(), color: 0x3b82f6 }; }) };
   if (kind === 'slack') return { text: list.slice(0, BATCH.slack).map((e) => { const { title, text } = eventText(e); return `*[AEGIS] ${forSlack(title.slice(0, TITLE_MAX))}*\n${forSlack(text.slice(0, TEXT_MAX))}`; }).join('\n\n') };
   return {
     source: 'aegis',
