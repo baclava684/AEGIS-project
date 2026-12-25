@@ -2122,7 +2122,7 @@
             <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('strategies.dividendYield')}</th><th>${t('sweep.column')}</th></tr></thead>
             <tbody>
               ${data.strategies.map((s) => `<tr>
-                <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${s.methodology?.label ? storedLabel(s.methodology.label) : t('common.missing')} · ${s.start_date && s.end_date ? `${dateFr(s.start_date)} → ${dateFr(s.end_date)}` : s.period ? storedLabel(s.period) : t('strategies.periodUnknown')}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${strategySummary(s)}</span></td>
+                <td><strong>${esc(s.name)}</strong><br><span class="t-micro">${s.methodology?.label ? storedLabel(s.methodology.label) : t('common.missing')} · ${s.start_date && s.end_date ? `${dateFr(s.start_date)} → ${dateFr(s.end_date)}` : s.period ? storedLabel(s.period) : t('strategies.periodUnknown')}${s.methodology?.rebalancing && !s.methodology.rebalancing.purchase_taxes ? ` · ${t('strategies.withoutTaxes')}` : ''}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${strategySummary(s)}</span></td>
                 <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${t(s.author === 'engine' ? 'strategies.byEngine' : 'strategies.byUser')}</span></td>
                 <td class="t-mono">${storedLabel(s.status)}</td>
                 <td class="is-num ${signedClass(s.cagr)}">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
@@ -3312,12 +3312,12 @@
             <tbody>
               ${data.contributors.map((c) => `<tr>
                 <td class="t-mono">${esc(c.handle)}</td>
-                <td>${esc(c.server)}</td>
+                <td>${c.server === 'unknown' ? t('common.dash') : esc(c.server)}</td>
                 <td class="is-num">${c.n_resolved}</td>
                 <td class="is-num">${c.hit_rate !== null ? `${fmt(c.hit_rate * 100, 1)} %` : t('common.missing')}</td>
                 <td class="is-num t-accent">${fmt(c.shrunk_score, 3)}</td>
                 <td class="is-num">${fmt(c.layer_weight, 3)}</td>
-                <td><span class="c-chip ${c.n_resolved < 20 ? 'c-chip--warn' : c.reliability_tier === 'reliable' ? 'c-chip--up' : 'c-chip--fait'}">${c.n_resolved < 20 ? t('discord.insufficientSample') : esc(c.reliability_tier)}</span></td>
+                <td><span class="c-chip ${c.n_resolved < 20 ? 'c-chip--warn' : c.reliability_tier === 'reliable' ? 'c-chip--up' : 'c-chip--fait'}">${c.n_resolved < 20 ? t('discord.insufficientSample') : storedLabel(c.reliability_tier)}</span></td>
               </tr>`).join('') || emptyRow(7, t('discord.noContributor'))}
             </tbody>
           </table>
@@ -3334,8 +3334,10 @@
           <div class="c-card">
             <div class="c-card__label">${t('discord.recentSignals')}</div>
             ${data.forecasts.slice(0, 8).map((f) => `<div style="font-size:13px;display:grid;gap:2px;">
-              <span class="t-micro">${esc(f.posted_at)} · ${esc(f.author)} · ${esc(f.source_slug)}</span>
-              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${fmt(f.reference_price)} · ${t('discord.target')} ${fmt(f.target_price)} · <span class="t-mono">${storedLabel(f.status)}</span></span>
+              <span class="t-micro">${esc(dateTimeFr(f.posted_at))} · ${esc(f.author)}${f.source_slug ? ` · ${esc(f.source_slug)}` : ''}</span>
+              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${fmt(f.reference_price)}${f.target_price === null ? '' : ` · ${t('discord.target')} ${fmt(f.target_price)}`} · ${storedLabel(f.status)}</span>
+              <span class="t-micro" style="overflow-wrap:anywhere;">${t('discord.message', { text: `${esc([...f.raw_text].slice(0, 160).join(''))}${[...f.raw_text].length > 160 ? '…' : ''}` })}</span>
+              <span class="t-micro">${f.not_counted ? t('discord.notCounted', { why: t(`discord.why.${f.not_counted}`) }) : t('discord.counted')}</span>
             </div>`).join('') || `<p style="font-size:13px;">${t('discord.noSignals')}</p>`}
           </div>
         </div>

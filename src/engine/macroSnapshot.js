@@ -153,7 +153,8 @@ export function buildMacroSnapshot(db) {
     });
   }
   const dfr = policyRates.find((r) => /^ecb_deposit_rate_/i.test(r.id));
-  const hicp = inflation.find((r) => /^ecb_hicp_headline_/i.test(r.id) || /^eurostat_hicp_rate_/i.test(r.id));
+  // Two sources give the same inflation: the most recent one.
+  const hicp = inflation.filter((r) => /^ecb_hicp_headline_|^eurostat_hicp_rate_/i.test(r.id)).sort((a, b) => String(b.period).localeCompare(String(a.period)))[0];
   if (dfr && hicp && Number.isFinite(dfr.value) && Number.isFinite(hicp.value) && dfr.unit === '%' && hicp.unit === '%') {
     const realPct = Number((dfr.value - hicp.value).toFixed(2));
     derived.push({

@@ -131,7 +131,7 @@ function backtestStrategies(scratch, db) {
   const insert = db.prepare(`INSERT INTO strategy_backtests (id, strategy_slug, period, start_date, end_date, observations, total_return, cagr, volatility, sharpe, max_drawdown, dividend_yield, vs_benchmark,
     benchmark_name, holdings_json, curve_json, methodology_json, source, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const s of db.prepare('SELECT slug, allocations_json FROM strategies').all()) {
-    const run = historicalBacktest(scratch, JSON.parse(s.allocations_json), { now, years: 3, reinvestDividends: false, riskFreeRatePct: rate });
+    const run = historicalBacktest(scratch, JSON.parse(s.allocations_json), { now, years: 3, reinvestDividends: false, riskFreeRatePct: rate, rebalance: 'quarterly', transactionCostBps: 10, purchaseTaxes: true });
     const methodology = relabel(JSON.stringify({ ...run.methodology, demo_data: true, limitations: [...run.methodology.limitations, 'Demo prices are fictitious: the results do not describe the real market.'] }));
     insert.run(`backtest_demo_${s.slug}`, s.slug, run.period, run.start_date, run.end_date, run.observations, run.total_return, run.cagr, run.volatility, run.sharpe, run.max_drawdown, run.dividend_yield,
       run.vs_benchmark, run.benchmark_name, s.allocations_json, JSON.stringify(run.curve), methodology, SOURCE, now.toISOString(), now.toISOString());

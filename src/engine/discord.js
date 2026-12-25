@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { assertOutcomePrice, httpError } from '../errors.js';
-import { addCalendarDays, expectedClosingDate, hasVerifiedOutcome, isValidCivilDate } from './marketQuotes.js';
+import { addCalendarDays, expectedClosingDate, hasVerifiedOutcome, isDemoSource, isValidCivilDate } from './marketQuotes.js';
 import { AMOUNT, amountValue, isAmbiguous, isTime } from './amounts.js';
 import { priceInSharesOf } from './stockSplits.js';
 
@@ -81,6 +81,17 @@ export function matchesItsMessage(row) {
   if (!hasExplicitReferencePrice(row)) return false;
   const named = tickerOf(normalizeWhitespace(row.raw_text), row.ticker ? [row.ticker] : []);
   return named === null || named === row.ticker;
+}
+
+/** Why a stored message counts neither for its author nor for a forecast, to be said beside it; `null` when it counts. */
+export function whyNotCounted(row, { outcomeVerified = false } = {}) {
+  if (isDemoSource(row.source)) return 'demo';
+  if (!['bull', 'bear'].includes(row.direction)) return 'no_direction';
+  if (!row.deadline) return 'no_deadline';
+  if (!hasExplicitReferencePrice(row)) return 'price_not_in_message';
+  if (!matchesItsMessage(row)) return 'other_stock';
+  if (row.needs_human_review !== 0) return 'price_to_check';
+  return row.status === 'open' || outcomeVerified ? null : 'result_not_attested';
 }
 
 /** Sense of the operation, from the words of a normalised message. */
