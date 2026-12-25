@@ -1,3 +1,4 @@
+import { rollBack } from '../db/transaction.js';
 /**
  * Moteur de traitement concurrent borné & écritures SQLite par lots (« Hyper-Scale Processing Engine »).
  *
@@ -264,7 +265,7 @@ export function bulkUpsertQuotes(db, rows, { defaultTicker = null, chunkSize = 5
       if (ownTx) db.exec('COMMIT');
       batches += 1;
     } catch (err) {
-      if (ownTx && db.isTransaction) db.exec('ROLLBACK');
+      if (ownTx) rollBack(db);
       throw err;
     }
   }
@@ -319,7 +320,7 @@ export function bulkUpsertMacroSignals(db, rows, { chunkSize = 500, now = new Da
       if (ownTx) db.exec('COMMIT');
       batches += 1;
     } catch (err) {
-      if (ownTx && db.isTransaction) db.exec('ROLLBACK');
+      if (ownTx) rollBack(db);
       throw err;
     }
   }

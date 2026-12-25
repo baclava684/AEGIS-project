@@ -3,6 +3,7 @@ import { assertOutcomePrice, httpError } from '../errors.js';
 import { addCalendarDays, expectedClosingDate, hasVerifiedOutcome, isDemoSource, isValidCivilDate } from './marketQuotes.js';
 import { AMOUNT, amountValue, isAmbiguous, isTime } from './amounts.js';
 import { priceInSharesOf } from './stockSplits.js';
+import { rollBack } from '../db/transaction.js';
 
 const REFERENCE_PRICE_RE = new RegExp(String.raw`(?:prix\s+d['’]entr[ée]e|entr[ée]e|zone(?:\s+d['’]achat)?|cours(?:\s+actuel)?|à|@)\s*(?:[:=]|à)?\s*(${AMOUNT})(?![\d/\-]|[.,]\d)`, 'gi');
 const TARGET_PRICE_RE = new RegExp(String.raw`(?:cible|objectif|target|tp|retour)\s*(?:(?:de|est|cours|prix)\s*)*(?:à|:|=)?\s*(${AMOUNT})\s*€?`, 'i');
@@ -247,7 +248,7 @@ export function ingestDiscordMessage(db, message, { knownTickers = [] } = {}) {
     .run(now, extracted.author);
   db.exec('COMMIT;');
   } catch (err) {
-    db.exec('ROLLBACK;');
+    rollBack(db);
     // Une autre instance a pu insérer le même message entre la lecture et la transaction.
     if (sourceSlug && sourceMessageId && /UNIQUE constraint failed/.test(err.message)) {
       const duplicate = db.prepare('SELECT id FROM discord_forecasts WHERE source_slug = ? AND source_message_id = ?').get(sourceSlug, sourceMessageId);
@@ -376,7 +377,7 @@ export function resolveDiscordForecast(db, forecastId, outcomePrice, { resolvedA
   }
   db.exec('COMMIT;');
   } catch (err) {
-    db.exec('ROLLBACK;');
+    rollBack(db);
     throw err;
   }
 

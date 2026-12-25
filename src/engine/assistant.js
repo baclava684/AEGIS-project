@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { registerSourcePolicy } from './sourcePolicy.js';
 import { extractDiscordMessage, validateDiscordImport } from './discordImport.js';
 import { excludedStocks, namesStock, stocksNamed } from './ideaStocks.js';
+import { rollBack } from '../db/transaction.js';
 
 /**
  * Assistant de stratégie intégré (cahier des charges §5.7) — mode déterministe.
@@ -244,7 +245,7 @@ export function postMessage(db, ownerKeyId, id, text, { now = new Date() } = {})
     db.prepare('UPDATE assistant_conversations SET updated_at = ? WHERE id = ?').run(ts, conv.id);
     db.exec('COMMIT');
   } catch (err) {
-    if (db.isTransaction) db.exec('ROLLBACK');
+    rollBack(db);
     throw err;
   }
   return getConversation(db, ownerKeyId, conv.id);
@@ -342,7 +343,7 @@ export function importDiscordMessage(db, ownerKeyId, input, { actor, now = new D
     for (const action of proposal.actions) ins.run(`act_${crypto.randomBytes(8).toString('hex')}`, conversation.id, botId, action.kind, JSON.stringify(action.payload), ts);
     db.exec('COMMIT');
   } catch (err) {
-    if (db.isTransaction) db.exec('ROLLBACK');
+    rollBack(db);
     throw err;
   }
   return getConversation(db, ownerKeyId, conversation.id);

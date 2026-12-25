@@ -1,5 +1,6 @@
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { normalizeSecTimestamp, normalizeSecForm } from './secMetadata.js';
+import { rollBack } from '../db/transaction.js';
 
 const journalError=()=>Object.assign(new Error('SEC durable journal unavailable.'),{code:'SEC_JOURNAL_FAILED'});
 function durable(db,fn) {
@@ -20,7 +21,7 @@ export function queueSecFilings(db,cik,ticker,filings) {
         stmt.run(String(cik).padStart(10,'0'),row.accessionNumber,ticker,row.filingDate,normalizeSecForm(row.formType),normalizeSecTimestamp(row.acceptedAt),row.primaryDocument??null,new Date().toISOString());
       }
       db.exec('COMMIT');
-    } catch(err) {db.exec('ROLLBACK');throw err;}
+    } catch(err) {rollBack(db);throw err;}
   });
 }
 export function pendingSecFilings(db,ticker) {
