@@ -208,7 +208,7 @@ export function historicalBacktest(db, allocations, {
   const methodology = {
     kind: 'historical_price_only',
     label: 'Historical price reconstruction — current allocation',
-    model: 'aegis-backtest-2.0.0',
+    model: 'aegis-backtest-2.1.0',
     status: !comparableCurrency ? 'incompatible_currencies' : (dates.length >= 2 ? 'calculated' : 'insufficient_data'),
     requested_start: start,
     requested_end: end,
@@ -222,7 +222,7 @@ export function historicalBacktest(db, allocations, {
       initial_cost_bps: transactionCostBps,
       note: rebalance === 'none'
         ? `Initial purchase (entry cost ${transactionCostBps} bp), then weights drift freely, with no rebalancing.`
-        : `${rebalance} rebalancing on common dates, with ${transactionCostBps} bp entry cost and on turnover.`,
+        : `${rebalance} rebalancing on common dates, with ${transactionCostBps} bp on every purchase and on every sale.`,
     },
     limitations: [
       'Current allocation applied retrospectively: look-ahead and selection bias.',
@@ -283,7 +283,8 @@ export function historicalBacktest(db, allocations, {
         const targetValues = series.map((item) => item.weight * value);
         const currentValues = units.map((quantity, assetIndex) => quantity * prices[assetIndex]);
         const turnover = value > 0 ? currentValues.reduce((sum, current, assetIndex) => sum + Math.abs(targetValues[assetIndex] - current), 0) / (2 * value) : 0;
-        const cost = value * turnover * transactionCostBps / 10000;
+        // `turnover` is half of what is exchanged: what is sold pays, and what is bought with it pays too, like the first purchase and like every simulated order.
+        const cost = value * 2 * turnover * transactionCostBps / 10000;
         value = Math.max(0.0001, value - cost);
         units = series.map((item, assetIndex) => item.weight * value / prices[assetIndex]);
         rebalanceTurnover += turnover;
