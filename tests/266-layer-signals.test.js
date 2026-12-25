@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LAYER_SIGNALS, weighLayer } from '../src/engine/pipeline/layers.js';
+import { loadInputs } from '../src/engine/pipeline/inputs.js';
+import { latestDividend, publishedYield } from '../src/engine/dividends.js';
 import { addCompany, freshDb } from './helpers/market-fixture.js';
 
 const NOW = new Date('2026-12-10T12:00:00.000Z');
@@ -21,8 +23,12 @@ function withDividends(t, payments) {
 
 test('Dividend layer: the yield is that of the Dividends page, neither cancelled payments nor the same one twice', (t) => {
   const direction = (payments) => withDividends(t, payments)?.direction ?? null;
-  near(direction([[10, 2], [364, 1.5]]), 0.5, 'two payments, 3.5 %');
-  near(direction([[10, 3.5], [365, 1], [366, 1]]), 0.5, 'a year, to the day');
+  near(direction([[24, 2], [364, 1.5]]), 0.5, 'two payments, 3.5 %');
+  near(direction([[23, 3.5], [364, 3.4]]), 0.5, 'a yearly dividend paid earlier than the year before: once');
+  near(direction(Array.from({ length: 12 }, (_, i) => [5 + i * 30.6, 3.5 / 12])), 0.5, 'twelve monthly payments: all of them');
+  near(direction([[20, 3.5], [365, 1], [366, 1]]), 0.5, 'a year, to the day');
+  near(direction([[10, 3.5], [100, 2, { source: 'seed:demo' }]]), 0.5, 'a demonstration payment beside a real one');
+  near(direction([[10, 3.5, { source: 'seed:demo' }]]), 0.5, 'demonstration payments alone, as in the demonstration');
   near(direction([[10, 3.5], [100, 2, { status: 'cancelled' }]]), 0.5, 'a cancelled payment');
   near(direction([[10, 3.5], [100, 2, { status: 'estimated' }]]), 0.5, 'an estimated payment');
   near(direction([[10, 3.5], [10, 3.5, { source: 'live:dividends-feed' }]]), 0.5, 'the same payment from two sources');
@@ -38,12 +44,32 @@ const earnings = (row, history = []) => {
   return signalOf.fondamentaux({ db, run, inputs: { latestEarn: { id: 'e', period: '2026-Q3', source: 'live:x', date_publication: '2026-11-10', revenue: null, revenue_est: null, eps: null, eps_est: null, ebit_margin_pct: null, fcf: null, ...row } } });
 };
 
+test('Last dividend: neither cancelled nor estimated, the latest of the year, and its yield for a year only', (t) => {
+  const db = freshDb(); t.after(() => db.close());
+  addCompany(db, 'A.PA');
+  const add = (id, year, exDate, more = {}) => db.prepare(`INSERT INTO dividends (id, ticker, fiscal_year, label, amount, yield_pct, announce_date, ex_date, currency, status, source, created, updated)
+    VALUES (?, 'A.PA', ?, ?, 1, ?, ?, ?, 'EUR', ?, 'live:x', ?, 'x')`).run(id, year, more.label ?? id, more.yield ?? null, more.announced ?? null, exDate, more.status ?? 'paid', more.created ?? '2026-01-01T00:00:00Z');
+  const last = () => { const row = latestDividend(db, 'A.PA', run); const loaded = loadInputs(db, { ...run, regime: 'neutre' }, { reference: null, quotes: [] }).latestDiv; assert.equal(loaded?.id, row?.id, 'the forecast reads the same one'); return row?.id ?? null; };
+  assert.equal(last(), null);
+  add('older', 2024, '2025-11-01', { yield: 6 }); assert.equal(last(), 'older');
+  add('z-first', 2026, '2026-05-01'); add('a-second', 2026, '2026-10-01'); assert.equal(last(), 'a-second', 'by date, whatever the label');
+  add('cancelled', 2027, '2026-11-01', { status: 'cancelled' }); add('estimated', 2027, '2027-05-01', { status: 'estimated' });
+  add('announced-tomorrow', 2027, '2027-05-02', { announced: '2026-12-11' }); add('recorded-tomorrow', 2027, '2027-05-03', { created: '2026-12-11T00:00:00Z' });
+  assert.equal(last(), 'a-second');
+  const published = (row) => publishedYield({ yield_pct: 5, ...row }, '2026-12-10');
+  assert.deepEqual([published({ ex_date: '2025-12-11' }), published({ ex_date: '2025-12-10' }), published({ ex_date: null, announce_date: '2025-12-01' }), published({ ex_date: '2027-05-01', announce_date: '2025-01-01' }), published({}), published({ yield_pct: null }), publishedYield(null, '2026-12-10')], [5, null, null, 5, 5, null, null]);
+  const layer = (latestDiv) => signalOf.dividendes({ db, run, market: { refPrice: 100 }, inputs: { latestDiv: { id: 'd', amount: 1, currency: 'EUR', announce_date: null, updated: before(5), ...latestDiv } } });
+  near(layer({ ex_date: '2026-10-01', yield_pct: 3.5 }).direction, 0.5, 'published');
+  near(layer({ ex_date: '2025-11-01', yield_pct: 3.5 }).direction, 0.125, 'too old: the two payments of the year, 2 %');
+});
+
 test('Accounts layer: surprise against what was expected, a result of zero included', () => {
   near(earnings({ revenue: 102, revenue_est: 100, eps: 1.05, eps_est: 1 }).direction, 0.02 * 8 + 0.05 * 4);
   near(earnings({ revenue: 102, revenue_est: 100 }).direction, 0.02 * 12, 'without earnings per share, those of the revenue');
   near(earnings({ eps: 1.05, eps_est: 1 }).direction, 0.2);
   near(earnings({ eps: -0.9, eps_est: -1 }).direction, 0.4, 'a smaller loss is a good surprise');
   assert.equal(earnings({ revenue: 100, revenue_est: 100, eps: 0, eps_est: 0.5 }).direction, -1, 'nothing earned where 0.50 was expected');
+  assert.equal(earnings({ revenue: 0, revenue_est: 100, eps: 1, eps_est: 1 }).direction, -1, 'nothing sold where 100 were expected');
   near(earnings({ revenue: 100, revenue_est: 100, eps: 0.1, eps_est: 0 }).direction, 0, 'zero expected: no ratio');
   assert.deepEqual([earnings({ ebit_margin_pct: 15 }).direction, earnings({ ebit_margin_pct: 14.9 }).direction, earnings({}).direction, earnings({ revenue: 300, revenue_est: 100 }).direction, signalOf.fondamentaux({ inputs: {} })], [0.25, 0.05, 0, 1, null]);
   const { intensity, seriousness, sourceConfidence, ageDays, evidence } = earnings({});

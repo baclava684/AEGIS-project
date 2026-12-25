@@ -1,5 +1,5 @@
 import { displayValue } from '../valueLabels.js';
-import { computeDividendYields, epsOfTwelveMonths } from './dividends.js';
+import { computeDividendYields, epsOfTwelveMonths, latestDividend, publishedYield } from './dividends.js';
 import crypto from 'node:crypto';
 import { slugify } from '../vault/vaultClient.js';
 import { httpError } from '../errors.js';
@@ -202,7 +202,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
   const qualityByTicker = new Map();
 
   const baseRows = pool.map((co) => {
-    const div = db.prepare('SELECT yield_pct, source FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1').get(co.ticker, today, nowIso);
+    const div = latestDividend(db, co.ticker, { today, nowIso });
     const earn = db.prepare('SELECT ebit_margin_pct, revenue, revenue_est, eps, eps_est, fcf, per, source FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1').get(co.ticker, today, nowIso);
     const fc = db.prepare("SELECT expected_return_pct, confidence, source, sources_json FROM forecasts WHERE ticker = ? AND status = 'open' AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(co.ticker, nowIso);
     const quoteToday = marketDate(now, marketSchedule(co.ticker)?.timezone || timezone);
@@ -215,7 +215,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
       : null;
     // Rendement publié s'il existe ; sinon rendement 12 mois glissants recalculé sur les détachements réels
     // (même calcul que l'onglet Dividendes, sources démo/non vérifiées exclues).
-    let divYield = Number.isFinite(div?.yield_pct) ? div.yield_pct : null;
+    let divYield = publishedYield(div, today);
     if (divYield === null) {
       const ttm = computeDividendYields(db, { asOf: today, ticker: co.ticker, limit: 1 }).data?.[0];
       // Rendement signalé « élevé, à vérifier » (≥ 8 % : versement exceptionnel probable, ex. Bolloré 2026)

@@ -2,7 +2,7 @@
  * ÉTAGE 3 — les sept couches pondérées. Chaque fonction lit les données déjà chargées et rend un signal déterministe,
  * ou null si la couche ne peut pas être évaluée. Aucune ne connaît les autres.
  */
-import { COUNTED_STATUSES, HIGH_YIELD_THRESHOLD_PCT, consolidatePayments } from '../dividends.js';
+import { HIGH_YIELD_THRESHOLD_PCT, paidOverTwelveMonths, publishedYield } from '../dividends.js';
 import { getVerifiedContributorScore, hasExplicitReferencePrice } from '../discord.js';
 import { filingCurrency, marketDate } from '../marketQuotes.js';
 import { inSharesOf } from '../stockSplits.js';
@@ -86,17 +86,14 @@ function fundamentals({ db, run, inputs: { latestEarn } }) {
  * réellement détachés (ex_date ≤ aujourd'hui, même devise que le titre) et du cours de référence.
  */
 function dividendYield(db, { ticker, today, nowIso, company }, latestDiv, refPrice) {
-  if (Number.isFinite(latestDiv.yield_pct)) return { value: latestDiv.yield_pct, label: 'published' };
-  // The same rules as the Dividends page: neither cancelled nor estimated, and one payment said by two sources counts once.
-  const rows = db.prepare(`SELECT id, amount, currency, ex_date, label, source, status FROM dividends
-        WHERE ticker = ? AND ex_date IS NOT NULL AND ex_date <= ? AND ex_date > date(?, '-365 days')
-          AND amount > 0 AND julianday(created) <= julianday(?)`).all(ticker, today, today, nowIso).filter((row) => COUNTED_STATUSES.includes(row.status || 'unknown'));
-  const payments = consolidatePayments(rows);
-  if (!payments.length || payments.some((payment) => payment.divergent || payment.currency !== company.currency)) return null;
-  const computed = Math.round((payments.reduce((sum, payment) => sum + payment.amount, 0) / refPrice) * 10000) / 100;
+  const published = publishedYield(latestDiv, today);
+  if (published !== null) return { value: published, label: 'published' };
+  const paid = paidOverTwelveMonths(db, ticker, { today, nowIso, currency: company.currency });
+  if (!paid) return null;
+  const computed = Math.round((paid.total / refPrice) * 10000) / 100;
   // ≥ 8 % (seuil de l'onglet Dividendes) : versement exceptionnel probable, non récurrent → non utilisé.
   if (!(computed < HIGH_YIELD_THRESHOLD_PCT)) return null;
-  return { value: computed, label: `computed on trailing 12 months (${payments.length} ex-dividend date(s))` };
+  return { value: computed, label: `computed on trailing 12 months (${paid.payments} ex-dividend date(s))` };
 }
 
 /** Couche 2 : Dividendes (12%) */

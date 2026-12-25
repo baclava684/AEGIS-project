@@ -1,6 +1,7 @@
 import { displayValue } from '../valueLabels.js';
 import { computeCalibrationScorecard } from './learning.js';
 import { listStrategies } from './strategies.js';
+import { latestDividend } from './dividends.js';
 import { httpError } from '../errors.js';
 import { addCalendarDays, filingCurrency, marketDate, hasVerifiedClose, isDemoSource } from './marketQuotes.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
@@ -181,13 +182,12 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     return `${text}${name} ${filingCurrency(source) ?? '(currency not declared)'}`;
   };
   const table = (value) => String(value ?? 'Missing data').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
-  const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1');
   const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1');
   const detailed = dossiers.slice(0, 3);
   const deepTargets = detailed.map(({ co }) => co);
   const deepDives = detailed.map(({ co, fc, rec, quote }, i) => {
     const earn = latestEarnings.get(co.ticker, today, nowIso);
-    const div = latestDividend.get(co.ticker, today, nowIso);
+    const div = latestDividend(db, co.ticker, { today, nowIso });
     const relevantNews = news.find((n) => { try { return JSON.parse(n.tickers_json || '[]').includes(co.ticker); } catch { return false; } });
     const quoteLabel = quote && isDemoSource(quote.source) ? 'demo (fictitious)' : quote && hasVerifiedClose(quote, { now }) ? 'attested close' : 'recorded, not attested';
     const quoteText = quote ? `The latest price (${quoteLabel}) is **${readable(quote.close)} ${co.currency}**, dated ${quote.date} (source: ${quote.source}). It must not be mistaken for a real-time quote if the date is old.` : 'No usable price is recorded for this company as of the report date; no substitute value is used.';
