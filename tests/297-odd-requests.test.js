@@ -35,6 +35,12 @@ test('No operation of the API answers an internal error to an odd request, and i
     // Without a body to read, the operation would be done.
     else if (op.body) for (const body of ['null', '"x"', '{"name":"\\u0000","kind":"insider_filing","params":{}}']) await send(op, '', body);
   }
+  // The tools of the MCP bridge read the same data by another door: `cross_reference_sources` failed on a ticker that is not one.
+  const { tools } = await fetch(`${base}/api/v1/mcp/tools`, { headers: { authorization } }).then((r) => r.json()); assert.ok(tools.length > 20, `${tools.length} tools`);
+  for (const tool of tools) for (const odd of ['💶', 'constructor', 1e308]) {
+    const args = Object.fromEntries((tool.inputSchema.required ?? []).map((name) => [name, odd])); const res = await fetch(`${base}/api/v1/mcp/call`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: JSON.stringify({ tool: tool.name, arguments: args }) });
+    if (res.status >= 500 && res.status !== 503) wrong.push(`${res.status} ${tool.name} ${JSON.stringify(args)}`);
+  }
   assert.deepEqual(wrong, []); assert.ok(sent > 400, `${sent} requests`);
   const reset = await fetch(`${base}/api/v1/data/breakers/reset`, { method: 'POST', headers: { authorization, 'content-type': 'application/json' }, body: '{"name":"constructor"}' }); assert.equal(reset.status, 404);
 });
