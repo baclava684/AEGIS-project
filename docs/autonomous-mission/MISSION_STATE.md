@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-seventh cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 and 205 are merged (`main` is at `ae93947`), 206 is open. `improvement/testing-calibration` is reviewed and follows it. Next free numbers: test 264, ADR-052.
+Thirty-seventh cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 206 are merged and delivered (`main` is at `c0ed133`), 207 is open. `improvement/testing-dividends-alerts` is being checked. Next free numbers: test 265, ADR-052.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.
