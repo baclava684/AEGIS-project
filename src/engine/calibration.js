@@ -70,45 +70,54 @@ export function fitPlattCalibrator(samples, { regularization = 8, minSamples = 2
     return loss + regularization * ((a - 1) ** 2 + b * b);
   };
 
-  let a = 1;
-  let b = 0;
-  for (let iteration = 0; iteration < 60; iteration += 1) {
-    let gradientA = 2 * regularization * (a - 1);
-    let gradientB = 2 * regularization * b;
-    let hessianAA = 2 * regularization;
-    let hessianAB = 0;
-    let hessianBB = 2 * regularization;
-    for (let index = 0; index < clean.length; index += 1) {
-      const prediction = sigmoid(a * x[index] + b);
-      const information = weights[index] * Math.max(1e-9, prediction * (1 - prediction));
-      const residual = prediction - y[index];
-      gradientA += weights[index] * residual * x[index];
-      gradientB += weights[index] * residual;
-      hessianAA += information * x[index] * x[index];
-      hessianAB += information * x[index];
-      hessianBB += information;
-    }
-    const determinant = hessianAA * hessianBB - hessianAB * hessianAB;
-    if (!(Math.abs(determinant) > 1e-12)) break;
-    let stepA = (hessianBB * gradientA - hessianAB * gradientB) / determinant;
-    let stepB = (hessianAA * gradientB - hessianAB * gradientA) / determinant;
-    stepA = clamp(stepA, -0.5, 0.5);
-    stepB = clamp(stepB, -0.75, 0.75);
-    const currentObjective = objective(a, b);
-    let learningRate = 1;
-    let accepted = false;
-    while (learningRate >= 1 / 64) {
-      const candidateA = clamp(a - learningRate * stepA, 0, 4);
-      const candidateB = clamp(b - learningRate * stepB, -3, 3);
-      if (objective(candidateA, candidateB) <= currentObjective) {
-        a = candidateA;
-        b = candidateB;
-        accepted = true;
-        break;
+  /** Newton's method on `a` and `b`, or on one of them when the other is held on a bound. The loss is convex: there is one minimum. */
+  const minimize = (startA, startB, { holdA = false, holdB = false } = {}) => {
+    let a = startA;
+    let b = startB;
+    for (let iteration = 0; iteration < 60; iteration += 1) {
+      let gradientA = 2 * regularization * (a - 1);
+      let gradientB = 2 * regularization * b;
+      let hessianAA = 2 * regularization;
+      let hessianAB = 0;
+      let hessianBB = 2 * regularization;
+      for (let index = 0; index < clean.length; index += 1) {
+        const prediction = sigmoid(a * x[index] + b);
+        const information = weights[index] * Math.max(1e-9, prediction * (1 - prediction));
+        const residual = prediction - y[index];
+        gradientA += weights[index] * residual * x[index];
+        gradientB += weights[index] * residual;
+        hessianAA += information * x[index] * x[index];
+        hessianAB += information * x[index];
+        hessianBB += information;
       }
-      learningRate /= 2;
+      if (holdA) { gradientA = 0; hessianAB = 0; }
+      if (holdB) { gradientB = 0; hessianAB = 0; }
+      const determinant = hessianAA * hessianBB - hessianAB * hessianAB;
+      if (!(Math.abs(determinant) > 1e-12)) break;
+      const newtonA = (hessianBB * gradientA - hessianAB * gradientB) / determinant;
+      const newtonB = (hessianAA * gradientB - hessianAB * gradientA) / determinant;
+      // At most 0.5 on `a` and 0.75 on `b`, in the same direction: cut one by one, they can point to where the loss grows, and the search stopped at its first step.
+      const excess = Math.max(1, Math.abs(newtonA) / 0.5, Math.abs(newtonB) / 0.75);
+      const [stepA, stepB] = [newtonA / excess, newtonB / excess];
+      const currentObjective = objective(a, b);
+      let learningRate = 1;
+      while (learningRate >= 1 / 64 && !(objective(a - learningRate * stepA, b - learningRate * stepB) <= currentObjective)) learningRate /= 2;
+      if (learningRate < 1 / 64) break;
+      a -= learningRate * stepA;
+      b -= learningRate * stepB;
+      if (learningRate * (Math.abs(stepA) + Math.abs(stepB)) < 1e-8) break;
     }
-    if (!accepted || Math.abs(learningRate * stepA) + Math.abs(learningRate * stepB) < 1e-8) break;
+    return [a, b];
+  };
+
+  let [a, b] = minimize(1, 0);
+  const [boundA, boundB] = [clamp(a, 0, 4), clamp(b, -3, 3)];
+  if (boundA !== a || boundB !== b) {
+    // Outside its bounds, the best allowed point is on one of them, where the other parameter has a best value of its own: cutting both would leave it beside.
+    const sides = [];
+    if (boundA !== a) sides.push([boundA, clamp(minimize(boundA, boundB, { holdA: true })[1], -3, 3)]);
+    if (boundB !== b) sides.push([clamp(minimize(boundA, boundB, { holdB: true })[0], 0, 4), boundB]);
+    [a, b] = sides.reduce((best, side) => (objective(...side) < objective(...best) ? side : best));
   }
 
   const strength = clean.length / (clean.length + 25);
@@ -126,23 +135,25 @@ export function fitPlattCalibrator(samples, { regularization = 8, minSamples = 2
   };
 }
 
+/** Edges of equal bins. `3 / 5` and not `3 * 0.2`, which gives 0.6000000000000001 and put a probability of 0.6 in the bin that ends there. */
+const binEdges = (bins, min, max) => Array.from({ length: bins + 1 }, (_, i) => (i === bins ? max : min + ((max - min) * i) / bins));
+/** A bin holds its lower edge and not its upper one, except the last. */
+const inBin = (edges, index, probability) => probability >= edges[index] && (index === edges.length - 2 ? probability <= edges[index + 1] : probability < edges[index + 1]);
+
 export function reliabilityBins(samples, { bins = 5, minProbability = 0, maxProbability = 1 } = {}) {
   const result = [];
-  const width = (maxProbability - minProbability) / bins;
+  const edges = binEdges(bins, minProbability, maxProbability);
   for (let index = 0; index < bins; index += 1) {
-    const lower = minProbability + index * width;
-    const upper = index === bins - 1 ? maxProbability : lower + width;
     const members = (samples || []).filter((sample) => Number.isFinite(sample?.probability) &&
-      (sample.outcome === 0 || sample.outcome === 1) &&
-      sample.probability >= lower && (index === bins - 1 ? sample.probability <= upper : sample.probability < upper));
+      (sample.outcome === 0 || sample.outcome === 1) && inBin(edges, index, sample.probability));
     const probabilities = members.map((sample) => sample.probability);
     const outcomes = members.map((sample) => sample.outcome);
     const meanPredicted = mean(probabilities);
     const observed = mean(outcomes);
     result.push({
       bin: index + 1,
-      lower: Number(lower.toFixed(3)),
-      upper: Number(upper.toFixed(3)),
+      lower: Number(edges[index].toFixed(3)),
+      upper: Number(edges[index + 1].toFixed(3)),
       n: members.length,
       mean_predicted: meanPredicted === null ? null : Number(meanPredicted.toFixed(4)),
       observed_frequency: observed === null ? null : Number(observed.toFixed(4)),
@@ -179,16 +190,15 @@ export function summarizeBinaryCalibration(samples, { bins = 5 } = {}) {
   const totalWeight = weights.reduce((sum, value) => sum + value, 0);
   let ece = 0;
   let mce = 0;
-  for (const bucket of curve) {
-    if (!bucket.n || bucket.gap === null) continue;
-    const bucketWeight = clean.reduce((sum, sample, index) => {
-      const p = sample.probability;
-      const inside = p >= bucket.lower && (bucket.bin === bins ? p <= bucket.upper : p < bucket.upper);
-      return inside ? sum + weights[index] : sum;
-    }, 0);
-    const contribution = bucketWeight / totalWeight * Math.abs(bucket.gap);
-    ece += contribution;
-    mce = Math.max(mce, Math.abs(bucket.gap));
+  // Each forecast counts in the bin where it is, with its own weight: the figures of the curve, rounded to be read, are not used again.
+  const edges = binEdges(bins, 0, 1);
+  for (let bin = 0; bin < bins; bin += 1) {
+    const members = clean.map((_, i) => i).filter((i) => inBin(edges, bin, probabilities[i]));
+    if (!members.length) continue;
+    const share = members.map((i) => weights[i]);
+    const gap = Math.abs(weightedMean(members.map((i) => outcomes[i] - probabilities[i]), share));
+    ece += share.reduce((sum, value) => sum + value, 0) / totalWeight * gap;
+    mce = Math.max(mce, gap);
   }
   return {
     n: clean.length,
