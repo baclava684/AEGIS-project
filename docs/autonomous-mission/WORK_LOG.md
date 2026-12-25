@@ -204,4 +204,4 @@
 - 02:36 GitHub refused to merge PR 197: conflict with 196, because of their crossed history. Joined again with `main` without a conflict here, the same files as the branch checked in full; put back in the queue. PR 198 joined the same way, and approved by the review.
 - 02:43 PR 197 merged.
 - 02:42 Every tab and folded part of 33 pages opened in French: nothing left to translate but the reports (ADR-021) and technical names. Tool: `open-all.mjs`.
-- 02:42 to 02:50 The command line tried for the first time as a user would: `aegis report` never showed anything, and the assistant did not understand "Airbus", nor "3 months", nor "without Airbus". Branch `improvement/frontend-assistant-names`.
+- 02:42 to 02:46 The command line tried for the first time as a user would: `aegis report` never showed anything, and the assistant did not understand "Airbus", nor "3 months", nor "without Airbus". Branch `improvement/frontend-assistant-names`.
