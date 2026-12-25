@@ -190,3 +190,29 @@ test('A portfolio opens with 1,000 to 100,000,000 euros and a name', (t) => {
   assert.equal(open({ name: 'n'.repeat(80) }).name.length, 80);
   for (const options of [{ initialCash: 999.99 }, { initialCash: 100_000_001 }, { initialCash: '5000' }, { initialCash: NaN }, { name: '  ' }, { name: 'n'.repeat(81) }, { name: 5 }]) assert.throws(() => open(options), { statusCode: 400 }, JSON.stringify(options));
 });
+
+test('The tax of a waiting purchase is counted in the cash it needs, never that of a sale', (t) => {
+  const db = start(t, [['MC.PA', 50, 7, 23]]);
+  db.exec("UPDATE companies SET isin = 'FR0000121014'");
+  send(db, DECIDED, 'MC.PA', 'buy', 100);
+  // 100 × 50.04 = 5,004 + 5.00 of fee + 0.40 % of tax, 20.02.
+  const day = play(db, SESSION[0], { 'MC.PA': [50, 50] });
+  assert.equal(day.cash, 94_970.98);
+  send(db, SESSION[0], 'MC.PA', 'buy', 10);
+  send(db, SESSION[0], 'MC.PA', 'sell', 60);
+  assert.deepEqual(portfolioView(db, openPortfolio(db), { now: evening(SESSION[0]) }).pending.map((o) => [o.side, o.purchase_tax_bps]), [['buy', 40], ['sell', 0]]);
+  // Sixty sold and ten bought in the same session: nothing was bought in the end, and no tax is due.
+  play(db, SESSION[1], { 'MC.PA': [50, 50] });
+  assert.deepEqual(db.prepare('SELECT side, quantity, tax FROM paper_fills ORDER BY rowid').all().map((row) => Object.values(row)), [['buy', 100, 20.02], ['sell', 60, 0], ['buy', 10, 0]]);
+});
+
+test('Reading the report shows a difference in the accounts, and suspends nothing: only the evening does', (t) => {
+  const db = start(t, [['A.PA', 50, 7, 23]]);
+  send(db, DECIDED, 'A.PA', 'buy', 10);
+  play(db, SESSION[0], { 'A.PA': [50, 50] });
+  db.exec('UPDATE paper_portfolios SET cash = cash + 1');
+  const report = portfolioReport(db, { now: evening(SESSION[0]) });
+  assert.deepEqual([report.reconciliation.ok, report.reconciliation.issues.map((issue) => issue.kind), openPortfolio(db).protection], [false, ['cash'], 'active']);
+  assert.equal(reconcile(db, { now: evening(SESSION[0]) }).ok, false);
+  assert.equal(openPortfolio(db).protection, 'suspended');
+});
