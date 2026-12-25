@@ -116,3 +116,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [181](https://github.com/baclava684/AEGIS-project/pull/181) | "Beats buy-and-hold" judged against chance | Merged into the branch of 180 by the account of the owner, not into `main` |
 | [182](https://github.com/baclava684/AEGIS-project/pull/182) | Registry: the verdict on the bands allows for stocks that move together | Open, waits for the owner |
 | [183](https://github.com/baclava684/AEGIS-project/pull/183) | Model: a layer gains weight when it does better than chance, and each result counts once | Open, waits for the owner |
+| [184](https://github.com/baclava684/AEGIS-project/pull/184) | Synchronising the notes freezes the application half as long | Open, waits for the owner |
