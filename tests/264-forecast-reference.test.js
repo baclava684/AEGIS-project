@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildMarketFeatures, projectForecastDistribution } from '../src/engine/forecasting.js';
+import { buildMarketFeatures, detectMarketRegime, modelExplanation, projectForecastDistribution } from '../src/engine/forecasting.js';
 import { FORECAST_HORIZON_DAYS } from '../src/engine/horizons.js';
 import { sessions } from './helpers/market-fixture.js';
 
@@ -57,4 +57,31 @@ test('Prices: one row a day, none of tomorrow, none without a value, the last 26
   const empty = measure([]);
   assert.deepEqual([empty.observations, empty.last_close, empty.last_age_days, empty.volatility.annualized, empty.volatility.measured, empty.quality.status, measure(null).observations], [0, null, null, 0.2, false, 'insufficient', 0]);
   for (const features of [empty, null, { last_close: 0 }, { last_close: -1 }]) assert.throws(() => projectForecastDistribution(features), /Invalid reference price/);
+});
+
+test('Regime: each threshold belongs to the side that the documentation gives', () => {
+  const regime = ({ volatility = 0.2, trend = 0, drawdown = 0, r2 = 0.5, returns = [], measured = true } = {}) => {
+    const seen = detectMarketRegime({ volatility: { annualized: volatility, measured }, trend: { annualized_return: trend, r_squared: r2 }, drawdown_from_peak: drawdown, returns });
+    return [seen.regime, seen.confidence];
+  };
+  assert.deepEqual([regime({ volatility: 0.38 }), regime({ volatility: 0.3799 }), regime({ drawdown: -0.2 }), regime({ drawdown: -0.1999 }), regime({ drawdown: null }), regime({ volatility: 0.6 })], [['stress', 0.88], ['neutre', 0.55], ['stress', 0.7], ['neutre', 0.55], ['neutre', 0.55], ['stress', 0.9]]);
+  assert.deepEqual([regime({ trend: 0.08 }), regime({ trend: 0.0799 }), regime({ trend: -0.08 }), regime({ trend: -0.0799 }), regime({ trend: 0.3, r2: null }), regime({ trend: 0.3, r2: 1 })], [['haussier', 0.7], ['neutre', 0.55], ['baissier', 0.7], ['neutre', 0.55], ['haussier', 0.5], ['haussier', 0.9]]);
+  for (const missing of [{ measured: false }, { trend: null }, { volatility: null }]) assert.deepEqual(regime(missing), ['indetermine', 0]);
+  // Returns of +x and −x in turn have a deviation of x: an annual volatility of x × √252. Entered at 38 %, left at 30 %.
+  const calm = (level, days) => Array.from({ length: days }, (_, i) => (i % 2 ? 1 : -1) * level / Math.sqrt(252));
+  const after = (...parts) => regime({ returns: parts.flat() })[0];
+  assert.deepEqual([after(calm(0.3801, 20)), after(calm(0.3799, 60)), after(calm(0.3801, 19)), after(calm(0.4, 40), calm(0.301, 60)), after(calm(0.4, 40), calm(0.299, 60)), after(calm(0.4, 40), calm(0.299, 60), calm(0.37, 60))], ['stress', 'neutre', 'neutre', 'stress', 'neutre', 'neutre']);
+});
+
+test('Explanation: it says the figures of the forecast', () => {
+  const reference = REFERENCE[1];
+  const features = buildMarketFeatures(quotesOf(reference), { now: NOW, ticker: 'AIR.PA' });
+  const project = (coverage, calibration) => projectForecastDistribution(features, { compositeScore: -0.6, signalCoverage: coverage, horizonDays: 30, calibration, now: NOW });
+  const [score, volatility, quality, calibration] = modelExplanation(project(0.4, calibrationOf(reference.options.calibration)), features);
+  assert.match(score, /^Composite score and layer coverage → log drift -?0\.\d{4}, P50 target 11\.\d+\.$/);
+  assert.match(volatility, new RegExp(`^Robust/EWMA volatility ${(features.volatility.annualized * 100).toFixed(1)}%; Student-t distribution with \\d+\\.\\d degrees`));
+  assert.match(quality, /\(attested\), 120 attested close\(s\) out of 120\.$/);
+  assert.equal(calibration, 'Rolling calibration on 80 attested outcome(s), weight 65%, interval scale 0.8.');
+  const bare = project(1, null);
+  assert.match(modelExplanation(bare, { volatility: { measured: false } }).join(' '), /^Composite score {2}→ .* Volatility not reliably measured, fallback assumption .* Data quality 0% \(undetermined\), 0 attested close\(s\) out of 0\. No usable attested historical calibration/);
 });
