@@ -1,3 +1,4 @@
+import { rollBack } from '../db/transaction.js';
 /**
  * Information réglementée des émetteurs — flux AMF « Info-financière » diffusé par la DILA
  * (plateforme Opendatasoft, API Explore v2.1, jeu `flux-amf-new-prod`).
@@ -166,7 +167,7 @@ export function persistRegulatoryPublications(db, items, { now = new Date().toIS
     }
     db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
+    rollBack(db);
     throw err;
   }
   return written;

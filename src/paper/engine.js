@@ -432,7 +432,7 @@ function processSession(db, pf, session, policy, at) {
       }
       db.exec('RELEASE paper_order');
     } catch (err) {
-      db.exec('ROLLBACK TO paper_order');
+      if (db.isTransaction) { db.exec('ROLLBACK TO paper_order'); }
       db.exec('RELEASE paper_order');
       const fresh = storedOrder(db, order.id);
       pf.cash = /** @type {{ cash: number }} */ (db.prepare('SELECT cash FROM paper_portfolios WHERE id = ?').get(pf.id)).cash;

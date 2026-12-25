@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { normalizeSecTimestamp } from '../ingestion/secMetadata.js';
+import { rollBack } from './transaction.js';
 
 const DAY=86400000;
 const fail=()=>{throw new Error('Invalid retention diagnostic parameters.');};
@@ -60,9 +61,9 @@ export function inspectRetention(db,{asOf=new Date().toISOString().slice(0,10),o
         'Free pages are reusable by SQLite, not a promise of reclaimed disk space; no VACUUM or checkpoint executed.',
         'No financial content, filer identity, contact or audit detail is included.'],
     };
-    db.exec('ROLLBACK');
+    rollBack(db);
     return result;
-  }catch(err){db.exec('ROLLBACK');throw err;}
+  }catch(err){rollBack(db);throw err;}
 }
 
 function size(filename) {
