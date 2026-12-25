@@ -149,3 +149,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [214](https://github.com/baclava684/AEGIS-project/pull/214) | Discord: a ticker with a digit is read whole, and a message only counts for the stock it names | Merged 11:51 (`2499032`), delivered |
 | [215](https://github.com/baclava684/AEGIS-project/pull/215) | Tests: the limits on a calculation count the processor, not the clock | Merged 12:01 (`64ebce1`) |
 | [216](https://github.com/baclava684/AEGIS-project/pull/216) | Discord page: each message says whether it counts, and why it does not | Merged 12:11 (`ec10f73`) |
+| [217](https://github.com/baclava684/AEGIS-project/pull/217) | State of the market: a source that has stopped no longer keeps it in crisis | Merged 12:21 (`bed50d3`) |
+| [218](https://github.com/baclava684/AEGIS-project/pull/218) | Notes of the accounts: readable amounts, one year of growth | Open, merged as soon as its checks are green |

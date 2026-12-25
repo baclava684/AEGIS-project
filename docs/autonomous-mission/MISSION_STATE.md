@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-seventh cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 216 are merged (`main` is at `ec10f73`); eight branches wait for their turn, one of them in review (see NEXT_ACTIONS). Next free numbers: test 283, ADR-053.
+Thirty-seventh cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 217 are merged (`main` is at `bed50d3`); PR 218 is open; `improvement/performance-rest-vault` goes first after it, then the others (see NEXT_ACTIONS). Next free numbers: test 284, ADR-053.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.
