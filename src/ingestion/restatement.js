@@ -51,3 +51,17 @@ export function persistRestatedHistory(db, ticker, history, { factor, on }, { no
   } });
   return { ...result, splits: applied };
 }
+
+/**
+ * A history loaded for the first time, or loaded again as a whole. The splits that took place before AEGIS wrote its first price of the stock are already in these prices, but
+ * not in the accounts published before them: they are recorded for that use alone (`earlier:`), and touch neither the simulated portfolio, nor the alerts, nor a forecast.
+ * @param {{ bars: Array<{ date: string, close: number }>, splits?: Array<{ date: string, ratio: number }>, provider?: string }} history
+ */
+export function persistWholeHistory(db, ticker, history, { now = new Date() } = {}) {
+  const at = now.toISOString();
+  const since = db.prepare("SELECT MIN(created) AS at FROM quotes_daily WHERE ticker = ? AND source NOT LIKE 'seed:%'").get(ticker)?.at?.slice(0, 10);
+  const earlier = (history.splits || []).filter((s) => s.ratio > 0 && s.ratio !== 1 && (since ? s.date < since : s.date <= at.slice(0, 10)));
+  return persistQuoteHistory(db, history.bars, { now, alsoWrite: () => {
+    for (const { date, ratio } of earlier) recordSplit(db, { ticker, date, ratio, source: `earlier:${history.provider || 'unknown'}`, at });
+  } });
+}

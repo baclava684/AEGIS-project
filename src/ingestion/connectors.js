@@ -17,7 +17,7 @@ import { webAddress } from './webAddress.js';
 import { staleSeries } from './staleSeries.js';
 import { isUsListing, visitFollowed } from './checkpoints.js';
 import { quotedInSubunit } from './currencyUnits.js';
-import { measureRestatement, persistRestatedHistory } from './restatement.js';
+import { measureRestatement, persistRestatedHistory, persistWholeHistory } from './restatement.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -910,7 +910,7 @@ export class IngestionService {
         reason = 'restated';
         history = await this.adapters[name](ticker, { range: '10y' });
       }
-      const result = restatement ? persistRestatedHistory(this.db, ticker, history, restatement) : persistQuoteHistory(this.db, history.bars);
+      const result = restatement ? persistRestatedHistory(this.db, ticker, history, restatement) : reason ? persistWholeHistory(this.db, ticker, history) : persistQuoteHistory(this.db, history.bars);
       if (restatement) this.logger.warn(`Past prices changed by the provider (${ticker})`, { job: 'ingest_quote_history', errorClass: 'transient', context: { ticker, splits: result.splits } });
       written += result.written;
       attested += result.attested;
