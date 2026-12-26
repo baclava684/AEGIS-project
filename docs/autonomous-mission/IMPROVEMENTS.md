@@ -196,3 +196,6 @@
 | Interface | The home page says what each followed stock did over the session and the week | Only the price before | 294 |
 | Integrations | An assistant connected through MCP sees why a tool refused, and which stock was not understood | Read with the official client | in the queue |
 | Interface | The first page and the page of a decision in plain words | "skill 0.002, 0.010 required" → "+0.2 % over the reference, +1 % needed" | in the queue |
+| Performance | A chart is forgotten with its page | Memory of the page after 231 pages: 7.7 MB and rising → 5.1 MB, steady | in the queue |
+| Research | A study of the accounts of companies cannot answer yet | Would see 0.038 to 0.049; usual effect 0.009 to 0.033; 30 GB not downloaded | in the queue |
+| Research | Calm stocks rise a little more often | Registered first: AUC 0.561, holds; probability worse than the average, not used | in the queue |

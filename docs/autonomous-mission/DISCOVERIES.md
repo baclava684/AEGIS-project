@@ -254,3 +254,5 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 ### 26 December, 14:00
 
 - **Model Context Protocol, official TypeScript client 1.32.3**: used as a real client, not added to the project. Adopted from its specification: refusals of a tool in the result (`isError`), the negotiation of the version. Not adopted: several requests in one message (version 2025-03-26); which clients send some was not checked.
+- **Zhang, Guo and Cao (2020), "Information Coefficient as a Performance Measure of Stock Selection Models"**, [arXiv:2010.08601](https://arxiv.org/abs/2010.08601), table 5: average information coefficient of signals drawn from accounts, 1978-2009, 1,000 to 3,000 American stocks: 0.009 to 0.033, varying by 0.09 to 0.13 from one period to the next. Used to judge whether a study could see such an effect here: no.
+- Search tools used for the paper: Firecrawl (2 credits for the search, one page read).

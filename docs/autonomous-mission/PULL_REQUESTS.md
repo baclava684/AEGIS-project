@@ -228,3 +228,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [293](https://github.com/baclava684/AEGIS-project/pull/293) | What AEGIS does today, in the README | Merged 13:52 (`395b995`) |
 | [294](https://github.com/baclava684/AEGIS-project/pull/294) | The home page says what each followed stock did over the session and the week | Merged 14:02 (`3071fe3`) |
 | [295](https://github.com/baclava684/AEGIS-project/pull/295) | The GARCH fit does not depend on the units of the returns | Merged 14:12 (`1feb9ef`), after an independent review |
+| [296](https://github.com/baclava684/AEGIS-project/pull/296) | WebKit has time to finish its pages | Merged 14:21 (`b3d3f80`) |
+| [297](https://github.com/baclava684/AEGIS-project/pull/297) | The page of a company says what its price did | Merged 14:31 (`0e4aa90`) |
