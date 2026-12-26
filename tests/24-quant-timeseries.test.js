@@ -227,6 +227,19 @@ test('fitGarch : contraintes, persistance et prévision de volatilité', () => {
   assert.throws(() => fitGarch([0.01, -0.02, 0.03], 5), RangeError);
 });
 
+test('fitGarch: the best likelihood, where one search stopped 18 points away', () => {
+  // Reference: scipy 1.18.1, seven searches of 9,000 steps on the same likelihood (26 December 2026).
+  const rand = mulberry32(43); const returns = []; let variance = 0.0004;
+  for (let t = 0; t < 500; t += 1) {
+    const z = Array.from({ length: 6 }, rand).reduce((a, b) => a + b, -3) / Math.sqrt(0.5);
+    variance = 2e-4 + 0.35 * (t ? returns[t - 1] ** 2 : variance) + 0.1 * variance;
+    returns.push(Math.sqrt(variance) * z * (rand() < 0.03 ? 5 : 1));
+  }
+  const fit = fitGarch(returns);
+  assert.ok(Math.abs((fit.aic - 8) / 2 - -1138.7653852866) < 1e-4, `${(fit.aic - 8) / 2}`);
+  assert.ok(Math.abs(fit.alpha - 0.39498) < 1e-3 && Math.abs(fit.beta - 0.02358) < 1e-3 && Math.abs(fit.omega - 4.32541e-4) < 1e-6);
+});
+
 test('fitMarkovRegime : EM à 2 régimes, reétiquetage par vol et transition stochastique', () => {
   const rand = mulberry32(11);
   const returns = [];
@@ -251,6 +264,11 @@ test('fitMarkovRegime : EM à 2 régimes, reétiquetage par vol et transition st
   }
   assert.ok(result.expected_durations.every((value) => value >= 1));
   assert.equal(result.smoothed_probabilities.length, returns.length);
+  // Reference: statsmodels 0.15.0 (MarkovRegression, switching variance), and a backward pass written apart. Smoothed: the whole series is used, not only the days before.
+  assert.ok(Math.abs(result.llf - 1784.6168) < Math.log(2), 'the two only differ by the first day'); [0.0050015, 0.0305408].forEach((vol, regime) => assert.ok(Math.abs(result.regime_vols[regime] - vol) < 1e-5));
+  for (const [day, smoothed, filtered] of [[41, 0.9643, 0.3412], [80, 0.1749, 0.9024], [240, 0.1830, 0.9053], [360, 0.0555, 0.7146]]) { assert.ok(Math.abs(result.smoothed_probabilities[day].regime_1 - smoothed) < 1e-3, `${day}`); assert.ok(Math.abs(result.filtered_probabilities[day].regime_1 - filtered) < 1e-3, `${day}`); }
+  assert.deepEqual(result.smoothed_probabilities.at(-1), result.filtered_probabilities.at(-1));
+  const shock = returns.slice(); shock[300] = 3; for (const row of fitMarkovRegime(shock, 2, true).filtered_probabilities) assert.ok(Math.abs(row.regime_0 + row.regime_1 - 1) < 1e-9, 'one enormous move does not empty the days after it');
   for (const row of result.smoothed_probabilities) {
     const total = row.regime_0 + row.regime_1;
     assert.ok(Math.abs(total - 1) < 1e-9);
