@@ -33,6 +33,7 @@ import { withLastClose } from './yahooLastClose.js';
 import { assessHistory, parseYahooSplits, yahooSessionDate } from './historyQuality.js';
 import { buildUniverse, discoverParisIssuers, validateYahooSymbol } from './universe.js';
 import { fetchFollowedEsef } from './esefFollowed.js';
+import { fetchFollowedFrenchReports } from './frenchReports.js';
 import { lookupLeiByIsin, mapIsinsToFigi } from './identifiers.js';
 import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from './checkpoints.js';
 import { FAILURES_IN_A_ROW, fetchGdeltNews } from './gdelt.js';
@@ -800,6 +801,10 @@ export function createLiveAdapters({ db, config, fetchImpl: rawFetch = fetch, re
       const url = `${String(config.ecbDataApiUrl).replace(/\/$/, '')}/EXR/D.${currencies.join('+')}.EUR.SP00.A?lastNObservations=1&format=csvdata`;
       // Latence BCE observée de 0,6 à plus de 8 s : délai propre plus long que le délai général.
       return parseEcbExrCsv(await fetchText(url, { fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000), headers: { Accept: 'text/csv' } }));
+    },
+    fundamentals_dila: () => {
+      if (!config.amfInfoFinanciereUrl) throw new Error('Info-financière source not configured (AMF_INFO_FINANCIERE_URL).');
+      return fetchFollowedFrenchReports({ db, baseUrl: config.amfInfoFinanciereUrl, fetchImpl, timeoutMs: Math.max(timeoutMs, 20_000) });
     },
     fundamentals_esef: () => fetchFollowedEsef({ db, fetchImpl, timeoutMs }),
     // Univers coté à Paris : émetteurs publiant de l'information réglementée (AMF), symbole validé sur Yahoo.

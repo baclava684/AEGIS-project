@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import zlib from 'node:zlib';
 import { isValidCivilDate } from '../engine/marketQuotes.js';
 import { latestYearlyFile } from './yearlyFile.js';
+import { zipEntries } from './zip.js';
 
 /**
  * Catalogue public des déclarations financières de la Chambre des représentants US (STOCK Act).
@@ -24,66 +24,15 @@ export function houseCatalogUrl(year) {
 }
 
 /**
- * Extraction ZIP minimale en pur Node.js (`node:zlib`) — zéro dépendance externe.
- * Lit le Central Directory pour localiser l'unique entrée XML attendue, avec garde-fous
- * stricts contre les bombes de décompression et la traversée de chemin.
+ * L'unique entrée XML attendue de l'archive, avec garde-fous stricts contre les bombes de
+ * décompression et la traversée de chemin (`zip.js`).
  */
 export function extractXmlFromZip(zipBuffer, { maxOutputBytes = MAX_XML_BYTES } = {}) {
   const buf = Buffer.isBuffer(zipBuffer) ? zipBuffer : Buffer.from(zipBuffer);
   if (buf.length < 22) throw new Error('Truncated House Clerk ZIP archive.');
 
-  // Recherche du marqueur End of Central Directory (0x06054b50) depuis la fin (commentaire ≤ 65535 octets).
-  const minOffset = Math.max(0, buf.length - 65_557);
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= minOffset; i -= 1) {
-    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  }
-  if (eocd === -1) throw new Error('Invalid House Clerk ZIP archive (EOCD missing).');
-
-  const entryCount = buf.readUInt16LE(eocd + 10);
-  const cdOffset = buf.readUInt32LE(eocd + 16);
-  if (entryCount === 0 || entryCount > 50 || cdOffset >= buf.length) {
-    throw new Error('Suspicious House Clerk ZIP archive.');
-  }
-
-  let cursor = cdOffset;
-  for (let i = 0; i < entryCount; i += 1) {
-    if (cursor + 46 > buf.length || buf.readUInt32LE(cursor) !== 0x02014b50) {
-      throw new Error('Invalid ZIP Central Directory entry.');
-    }
-    const method = buf.readUInt16LE(cursor + 10);
-    const compSize = buf.readUInt32LE(cursor + 20);
-    const uncompSize = buf.readUInt32LE(cursor + 24);
-    const nameLen = buf.readUInt16LE(cursor + 28);
-    const extraLen = buf.readUInt16LE(cursor + 30);
-    const commentLen = buf.readUInt16LE(cursor + 32);
-    const localOffset = buf.readUInt32LE(cursor + 42);
-    const name = buf.subarray(cursor + 46, cursor + 46 + nameLen).toString('utf8');
-    cursor += 46 + nameLen + extraLen + commentLen;
-
-    if (!/^[A-Za-z0-9_.-]+\.xml$/i.test(name) || name.includes('..')) continue;
-    if (uncompSize > maxOutputBytes || compSize > MAX_ZIP_BYTES) {
-      throw new Error('House Clerk XML too large.');
-    }
-    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) {
-      throw new Error('Invalid ZIP local header.');
-    }
-    const localNameLen = buf.readUInt16LE(localOffset + 26);
-    const localExtraLen = buf.readUInt16LE(localOffset + 28);
-    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
-    const compressed = buf.subarray(dataStart, dataStart + compSize);
-    if (compressed.length !== compSize) throw new Error('Truncated ZIP data.');
-
-    if (method === 0) {
-      if (compressed.length > maxOutputBytes) throw new Error('House Clerk XML too large.');
-      return compressed.toString('utf8');
-    }
-    if (method === 8) {
-      const inflated = zlib.inflateRawSync(compressed, { maxOutputLength: maxOutputBytes });
-      return inflated.toString('utf8');
-    }
-    throw new Error(`Unsupported ZIP compression method (${method}).`);
-  }
+  const xml = zipEntries(buf, { label: 'House Clerk', maxEntries: 50 }).find(({ name }) => /^[A-Za-z0-9_.-]+\.xml$/i.test(name) && !name.includes('..'));
+  if (xml) return xml.read(maxOutputBytes).toString('utf8');
   throw new Error('No XML file found in the House Clerk archive.');
 }
 

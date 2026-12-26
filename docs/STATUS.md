@@ -33,7 +33,7 @@ It contains no number of tests, pages or endpoints: they change with every merge
 
 | Area | What is missing |
 |---|---|
-| Fundamentals module | Often unavailable: few dated financial statements. The free ESEF source covers annual figures only |
+| Fundamentals module | Annual figures only, for the companies that file their report in France (official archive, ADR-054), or elsewhere in Europe when filings.xbrl.org answers |
 | Sentiment module | The sample of articles is often too small to conclude |
 | US insiders (SEC Form 4) | Needs `SEC_CONTACT_EMAIL`. Recent filings only; amendments (4/A) are identified but not merged |
 | French and EU insiders | No collector |

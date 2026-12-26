@@ -3,6 +3,7 @@ import { recordProviderCall } from './providerMetrics.js';
 /** Sources whose connector keeps no count of its calls. The others do it themselves (`httpCache.js`, `extraAdapters.js`, `secFacts.js`…) and must not be counted twice. */
 const UNCOUNTED = Object.freeze({
   'www.info-financiere.gouv.fr': 'amf_info_financiere',
+  'fr.ftp.opendatasoft.com': 'amf_info_financiere', // where that archive keeps its files
   'api.frankfurter.dev': 'frankfurter',
   'api.frankfurter.app': 'frankfurter',
   'api.gleif.org': 'gleif',

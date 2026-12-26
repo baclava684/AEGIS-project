@@ -25,7 +25,8 @@ globalThis.fetch = async (input, init) => {
   } catch (err) { call.error = err.cause?.code || err.name; throw err; }
 };
 const { createAppContext } = await import('../src/app.js');
-const { fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
+const { fetchBytesCapped, fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
+const { accountsOfReport, annualReports, frenchReportsUrl, MAX_FILE_BYTES, reportsToRead } = await import('../src/ingestion/frenchReports.js');
 const { fetchText } = await import('../src/ingestion/live.js');
 const { fetchMacroSeries, MACRO_SERIES } = await import('../src/ingestion/macroSeries.js');
 const { staleSeries } = await import('../src/ingestion/staleSeries.js');
@@ -40,6 +41,18 @@ ctx.db.exec("UPDATE companies SET watchlist = 0 WHERE ticker NOT IN ('MC.PA', 'T
 const history = (provider) => async () => {
   const { items, failed } = await fetchMacroSeries({ fetchText, series: MACRO_SERIES.filter((s) => s.provider === provider) });
   return { items, failed: [...failed, ...staleSeries(items).map(({ series, period }) => `${series} (no value since ${period})`)] };
+};
+/** The last accounts of a few companies, large and small, as AEGIS reads them: their figures are printed, to be compared with the reports. */
+const REPORTS = (process.env.AEGIS_CHECK_REPORTS || 'MC.PA IOG4E947OATN0KJYSD45, TFF.PA 969500N6BAT2PU986341').split(',').map((one) => one.trim().split(/\s+/)); const accounts = [];
+const frenchReports = async () => {
+  const failed = []; const ms = (from) => Math.round(performance.now() - from); const line = (values) => `| ${values.map((value) => value ?? '—').join(' | ')} |`;
+  for (const [ticker, lei] of REPORTS) {
+    const [latest] = reportsToRead(annualReports(await fetchText(frenchReportsUrl('https://www.info-financiere.gouv.fr/api/explore/v2.1', lei), { timeoutMs: 30_000 }), lei), () => null); if (!latest) { failed.push(`${ticker} (no report)`); continue; }
+    let started = performance.now(); let file; try { file = await fetchBytesCapped(latest.document_url, { timeoutMs: 180_000, maxBytes: MAX_FILE_BYTES }); } catch (err) { failed.push(`${ticker} (${err.message}: ${latest.document_url})`); continue; } const received = ms(started); started = performance.now();
+    let rows = []; let why = 'no figure'; try { rows = accountsOfReport(file, { ticker, lei, since: latest.published_date, id: latest.id }); } catch (err) { why = err.message; } if (!rows.length) failed.push(`${ticker} (${why}: ${latest.document_url}, ${(file.length / 1e6).toFixed(1)} MB)`);
+    for (const row of rows) accounts.push(line([ticker, latest.published_date, `${(file.length / 1e6).toFixed(1)} MB, ${received} + ${ms(started)} ms`, row.period, row.source.split(':')[2], row.revenue, row.eps, row.ebit_margin_pct, row.fcf, row.net_debt]));
+  }
+  return { items: accounts, failed };
 };
 const collectors = Object.fromEntries(Object.entries({
   'ecb rates, yields, inflation': () => ingestion.fetchEcbMacro(),
@@ -58,6 +71,7 @@ const collectors = Object.fromEntries(Object.entries({
   'yahoo prices (one stock)': async () => { const { written, failed } = await ingestion.fetchQuoteHistory({ tickers: ['MC.PA'] }); return { written, failed }; },
   'yahoo dividends': () => ingestion.fetchDividends(),
   'company reports (filings.xbrl.org)': async () => ({ items: await fetchEsefFundamentals({ lei: 'IOG4E947OATN0KJYSD45', ticker: 'MC.PA', maxFilings: 1 }) }),
+  'company reports (info-financiere.gouv.fr)': frenchReports,
   gdelt: () => ingestion.fetchGdelt(),
   'amf, directors and officers': () => ingestion.fetchAmfBdif(),
   'hatvp (france)': () => ingestion.fetchPolitical(),
@@ -68,6 +82,7 @@ let outcomes;
 try { outcomes = await probeSources(collectors); } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 const lines = ['| Source | State | Collected | Failed |', '|---|---|---:|---|',
   ...outcomes.map(({ name, state, collected, failed }) => `| ${name} | ${state} | ${collected} | ${failed.join(', ') || '—'} |`)];
+if (accounts.length) lines.push('', '| Accounts | Published | Read | Year | Currency | Revenue | EPS | Operating margin % | Free cash flow | Net debt |', '|---|---|---|---|---|---:|---:|---:|---:|---:|', ...accounts);
 const changed = outcomes.filter(({ state }) => state === 'changed');
 if (changed.length) lines.push('', `${changed.length} source(s) changed: they answer, and AEGIS cannot use all of the answer. See the addresses below, then the connector.`);
 // An outage repeated week after week is a refusal: the answers tell one from the other.

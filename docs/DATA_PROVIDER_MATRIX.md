@@ -47,7 +47,8 @@ test per provider, no secret returned). This document gives its observed state.
 |---|---|---|---|
 | Yahoo chart (history) | 10 years of daily bars, dividends | Integrated (`quotes_history`, job 18:45) | **Yes**: 20,479 trading sessions |
 | ECB / Eurostat / OECD (series) | €STR, deposit rate, 2/10-year curve, HICP, unemployment, leading indicators | Integrated (`macro_series`, outside the score) | **Yes**: 15,566 observations |
-| filings.xbrl.org (ESEF) | Annual IFRS fundamentals | Integrated (`fundamentals_esef`, job 07:10, at most 6 filings per run) | **Partial**: L'Oréal, TotalEnergies, LVMH, then the host was cut off from the cloud |
+| info-financiere.gouv.fr (DILA) | Annual IFRS fundamentals of the companies that file in France, from their tagged reports | Integrated (`fundamentals_dila`, job 07:10, at most 6 reports per run, [ADR-054](adr/054-accounts-from-the-french-archive.md)) | **Yes**, 2026-12-26: 19 companies of 20 |
+| filings.xbrl.org (ESEF) | The same, for the companies that file elsewhere | Integrated (`fundamentals_esef`, same job, at most 6 filings per run) | **Partial**: L'Oréal, TotalEnergies, LVMH, then the host was cut off from the cloud |
 | GLEIF / OpenFIGI | LEI, FIGI | Integrated (`reference_identifiers`, weekly) | **Yes**: 8/8 |
 | AMF, ECB feeds | Regulatory and institutional news | Default of `NEWS_RSS_1/2` | **Yes** (AMF occasionally under maintenance) |
 | GDELT DOC 2.0 | Worldwide press per company | Integrated (`news_gdelt`) | **No**: cut off by the cloud network |
