@@ -344,7 +344,9 @@ function resultForStore(evaluation) {
 /** Tests on all the candidates together. The SPA test is reported next to the Reality Check, never used to accept or reject (ADR-040). */
 function familyTests(completed, seed) {
   const none = { pbo: null, realityCheck: null, spa: null }; if (completed.length < 2) return none;
-  const { dates, matrix } = alignSeries(completed.map((item) => dailyLongShortReturns(item.evaluation.predictions))); if (dates.length < 8) return none;
+  // Per day of the horizon: returns of ten days are about ten times larger, and their noise hid the effect of a candidate that looks one day ahead.
+  const perDay = ({ evaluation, horizon }) => dailyLongShortReturns(evaluation.predictions).map((row) => ({ ...row, value: row.value / horizon }));
+  const { dates, matrix } = alignSeries(completed.map(perDay)); if (dates.length < 8) return none;
   // Blocks at least twice as long as the returns: shorter ones break the link between neighbours that share most of their days.
   const options = { blockLength: Math.max(5, 2 * Math.max(...completed.map((item) => item.horizon))), iterations: 1000, seed };
   const attempt = (test) => { try { return test(); } catch (error) { return { error: String(error.message || error) }; } };
@@ -565,7 +567,8 @@ export class DiscoveryEngine {
         try { artifact = JSON.parse(fs.readFileSync(artifactFile, 'utf8')); } catch { artifact = null; }
       }
       const stored = experiment.metrics || {};
-      return {
+      // The validation needs the forecasts, which are in the file: without it, the candidate is evaluated again.
+      if (artifact || stage !== 'independent') return {
         candidate,
         experimentId: experiment.id,
         status: experiment.status,
@@ -765,8 +768,8 @@ export class DiscoveryEngine {
     const trialSharpes = [];
     for (const experiment of experiments) {
       const candidates = [
+        // Not the Sharpe of the portfolio, which was read when this one was missing: it is annualised, some sixteen times larger.
         experiment.objectives?.long_short_sharpe,
-        experiment.objectives?.portfolio_sharpe,
         experiment.metrics?.objectives?.long_short_sharpe,
         experiment.metrics?.metrics?.quantile_long_short_sharpe,
       ];
@@ -831,6 +834,7 @@ export class DiscoveryEngine {
         q_value: qValue,
         fdr_method: validationConfig.fdrMethod,
         checks,
+        window_too_short: metrics.window_too_short === true,
         pbo: pbo ? { pbo: pbo.pbo, combinations: pbo.combinations, interpretation: pbo.interpretation } : null,
         reality_check: realityCheck ? { p_value: realityCheck.p_value, significant_at_95: realityCheck.significant_at_95 } : null,
         superior_predictive_ability: spa ? { p_value: spa.p_value ?? null, informative_only: true } : null,
@@ -1079,6 +1083,7 @@ export class DiscoveryEngine {
           decision: item.validation?.decision || null,
           q_value: item.fdr?.q_value ?? null,
           checks: item.validation?.checks || null,
+          window_too_short: item.validation?.window_too_short ?? false,
           rank_ic: item.evaluation?.metrics.rank_ic ?? null,
           p_value: item.evaluation?.metrics.p_value ?? null,
           portfolio_sharpe: item.evaluation?.objectives.portfolio_sharpe ?? null,

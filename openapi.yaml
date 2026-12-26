@@ -2207,6 +2207,7 @@ paths:
   /api/v1/data/export:
     get:
       summary: Export a local dataset as CSV (protected against formula injection) or JSON
+      description: The latest rows first, 20,000 at most. Beyond that, the prices of all the stocks stop at the end of a session.
       parameters:
         - { name: dataset, in: query, schema: { type: string, enum: [quotes, dividends, earnings, macro, news], default: quotes } }
         - { name: format, in: query, schema: { type: string, enum: [csv, excel, json], default: csv }, description: "excel: semicolon, decimal comma, UTF-8 BOM" }

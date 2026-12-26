@@ -10,6 +10,8 @@ import { sha256 } from '../vault/managedNote.js';
 const YIELD_MS = 12;
 /** Through the REST API of Obsidian, every note is a request: the notes are then read less often. */
 const REST_EVERY_MS = 6 * 60 * 60_000;
+/** What concerns one file only: a symbolic link (refused, it may lead outside), a file without the right to read it, a folder named like a note. The others can still be read. */
+const ONE_FILE_ONLY = new Set(['VAULT_PATH_ESCAPE', 'EACCES', 'EPERM', 'EISDIR', 'ELOOP']);
 
 class Pass {
   constructor(store, origin) {
@@ -38,6 +40,9 @@ export class KnowledgeIndexer {
   /** @param {{ db: object, vault: object, store: import('./store.js').KnowledgeStore, now?: () => number }} parts */
   constructor({ db, vault, store, now = Date.now }) { Object.assign(this, { db, vault, store, now }); this.lastYield = 0; this.notesReadAt = -Infinity; }
 
+  /** Starts again from nothing: the notes too, however recently they were read. */
+  reset() { this.store.reset(); this.notesReadAt = -Infinity; }
+
   /** The interface stays responsive during a long pass. */
   async #breathe() {
     if (performance.now() - this.lastYield < YIELD_MS) return;
@@ -62,16 +67,23 @@ export class KnowledgeIndexer {
     const files = (await storage.list({ excludeDirs: [...SKIPPED_FOLDERS] })).filter((rel) => rel.endsWith('.md') && !rel.endsWith('/_Index.md')); // a list of links
     const pass = new Pass(this.store, 'notes');
     const parts = Map.groupBy(pass.known.values(), (doc) => doc.id.replace(/#personal$/, ''));
+    let unread = 0;
     for (const rel of files) {
       if (this.now() > deadline) return { ...pass.counts, incomplete: true };
-      const stamp = await storage.signature?.(rel) ?? null;
       const before = parts.get(`note:${rel}`);
-      if (stamp && before?.every((doc) => doc.stamp === stamp)) { for (const doc of before) pass.seen.add(doc.id); pass.counts.unchanged += before.length; continue; }
-      const content = await storage.read(rel);
-      if (content !== null) for (const doc of noteDocuments(rel, content)) pass.apply({ ...doc, stamp });
+      const keep = () => { for (const doc of before ?? []) pass.seen.add(doc.id); pass.counts.unchanged += before?.length ?? 0; };
+      try {
+        const stamp = await storage.signature?.(rel) ?? null;
+        if (stamp && before?.every((doc) => doc.stamp === stamp)) { keep(); continue; }
+        const content = await storage.read(rel);
+        if (content !== null) for (const doc of noteDocuments(rel, content)) pass.apply({ ...doc, stamp });
+      } catch (err) {
+        if (!ONE_FILE_ONLY.has(err.code)) throw err;
+        keep(); unread += 1;
+      }
       await this.#breathe();
     }
-    const counts = pass.finish();
+    const counts = unread ? { ...pass.finish(), unread } : pass.finish();
     this.notesReadAt = this.now();
     return counts;
   }
@@ -89,7 +101,7 @@ export class KnowledgeIndexer {
       }
     } catch (err) {
       if (!isDamaged(err)) throw err;
-      this.store.reset();
+      this.reset();
       return { changed: 0, complete: false, rebuilt: true, origins: {} };
     }
     const all = Object.values(origins);

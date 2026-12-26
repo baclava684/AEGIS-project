@@ -85,6 +85,8 @@ export function constrainWeights(rawWeights, {
 /**
  * Convertit des scores en poids cibles alignés sur `dates`.
  * `scoresBySymbol` : Map/objet symbole → tableau de scores aligné sur dates.
+ * `isAbsent(symbol, index)`: not quoted that day. A stock held then keeps its last score: it was sold the
+ * day after and bought back, which cost 28 times more on a stock absent one day in ten.
  */
 export function scoresToTargetWeights(scoresBySymbol, dates, {
   mode = 'top_k',
@@ -95,18 +97,25 @@ export function scoresToTargetWeights(scoresBySymbol, dates, {
   grossLeverage = 1,
   positiveScoresOnly = false,
   rebalanceEvery = 1,
+  isAbsent = () => false,
 } = {}) {
   const scoreEntries = scoresBySymbol instanceof Map ? [...scoresBySymbol.entries()] : Object.entries(scoresBySymbol || {});
   const symbols = scoreEntries.map(([symbol]) => symbol).sort();
   const scoreMap = new Map(scoreEntries.map(([symbol, values]) => [symbol, values]));
   const target = new Map(symbols.map((symbol) => [symbol, new Array(dates.length).fill(0)]));
   let previous = Object.fromEntries(symbols.map((symbol) => [symbol, 0]));
+  const lastScore = new Map();
+  const scoreOn = (symbol, index) => {
+    const score = scoreMap.get(symbol)?.[index];
+    if (Number.isFinite(score)) lastScore.set(symbol, score);
+    return !Number.isFinite(score) && previous[symbol] !== 0 && isAbsent(symbol, index) ? lastScore.get(symbol) : score;
+  };
   for (let index = 0; index < dates.length; index += 1) {
     if (index % rebalanceEvery !== 0) {
       for (const symbol of symbols) target.get(symbol)[index] = previous[symbol];
       continue;
     }
-    const values = symbols.map((symbol) => ({ symbol, score: scoreMap.get(symbol)?.[index] }));
+    const values = symbols.map((symbol) => ({ symbol, score: scoreOn(symbol, index) }));
     const finite = values.filter((item) => Number.isFinite(item.score));
     let weights = Object.fromEntries(symbols.map((symbol) => [symbol, 0]));
     if (finite.length) {

@@ -139,6 +139,8 @@ the naive implementations (max gap < 1e-9, no shift in `null`).
 - **Days of the market**: those on which at least half of the stocks alive that day are quoted. The days shared by *all* the stocks were used before 26/12/2026: one stock that had stopped, or
   arrived late, took them away, and every candidate was rejected without a word (527 stocks of Paris over ten years share no day at all).
 - A stock that is not quoted keeps its last price and its place; it is neither bought nor sold. A delisting is therefore neither a loss nor a gain.
+- Every row of a test gets a forecast, also when its result will never be known: a stock without one was sold some days before its last quote, as if its end were known. A stock held
+  and absent for a day keeps its last score.
 - `long_short` really sells short. Its sales were wiped out before, and only its purchases were measured.
 - Equal scores share the places. The constant forecast, the reference of the study, bought the first names of the alphabet before.
 - The reference "equal weight, buy and hold" is bought once. It was put back to equal weights every day before, without any cost.

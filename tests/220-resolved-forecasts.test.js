@@ -84,6 +84,10 @@ test('Latest decision of each stock: by date, then by hour, then the last one wr
   const { db } = base(t);
   db.exec('PRAGMA foreign_keys = OFF');
   const add = (id, ticker, asOf, created) => insert(db, 'decision_records', { id, ticker, as_of: asOf, created, state: 'elevated_uncertainty', input_hash: id, record_json: '{}' });
+  // Only what is followed or held has a decision of the day: the last one of the others stayed on the page.
+  for (const [ticker, followed] of [['A', 1], ['B', 1], ['C', 0], ['HELD', 0]]) insert(db, 'companies', { id: ticker, ticker, name: ticker, sector: 'x', country: 'FR', currency: 'EUR', watchlist: followed, source: 'x', created: 'x', updated: 'x' });
+  insert(db, 'paper_portfolios', { id: 'p', name: 'x', initial_cash: 1, cash: 1, peak_equity: 1, start_date: '2026-01-01', created: 'x', updated: 'x' }); insert(db, 'paper_positions', { portfolio_id: 'p', ticker: 'HELD', quantity: 1, cost_basis: 1, updated: 'x' }); add('6', 'C', '2026-03-03', '08'); add('7', 'HELD', '2026-03-03', '08');
   add('1', 'A', '2026-03-02', '08'); add('2', 'A', '2026-03-03', '08'); add('3', 'A', '2026-03-03', '09'); add('4', 'A', '2026-03-01', '10'); add('5', 'B', '2026-01-01', '08');
-  assert.deepEqual(db.prepare(`SELECT d.id FROM ${LATEST_DECISIONS} ORDER BY d.id`).all().map((row) => row.id), ['3', '5']);
+  assert.deepEqual(db.prepare(`SELECT d.id FROM ${LATEST_DECISIONS} ORDER BY d.id`).all().map((row) => row.id), ['3', '5', '7']);
+  db.exec("UPDATE paper_portfolios SET archived_at = 'x'"); assert.deepEqual(db.prepare(`SELECT d.id FROM ${LATEST_DECISIONS} ORDER BY d.id`).all().map((row) => row.id), ['3', '5']);
 });

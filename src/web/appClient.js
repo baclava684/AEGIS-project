@@ -1642,7 +1642,8 @@
     ]);
     const candleOpts = { sma20: true, sma50: false, rsi: false };
     const c = data.company;
-    const fc = data.forecasts[0] || null;
+    const published = data.forecasts[0] || null; const shares = published?.shares_since ?? 1;
+    const fc = published && shares !== 1 ? { ...published, ...Object.fromEntries(['p10', 'p50', 'p90', 'reference_price'].map((key) => [key, published[key] / shares])) } : published;
     const missingLayers = parseJson(fc?.missing_layers_json, []).filter((layer) => layer !== 'secteur'); // withdrawn for every stock (ADR-013)
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
@@ -1671,6 +1672,7 @@
           <div class="c-card">
             <div class="c-card__label">${t('company.historyTitle')} <span class="t-accent">${fc ? t('company.horizon', { h: esc(fc.horizon) }) : ''}</span></div>
             ${renderChartShell(data.quotes, fc)}
+            <div><a href="/api/v1/data/export?dataset=quotes&amp;ticker=${encodeURIComponent(c.ticker)}&amp;format=csv" class="c-btn c-btn--ghost c-btn--sm" download="aegis-quotes-${esc(c.ticker)}.csv">${t('company.exportHistory')}</a></div>
             <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid var(--line-subtle);">
               <div><div class="t-micro">${t('company.dividendStatus', { status: dividendStatus(div?.status) })}</div><div class="t-num">${div ? `${perShare(div.amount)} ${esc(div.currency)}` : t('common.missing')}</div></div>
               <div><div class="t-micro">${t('company.announceDate')}</div><div class="t-num">${dateFr(div?.announce_date) || t('common.missing')}</div></div>
@@ -1688,6 +1690,7 @@
                   <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
                   <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
+                ${shares === 1 ? '' : `<div class="t-micro" id="forecast-split">${t('company.beforeSplit', { n: fmt(shares, Number.isInteger(shares) ? 0 : 4) })}</div>`}
                 ${reviewReasons(fc).length ? `<div class="t-micro">${t('company.reviewWhy', { list: reviewReasons(fc).join(', ') })}</div>` : ''}
                 ${missingLayers.length ? `<div class="t-micro">${t('company.withoutLayers', { list: missingLayers.map((layer) => storedLabel(layer)).join(', ') })}</div>` : ''}
                 <div style="font-size:13px;color:var(--text-mid);">${invs.map((i) => `<div>• <strong>${t('company.invalidation')}</strong> ${esc(storedSentence(i.condition))}</div>`).join('')}</div>

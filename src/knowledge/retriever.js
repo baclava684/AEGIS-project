@@ -10,10 +10,23 @@ export const KINDS = Object.freeze(['news', 'disclosure', 'report', 'journal', '
 const EMPTY_WORDS = new Set(('a an and are as at be by did do does for from has have how in is it its of on or that the their this to was were what when which who why will with '
   + 'au aux avec ce ces cette dans de des du elle en est et il ils la le les leur mais ne ou par pas pour qu que quel quelle quels quelles qui sa se ses son sont sur un une y').split(' '));
 
+/** Empty words that are also something: gold in French, and computing. They count when they are alone, in capitals in a sentence that is not, or after an article (“l’or”). */
+const ALSO_NAMES = ['or', 'it'];
+const meant = (query, words) => new Set(ALSO_NAMES.filter((name) => words.includes(name) && (words.every((w) => EMPTY_WORDS.has(w))
+  || (query !== query.toUpperCase() && new RegExp(`\\b${name.toUpperCase()}\\b`).test(query)) || new RegExp(`[ld]['’]${name}\\b`, 'i').test(query))));
+
+/** One word, in the singular and in the plural. From five letters on, its beginning is enough; shorter, the beginning of “bank” would also find “bankrupt”: only the two forms are searched. */
+function forms(word) {
+  if (!/^\p{L}+$/u.test(word) || word.length < 3) return `"${word}"`;
+  if (word.length > 4) return `"${word.replace(/(?:s|x)$/, '')}"*`;
+  return word.length > 3 && /[sx]$/.test(word) ? `"${word}" OR "${word.slice(0, -1)}"` : `"${word}" OR "${word}s"`;
+}
+
 /** Words of a question for FTS5. Each one is between quotes: a search is never read as an expression. @returns {string | null} */
 export function matchExpression(query) {
-  const words = [...new Set(String(query).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter((w) => !EMPTY_WORDS.has(w) && w.length > 1).slice(0, 24);
-  return words.length ? words.map((w) => (w.length > 4 && /^\p{L}+$/u.test(w) ? `"${w.replace(/(?:s|x)$/, '')}"*` : `"${w}"`)).join(' OR ') : null;
+  const text = String(query); const words = [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter((w) => w.length > 1); const kept = meant(text, words);
+  const useful = words.filter((w) => !EMPTY_WORDS.has(w) || kept.has(w)).slice(0, 24);
+  return useful.length ? useful.map(forms).join(' OR ') : null;
 }
 
 function mergeRanks(lists) {

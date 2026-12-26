@@ -630,6 +630,18 @@ Honest reading:
 - These rates rest on 2 signal seeds: they check the calibration mechanism, not a
   general statistical power.
 
+**Again on 26/12/2026**, version 1.1.0 of the study, with more seeds (`npm run benchmark:null-fpr -- --runs 60`, then `--world signal --runs 30`; budget and folds as above). "Before" is
+version 1.0.1, run the same day on the same worlds:
+
+| World | Configuration | Studies | Validate something, before | after | Pass the statistical tests, before | after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| No signal | default (5 days, long only) | 60 | 2 | **0** | 5 | 1 |
+| No signal | matched (1 day, long and short) | 60 | 1 | **0** | 5 | 1 |
+| Signal | default | 30 | 21 | **24** | 30 | 30 |
+| Signal | matched | 30 | 22 | **26** | 30 | 30 |
+
+With 0 of 60, the true rate is below 6 % (Clopper-Pearson, 95 %).
+
 ### 8.8 What these measurements do not show
 
 - No execution on real market data is included here; the "real data" bench (§7.2)
