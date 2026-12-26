@@ -243,6 +243,7 @@
     if (!res.ok && !unchanged) {
       const err = new Error(data.error ? storedSentence(String(data.error)) : t('common.apiError', { status: res.status }));
       err.status = res.status;
+      if (Array.isArray(data.errors)) err.errors = data.errors.map(String); // each on its own line, in the language of the page
       if (res.status === 401 && !background) refreshSessionBadge(); // the session has ended: the header still named it
       throw err;
     }

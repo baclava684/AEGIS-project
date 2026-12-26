@@ -12,7 +12,7 @@ import { summarizeDataQuality } from '../src/engine/dataQuality.js';
 import { computeDividendYields, listDividendEvents } from '../src/engine/dividends.js';
 import { computeMarketSignals } from '../src/engine/marketSignals.js';
 import { computeMovers } from '../src/engine/movers.js';
-import { PROVIDER_CATALOG } from '../src/ingestion/providerRegistry.js';
+import { PROVIDER_CATALOG, TEST_STATUS_MESSAGES } from '../src/ingestion/providerRegistry.js';
 import { JOB_SPECS } from '../src/scheduler/scheduler.js';
 import { PERMISSION_MATRIX, SCOPE_DESCRIPTIONS } from '../src/security/roles.js';
 import { publisherOf } from '../src/sourceNames.js';
@@ -81,6 +81,16 @@ test('What the server refuses to a person has its French: sign-in, rights, missi
   const known = (text) => (text.includes('${') ? Object.keys(STORED_TEXTS).some((key) => key.startsWith(`${text.slice(0, text.indexOf('${'))}{0}`)) : Object.hasOwn(STORED_TEXTS, text));
   const incomplete = shown.map(({ text }) => text).filter((text) => !known(text));
   assert.deepEqual([...new Set(incomplete)], []);
+});
+
+test('What the settings of the notes, the operations and the test of a provider answer has its French', () => {
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8'); const shape = (text) => text.replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}|\{\d\}/g, '{}'); const french = new Set(Object.keys(STORED_TEXTS).map(shape));
+  const sentences = (source, pattern) => [...source.matchAll(pattern)].map((match) => match.at(-1));
+  const settings = sentences(read('vault/settings.js'), /(?:errors\.push|out\.push|httpError)\((?:\d+, )?(['`])((?:(?!\1).)+)\1/g); const operations = sentences(read('operations/catalogue.js'), /bad\((['`])((?:(?!\1).)+)\1/g);
+  const provider = [...Object.values(TEST_STATUS_MESSAGES), ...sentences(read('ingestion/providerRegistry.js'), /httpError\(4\d\d, (['`])((?:(?!\1).)+)\1/g)]; const retention = read('db/retentionReport.js').match(/warnings: ?\[([^\]]*)\]/)[1]; const warnings = sentences(retention, /(['`])((?:(?!\1).)+)\1/g);
+  const counts = [settings, operations, provider, warnings].map((list) => list.length); assert.ok(counts[0] >= 28 && counts[1] >= 9 && counts[2] >= 12 && counts[3] >= 5, `${counts} sentences found`);
+  const forPrograms = /route|endpoint|JSON|must be an (?:object|array)/; assert.deepEqual([...new Set([...settings, ...operations, ...provider, ...warnings])].filter((text) => !french.has(shape(text)) && !forPrograms.test(text)), []);
+  assert.equal(sentenceOf('fr-FR')('Synchronization interval: integer between 5 and 60 minutes.'), 'Intervalle de synchronisation : nombre entier entre 5 et 60 minutes.');
 });
 
 /** The function of the pages that shows a sentence of the engine or of the server, for one language. */

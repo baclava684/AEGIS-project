@@ -201,6 +201,7 @@
     if (!res.ok && !unchanged) {
       const err = new Error(data.error ? storedSentence(String(data.error)) : t('common.apiError', { status: res.status }));
       err.status = res.status;
+      if (Array.isArray(data.errors)) err.errors = data.errors.map(String); // each on its own line, in the language of the page
       if (res.status === 401 && !background) refreshSessionBadge(); // the session has ended: the header still named it
       throw err;
     }
@@ -482,8 +483,9 @@
 
   let prefs = loadPrefs();
 
-  function savePrefs(next) {
-    prefs = sanitizePrefs(next);
+  function savePrefs(changes) {
+    let stored = null; try { stored = localStorage.getItem(PREFS_KEY); } catch { /* no storage: the choices of this session are the base */ }
+    prefs = sanitizePrefs({ ...(stored ? loadPrefs() : prefs), ...changes });
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
       if (prefs.theme !== 'system') localStorage.setItem('aegis_theme', prefs.theme);
@@ -492,6 +494,8 @@
     applyPreferences();
     return prefs;
   }
+
+  window.addEventListener('storage', (e) => { if (e.key === PREFS_KEY) { prefs = loadPrefs(); applyPreferences(); } }); // chosen in another tab
 
   const hexToRgb = (hex) => {
     const n = parseInt(hex.slice(1), 16);
@@ -1524,7 +1528,7 @@
     const protection = v.role === 'protection';
     const gain = (f) => (protection ? f.drawdown_saved_pct : f.excess_pct);
     const scale = Math.max(1, ...folds.map((f) => Math.abs(num(gain(f)) ?? 0)));
-    const actions = admin ? `<div class="c-list__row" style="justify-content:flex-start;">${m.status === 'validated' ? `<button type="button" class="c-btn c-btn--primary c-btn--sm" data-model="${esc(m.id)}" data-status="simulation_active">${t('models.activate')}</button>` : ''}${m.status === 'simulation_active' ? `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.deactivate')}</button>` : ''}${m.status !== 'retired' ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-model="${esc(m.id)}" data-status="retired">${t('models.retire')}</button>` : ''}</div>` : '';
+    const actions = admin ? `<div class="c-list__row" style="justify-content:flex-start;">${m.status === 'validated' ? `<button type="button" class="c-btn c-btn--primary c-btn--sm" data-model="${esc(m.id)}" data-status="simulation_active">${t('models.activate')}</button>` : ''}${m.status === 'simulation_active' ? `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.deactivate')}</button>` : ''}${m.status !== 'retired' ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-model="${esc(m.id)}" data-status="retired">${t('models.retire')}</button>` : `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.restore')}</button>`}</div>` : '';
     return `<details class="c-details"><summary><span style="flex:1;">${t(`models.name.${m.name}`)}</span><span class="t-micro">${t(`models.kind.${m.kind}`)}</span>${modelChip(m.status)}</summary>
       <div class="c-details__body"><div class="c-grid-2">
         <div class="l-stack" style="gap:8px;"><h3>${t('models.gate')}</h3>${protection ? `<p class="t-micro">${t('models.role.protection')}</p>` : ''}<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.gate')}"><table class="c-table"><thead><tr><th scope="col"></th><th scope="col" class="is-num">${t('cc.observed')}</th><th scope="col" class="is-num">${t('cc.limit')}</th><th scope="col"></th></tr></thead><tbody>${m.gate.criteria.map((c) => `<tr><th scope="row">${t(`gate.${c.id}`)}</th><td class="is-num">${criterionText(c.value)}</td><td class="is-num">${criterionText(c.limit)}</td><td><span class="c-chip c-chip--${c.ok === null ? 'missing' : c.ok ? 'up' : 'down'}">${t(`models.${c.ok === null ? 'unknown' : c.ok ? 'pass' : 'fail'}`)}</span></td></tr>`).join('')}</tbody></table></div>
@@ -1554,6 +1558,7 @@
     </div>`;
     mountViz();
     root.querySelectorAll('[data-model]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.dataset.status === 'retired' && !window.confirm(t('models.confirmRetire'))) return;
       try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await again(); } catch (err) { notify(err.message, 'error'); }
     }));
   }
@@ -3296,8 +3301,10 @@
   }
 
   // ===== src/web/client/60-journal-method-access.js =====
-  async function renderJournal() {
-    const data = await api('/api/v1/journal');
+  const accessProfile = (value) => { const name = { particulier: 'private', professionnel: 'professional', institutionnel: 'institutional', presse: 'press' }[value]; return name ? t(`access.profile.${name}`) : esc(value); };
+  const JOURNAL_PAGE = 20;
+  async function renderJournal(offset = 0) {
+    const data = await api(`/api/v1/journal?limit=${JOURNAL_PAGE}&offset=${offset}`);
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('journal.kicker'), t('journal.title'), `<a href="/methode" data-link class="c-btn c-btn--ghost c-btn--sm">${t('journal.methodLink')}</a>`)}
@@ -3310,8 +3317,11 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;">${(p.tags || []).map((t) => `<span class="c-chip c-chip--fait">${esc(t)}</span>`).join('')}</div>
             </article>`).join('') || `<p>${t('journal.noPosts')}</p>`}
         </div>
-        ${data.posts.length ? `<p class="t-micro">${t('journal.articles', { total: data.pagination.total })}</p>` : ''}
+        ${data.posts.length ? `<p class="t-micro">${data.pagination.total > data.posts.length ? t('journal.shown', { from: offset + 1, to: offset + data.posts.length, total: data.pagination.total }) : t('journal.articles', { total: data.pagination.total })}</p>` : ''}
+        ${data.pagination.total > JOURNAL_PAGE ? `<div style="display:flex;gap:12px;"><button type="button" class="c-btn" id="journal-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button type="button" class="c-btn" id="journal-next" ${data.pagination.has_more ? '' : 'disabled'}>${t('common.next')}</button></div>` : ''}
       </div>`;
+    const turn = (to) => renderJournal(Math.max(0, to)).then(() => { window.scrollTo(0, 0); }).catch((err) => notify(err.message, 'error'));
+    document.getElementById('journal-prev')?.addEventListener('click', () => turn(offset - JOURNAL_PAGE)); document.getElementById('journal-next')?.addEventListener('click', () => turn(offset + JOURNAL_PAGE));
   }
 
   async function renderJournalPost(slug) {
@@ -3442,7 +3452,7 @@
       submit.disabled = true;
       try {
         const res = await api('/api/v1/access-requests', { method: 'POST', body: JSON.stringify(payload) });
-        result.innerHTML = `<div class="c-card" style="border-color:var(--accent-line);"><div class="c-card__label">${t('access.saved')}</div><p>${t('access.reference')} <strong class="t-mono t-accent">${esc(res.reference)}</strong> · ${t('access.status')} ${esc(res.status)}. ${t('access.keepReference')}</p></div>`;
+        result.innerHTML = `<div class="c-card" style="border-color:var(--accent-line);"><div class="c-card__label">${t('access.saved')}</div><p>${t('access.reference')} <strong class="t-mono t-accent">${esc(res.reference)}</strong> · ${t('access.status')} ${t(`access.state.${res.status}`)}. ${t('access.keepReference')}</p></div>`;
         form.reset();
       } catch (err) {
         result.innerHTML = `<p class="t-down">${esc(err.message)}</p>`;
@@ -3633,7 +3643,7 @@
                 <dt class="t-micro">${t('providers.colAccess')}</dt><dd style="margin:0;">${t(`providers.auth.${p.auth_type}`)} · ${storedLabel(p.pricing)}</dd>
                 <dt class="t-micro">${t('providers.colIntegration')}</dt><dd style="margin:0;">${p.integration_status === 'integrated' ? t('providers.integrated') : t('providers.registryOnly')}</dd>
                 <dt class="t-micro">${t('providers.colCredential')}</dt><dd style="margin:0;">${t(`providers.origin.${cred.origin || 'none'}`)}${cred.fingerprint ? ` · <code class="t-mono">${esc(cred.fingerprint)}</code>` : ''}</dd>
-                <dt class="t-micro">${t('providers.colTest')}</dt><dd style="margin:0;">${last ? `${esc(dateTimeFr(last.at) || last.at)} — ${esc(last.message || last.status)}` : t('providers.never')}</dd>
+                <dt class="t-micro">${t('providers.colTest')}</dt><dd style="margin:0;">${last ? `${esc(dateTimeFr(last.at) || last.at)} — ${esc(storedSentence(last.message || last.status))}` : t('providers.never')}</dd>
                 ${usageLine(p.id)}
               </dl>
               ${links ? `<p class="t-micro" style="margin:0;">${links}</p>` : ''}
@@ -3669,10 +3679,10 @@
         if (bfSt) bfSt.textContent = '…';
         try {
           const out = await api('/api/v1/admin/backfill', { method: 'POST', body: JSON.stringify({ dry_run: dryRun, incremental }) });
-          const msg = t('providers.backfillStatus', { status: out.status, written: out.totals?.written ?? 0, errors: out.totals?.errors ?? 0 });
-          if (bfSt) bfSt.textContent = out.message ? `${msg} ${out.message}` : msg;
-          notify(msg, out.status === 'error' ? 'error' : 'ok');
-          if (!dryRun) await load();
+          const msg = t('providers.backfillStatus', { status: t(`providers.backfillState.${out.status}`), written: fmt(out.totals?.written ?? 0, 0), errors: fmt(out.totals?.errors ?? 0, 0) });
+          if (!dryRun) await load(); // before the result is written: the section is drawn again
+          const line = target.querySelector('#backfill-status'); if (line) line.textContent = out.message ? `${msg} ${storedSentence(out.message)}` : msg;
+          notify(msg, out.status === 'error' ? 'error' : out.status === 'live_disabled' ? 'info' : 'ok');
         } catch (err) {
           if (bfSt) bfSt.textContent = err.message;
           notify(err.message, 'error');
@@ -3697,7 +3707,7 @@
         try {
           const out = await api(`/api/v1/admin/providers/${encodeURIComponent(id)}/test`, { method: 'POST', body: '{}' });
           await load();
-          const msg = t('providers.testResult', { name: nameOf(id), message: out.result.message });
+          const msg = t('providers.testResult', { name: nameOf(id), message: storedSentence(out.result.message) });
           const st = target.querySelector('#providers-status');
           if (st) st.textContent = msg;
           notify(msg, out.result.status === 'ok' ? 'ok' : 'error');
@@ -3725,7 +3735,12 @@
     };
     const load = async () => {
       target.setAttribute('aria-busy', 'true');
-      try { render(await api('/api/v1/admin/providers')); }
+      const form = target.querySelector('#provider-key-form'); const typed = form && { provider: choiceValue(form, 'provider'), secret: target.querySelector('#provider-key-secret').value };
+      try {
+        render(await api('/api/v1/admin/providers'));
+        const chosen = typed?.provider && target.querySelector(`#provider-key-form input[name="provider"][value="${CSS.escape(typed.provider)}"]`);
+        if (chosen) { chosen.checked = true; target.querySelector('#provider-key-secret').value = typed.secret; }
+      }
       catch (err) { target.innerHTML = `<h2 id="providers-title">${t('providers.title')}</h2><p role="alert">${esc(err.message)}</p>`; }
       finally { target.removeAttribute('aria-busy'); }
     };
@@ -3886,9 +3901,31 @@
 
   async function signOut() {
     try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (err) { notify(`${t('admin.stillSignedIn')} ${err.message}`, 'error'); return; }
+    issuedKey = null;
     notify(t('admin.loggedOut'), 'ok');
     await refreshSessionBadge();
     await navigate(window.location.pathname, false); // the page on the screen may show what only the session could read
+  }
+
+  let issuedKey = null;
+  function showIssuedKey(me) {
+    const host = document.getElementById('adm-issued-key'); if (!host) return;
+    if (!issuedKey || issuedKey.owner !== me.principal.id) { issuedKey = null; host.innerHTML = ''; return; }
+    host.innerHTML = `<section class="c-card" style="border-color:var(--accent-line);" aria-labelledby="adm-issued-title" tabindex="-1">
+        <h2 id="adm-issued-title">${esc(issuedKey.title)} — ${t('admin.keyShownOnce')}</h2>
+        <code class="t-mono" style="word-break:break-all;color:var(--accent);">${esc(issuedKey.key)}</code>
+        <p style="font-size:12.5px;">${t('admin.keySecureNote')}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="c-btn c-btn--primary c-btn--sm" id="adm-key-copy">${t('admin.keyCopy')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-key-done">${t('admin.keyDone')}</button></div>
+      </section>`;
+    document.getElementById('adm-key-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(issuedKey.key); notify(t('admin.keyCopied'), 'ok'); } catch { getSelection()?.selectAllChildren(host.querySelector('code')); notify(t('admin.keyCopyByHand')); }
+    });
+    document.getElementById('adm-key-done').addEventListener('click', () => { issuedKey = null; host.innerHTML = ''; });
+  }
+  async function presentIssuedKey(owner, title, key) {
+    issuedKey = { owner, title, key };
+    await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin'));
+    const card = document.querySelector('#adm-issued-key section'); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true });
   }
 
   async function renderAdmin() {
@@ -4003,22 +4040,22 @@
     root.innerHTML = `
       <div style="display:grid;gap:24px;">
         ${pageHeader(`${t('common.session')}${t('common.colon')}${esc(me.principal.name)} · ${esc(me.principal.id)}`, t('admin.title'), `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-logout">${t('admin.logout')}</button>`)}
+        <div id="adm-issued-key"></div>
 
         <section class="c-card">
           <div class="c-card__label">${t('admin.pendingAccess', { n: requests.pagination.total })}</div>
           ${requests.requests.map((r) => `
             <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:10px;background:var(--bg-void);border:1px solid var(--line-subtle);border-radius:6px;">
               <div style="font-size:13px;">
-                <strong>${esc(r.prenom)} ${esc(r.nom)}</strong> · <span class="t-mono">${esc(r.email)}</span> · ${esc(r.profil)}
+                <strong>${esc(r.prenom)} ${esc(r.nom)}</strong> · <span class="t-mono">${esc(r.email)}</span>${r.telephone ? ` · <span class="t-mono">${esc(r.telephone)}</span>` : ''} · ${accessProfile(r.profil)}
                 <br><span class="t-micro">${esc(r.reference)} · ${esc(dateTimeFr(r.created) || r.created)}</span>
                 <br><span style="color:var(--text-mid);">${esc(r.objectif)}</span>
               </div>
               <div style="display:flex;gap:8px;">
                 <button type="button" class="c-btn c-btn--primary c-btn--sm" data-approve="${esc(r.reference)}">${t('admin.approve')}</button>
-                <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-reject="${esc(r.reference)}">${t('admin.reject')}</button>
+                <button type="button" class="c-btn c-btn--ghost c-btn--sm" data-reject="${esc(r.reference)}" data-name="${esc(`${r.prenom} ${r.nom}`)}">${t('admin.reject')}</button>
               </div>
             </div>`).join('') || `<p style="font-size:13px;">${t('admin.noPending')}</p>`}
-          <div id="adm-issued-key"></div>
         </section>
 
         <section style="display:grid;gap:20px;grid-template-columns:minmax(0,1fr);">
@@ -4130,14 +4167,7 @@
     mountSecDiagnostics(document.getElementById('sec-diagnostics'));
     mountSecQueue(document.getElementById('sec-queue'));
 
-    const showIssuedKey = (title, key) => {
-      document.getElementById('adm-issued-key').innerHTML = `
-        <div class="c-card" style="border-color:var(--accent-line);margin-top:10px;">
-          <div class="c-card__label">${esc(title)} — ${t('admin.keyShownOnce')}</div>
-          <code class="t-mono" style="word-break:break-all;color:var(--accent);">${esc(key)}</code>
-          <p style="font-size:12.5px;">${t('admin.keySecureNote')}</p>
-        </div>`;
-    };
+    showIssuedKey(me);
 
     document.getElementById('adm-logout').addEventListener('click', signOut);
 
@@ -4145,14 +4175,14 @@
       btn.disabled = true;
       try {
         const out = await api(`/api/v1/admin/access-requests/${encodeURIComponent(btn.dataset.approve)}/approve`, { method: 'POST', body: '{}' });
-        await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin')); // shown only once: whoever has gone elsewhere is brought back to it
-        showIssuedKey(t('admin.keyIssuedFor', { ref: out.reference }), out.api_key.key);
+        await presentIssuedKey(me.principal.id, t('admin.keyIssuedFor', { ref: out.reference }), out.api_key.key);
       } catch (err) {
         notify(err.message, 'error');
         btn.disabled = false;
       }
     }));
     root.querySelectorAll('[data-reject]').forEach((btn) => btn.addEventListener('click', async () => {
+      if (!window.confirm(t('admin.confirmReject', { name: btn.dataset.name }))) return;
       btn.disabled = true;
       try {
         await api(`/api/v1/admin/access-requests/${encodeURIComponent(btn.dataset.reject)}/reject`, { method: 'POST', body: JSON.stringify({ note: t('admin.rejectNote') }) });
@@ -4215,8 +4245,7 @@
         : { role };
       try {
         const out = await api('/api/v1/admin/api-keys', { method: 'POST', body: JSON.stringify({ name: document.getElementById('adm-key-name').value.trim(), ...grant }) });
-        await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin')); // shown only once: whoever has gone elsewhere is brought back to it
-        showIssuedKey(t('admin.keyCreated', { name: out.api_key.name }), out.api_key.key);
+        await presentIssuedKey(me.principal.id, t('admin.keyCreated', { name: out.api_key.name }), out.api_key.key);
       } catch (err) {
         notify(err.message, 'error');
       }
@@ -4304,7 +4333,7 @@
       parts.push(`<dl style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px;margin:0;">${metrics
         .map(([key, value]) => `<div style="min-width:0;overflow-wrap:anywhere;"><dt class="t-micro">${opsLabel(`ops.metric.${key}`, key)}</dt><dd style="margin:0;">${opsValue(key, value)}</dd></div>`).join('')}</dl>`);
     }
-    if (result.messages?.length) parts.push(`<ul style="margin:0;padding-left:18px;">${result.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`);
+    if (result.messages?.length) parts.push(`<ul style="margin:0;padding-left:18px;">${result.messages.map((m) => `<li>${/^[a-z][a-z0-9_]*$/.test(m) ? jobLabel(m) : esc(storedSentence(m))}</li>`).join('')}</ul>`);
     if (result.report_markdown) parts.push(`<div tabindex="0" role="region" aria-label="${t('ops.report')}" style="max-height:360px;overflow:auto;border:1px solid var(--line-base);border-radius:6px;padding:0 12px;">${renderMarkdown(result.report_markdown)}</div>`);
     if (result.detail) {
       parts.push(`<pre class="c-code" data-ops-detail-body tabindex="0" aria-label="${t('ops.showDetail')}" style="max-height:320px;overflow:auto;">${esc(JSON.stringify(result.detail, null, 2))}</pre>`);
@@ -4829,7 +4858,7 @@
     };
 
     const showErrors = (errors) => {
-      result.innerHTML = `<div role="alert" style="display:grid;gap:6px;">${errors.map((e) => `<p style="margin:0;"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(e)}</p>`).join('')}</div>`;
+      result.innerHTML = `<div role="alert" style="display:grid;gap:6px;">${errors.map((e) => `<p style="margin:0;"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(storedSentence(e))}</p>`).join('')}</div>`;
     };
 
     const busy = async (button, work) => {
@@ -4880,7 +4909,7 @@
       try {
         out = await api('/api/v1/admin/vault/settings', { method: 'PUT', body: JSON.stringify(body) });
       } catch (err) {
-        if (err && err.status === 400) { showErrors([err.message]); return; }
+        if (err && err.status === 400) { showErrors(err.errors || [err.message]); return; }
         throw err;
       }
       notify(t('obsidian.saved'), 'ok');
@@ -5087,23 +5116,19 @@
     form.addEventListener('submit', (e) => e.preventDefault());
     form.addEventListener('change', (e) => {
       if (!e.target || e.target.type !== 'radio') return;
-      const next = { ...prefs };
-      for (const field of Object.keys(PREF_CHOICES)) {
-        const v = choiceValue(form, field);
-        if (v) next[field] = v;
-      }
-      savePrefs(next);
+      if (!Object.hasOwn(PREF_CHOICES, e.target.name)) return;
+      savePrefs({ [e.target.name]: e.target.value });
       showContrast();
       if (e.target.name === 'theme') renderSettings();
     });
     root.querySelectorAll('[data-accent]').forEach((btn) => btn.addEventListener('click', () => {
-      savePrefs({ ...prefs, accent: btn.dataset.accent });
+      savePrefs({ accent: btn.dataset.accent });
       syncSwatches();
       showContrast();
     }));
     root.querySelector('#pref-accent-custom').addEventListener('input', (e) => {
       if (!HEX_RE.test(e.target.value)) return;
-      savePrefs({ ...prefs, accent: e.target.value.toUpperCase() });
+      savePrefs({ accent: e.target.value.toUpperCase() });
       syncSwatches();
       showContrast();
     });
@@ -5229,7 +5254,7 @@
     [/^\/insider$/, () => renderInsider()],
     [/^\/discord$/, renderDiscord],
     [/^\/rapports$/, renderReports],
-    [/^\/journal$/, renderJournal],
+    [/^\/journal$/, () => renderJournal()],
     [/^\/journal\/([^/]+)$/, (m) => renderJournalPost(decodeURIComponent(m[1]))],
     [/^\/methode$/, renderMethode],
     [/^\/acces$/, renderAcces],

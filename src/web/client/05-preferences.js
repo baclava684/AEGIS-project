@@ -85,8 +85,10 @@
 
   let prefs = loadPrefs();
 
-  function savePrefs(next) {
-    prefs = sanitizePrefs(next);
+  /** Only what the person has just changed: another tab may have changed the rest since this one was opened. */
+  function savePrefs(changes) {
+    let stored = null; try { stored = localStorage.getItem(PREFS_KEY); } catch { /* no storage: the choices of this session are the base */ }
+    prefs = sanitizePrefs({ ...(stored ? loadPrefs() : prefs), ...changes });
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
       if (prefs.theme !== 'system') localStorage.setItem('aegis_theme', prefs.theme);
@@ -96,6 +98,8 @@
     applyPreferences();
     return prefs;
   }
+
+  window.addEventListener('storage', (e) => { if (e.key === PREFS_KEY) { prefs = loadPrefs(); applyPreferences(); } }); // chosen in another tab
 
   // --- Couleur & contraste (WCAG 2.2) ---------------------------------------
   const hexToRgb = (hex) => {

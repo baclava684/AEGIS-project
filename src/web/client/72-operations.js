@@ -71,7 +71,7 @@
       parts.push(`<dl style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px;margin:0;">${metrics
         .map(([key, value]) => `<div style="min-width:0;overflow-wrap:anywhere;"><dt class="t-micro">${opsLabel(`ops.metric.${key}`, key)}</dt><dd style="margin:0;">${opsValue(key, value)}</dd></div>`).join('')}</dl>`);
     }
-    if (result.messages?.length) parts.push(`<ul style="margin:0;padding-left:18px;">${result.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`);
+    if (result.messages?.length) parts.push(`<ul style="margin:0;padding-left:18px;">${result.messages.map((m) => `<li>${/^[a-z][a-z0-9_]*$/.test(m) ? jobLabel(m) : esc(storedSentence(m))}</li>`).join('')}</ul>`);
     if (result.report_markdown) parts.push(`<div tabindex="0" role="region" aria-label="${t('ops.report')}" style="max-height:360px;overflow:auto;border:1px solid var(--line-base);border-radius:6px;padding:0 12px;">${renderMarkdown(result.report_markdown)}</div>`);
     if (result.detail) {
       parts.push(`<pre class="c-code" data-ops-detail-body tabindex="0" aria-label="${t('ops.showDetail')}" style="max-height:320px;overflow:auto;">${esc(JSON.stringify(result.detail, null, 2))}</pre>`);
