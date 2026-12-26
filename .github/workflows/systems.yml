@@ -64,7 +64,8 @@ jobs:
       - name: Browser checks
         env:
           BROWSER_NAME: ${{ matrix.browser }}
-        run: npm run check:browser
+        # Two at a time: with three, WebKit left pages unfinished for more than 20 s.
+        run: npm run check:browser -- --parallel 2
 
   mac-application:
     name: Desktop application on macOS
