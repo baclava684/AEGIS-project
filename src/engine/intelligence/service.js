@@ -97,5 +97,5 @@ export function latestDecisions(db, { state = null } = {}) {
 export function decisionDetail(db, ticker, { history = 60 } = {}) {
   const rows = db.prepare('SELECT * FROM decision_records WHERE ticker = ? ORDER BY as_of DESC, created DESC, rowid DESC LIMIT ?').all(ticker, history);
   if (!rows.length) return null;
-  return { id: rows[0].id, created: rows[0].created, ...parse(rows[0].record_json, {}), history: rows.map((r) => ({ id: r.id, as_of: r.as_of, state: r.state, score: r.score, uncertainty: r.uncertainty, engine_version: r.engine_version, created: r.created })) };
+  return { id: rows[0].id, created: rows[0].created, name: db.prepare('SELECT name FROM companies WHERE ticker = ?').get(ticker)?.name ?? null, ...parse(rows[0].record_json, {}), history: rows.map((r) => ({ id: r.id, as_of: r.as_of, state: r.state, score: r.score, uncertainty: r.uncertainty, engine_version: r.engine_version, created: r.created })) };
 }
