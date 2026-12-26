@@ -15,6 +15,21 @@
     if (['emergency_shutdown', 'simulation_suspended'].includes(reason)) return t(`rule.${reason}`);
     return ORDER_REASONS.has(reason) ? t(`orderReason.${reason}`) : esc(reason);
   };
+  const PERCENT_RULES = new Set(['order_size', 'position_size', 'gross_exposure', 'sector_exposure', 'liquidity', 'volatility', 'market_anomaly']);
+  /** Why an order was refused: each limit with what the order made of it, and the quantity that would have been accepted. "Order size" alone taught nothing. */
+  function refusal(order) {
+    const { breaches = [], largest_quantity: largest } = order.risk ?? {};
+    if (order.status !== 'rejected' || !breaches.length) return orderReason(order.reason);
+    const said = breaches.map((k) => {
+      if (k.missing || num(k.observed) === null || num(k.limit) === null) return t(`rule.${k.rule}`);
+      const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const observed = Math.abs(k.observed);
+      // As many decimals as it takes to tell the two numbers apart: "5.0 %, 5.0 % at most" would explain nothing.
+      let digits = k.rule === 'correlation' ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
+      return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
+    });
+    return `${said.join('<br>')}${num(largest) === null ? '' : `<br><strong>${largest > 0 ? t('sim.largest', { n: fmt(largest, 0) }) : t('sim.largestNone')}</strong>`}`;
+  }
+
   /** Dividends of the shares held that the portfolio could not count, and why. */
   const heldBackDividends = (list) => (list?.length ? `<div class="c-card" role="note"><strong>${t('sim.heldTitle')}</strong>${list.slice(0, 5).map((d) => `<p class="t-micro" style="margin:0;">${t(`sim.held.${d.reason}`, {
     ticker: esc(d.ticker), date: dateFr(d.ex_date), amounts: d.sources.map((s) => esc(`${perShare(s.amount)} ${s.currency ?? ''}`.trim())).join(' · ') })}</p>`).join('')}</div>` : '');
@@ -88,7 +103,7 @@
           ${choiceGroup({ name: 'so-type', label: t('sim.type'), options: ['market', 'limit', 'stop'].map((v) => ({ value: v, label: t(`sim.type.${v}`) })) })}
           ${choiceGroup({ name: 'so-tif', label: t('sim.tif'), options: ['day', 'gtc'].map((v) => ({ value: v, label: t(`sim.tif.${v}`) })) })}
           <button class="c-btn c-btn--primary">${t('sim.submit')}</button></div><p id="so-result" role="status" class="t-micro"></p></form>`, { tag: kindTag('simulated') }) : ''}
-      ${orders_ ? panel(t('sim.orders'), orders.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.orders')}"><table class="c-table"><thead><tr><th scope="col">${t('sim.created')}</th><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('sim.side')}</th><th scope="col">${t('sim.type')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col">${t('cc.status')}</th><th scope="col">${t('cc.reason')}</th><th scope="col"></th></tr></thead><tbody>${orders.map((o) => `<tr><td class="t-num" style="white-space:nowrap;">${dateTimeFr(o.created)}</td><td class="t-mono">${esc(o.ticker)}</td><td>${t(`sim.${o.side}`)}</td><td style="white-space:nowrap;">${t(`sim.type.${o.type}`)}${o.limit_price || o.stop_price ? ` ${fmt(o.limit_price || o.stop_price)}` : ''}</td><td class="is-num">${fmt(o.filled_quantity, 0)} / ${fmt(o.quantity, 0)}</td><td>${orderChip(o.status)}</td><td>${orderReason(o.reason)}</td><td style="white-space:nowrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-order="${esc(o.id)}">${t('sim.detail')}</button>${o.opened_session ? ` <span class="t-micro">${t('sim.sessionOpened', { date: dateFr(o.opened_session) })}</span>` : writer && ['accepted', 'partially_filled'].includes(o.status) ? ` <button type="button" class="c-btn c-btn--danger c-btn--sm" data-cancel-order="${esc(o.id)}">${t('sim.cancel')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noOrders')}</p></div>`, { flush: true }) : ''}
+      ${orders_ ? panel(t('sim.orders'), orders.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.orders')}"><table class="c-table"><thead><tr><th scope="col">${t('sim.created')}</th><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('sim.side')}</th><th scope="col">${t('sim.type')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col">${t('cc.status')}</th><th scope="col">${t('cc.reason')}</th><th scope="col"></th></tr></thead><tbody>${orders.map((o) => `<tr><td class="t-num" style="white-space:nowrap;">${dateTimeFr(o.created)}</td><td class="t-mono">${esc(o.ticker)}</td><td>${t(`sim.${o.side}`)}</td><td style="white-space:nowrap;">${t(`sim.type.${o.type}`)}${o.limit_price || o.stop_price ? ` ${fmt(o.limit_price || o.stop_price)}` : ''}</td><td class="is-num">${fmt(o.filled_quantity, 0)} / ${fmt(o.quantity, 0)}</td><td>${orderChip(o.status)}</td><td>${refusal(o)}</td><td style="white-space:nowrap;"><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-order="${esc(o.id)}">${t('sim.detail')}</button>${o.opened_session ? ` <span class="t-micro">${t('sim.sessionOpened', { date: dateFr(o.opened_session) })}</span>` : writer && ['accepted', 'partially_filled'].includes(o.status) ? ` <button type="button" class="c-btn c-btn--danger c-btn--sm" data-cancel-order="${esc(o.id)}">${t('sim.cancel')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noOrders')}</p></div>`, { flush: true }) : ''}
       <div id="sim-order-detail" tabindex="-1"></div>
     </div>`;
     mountViz();
@@ -111,7 +126,7 @@
       try {
         const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
         key = orderKey();
-        notify(duplicate ? t('sim.duplicate') : order.status === 'rejected' ? t('sim.rejected', { reason: orderReason(order.reason) }) : t('sim.accepted'), order.status === 'rejected' ? 'error' : 'ok');
+        notify(duplicate ? t('sim.duplicate') : order.status === 'rejected' ? t('sim.rejected', { reason: refusal(order).replaceAll('<br>', '. ').replace(/<[^>]+>/g, '') }) : t('sim.accepted'), order.status === 'rejected' ? 'error' : 'ok');
         await again(view);
       } catch (err) { result.textContent = err.message; result.className = 't-down'; }
     });
