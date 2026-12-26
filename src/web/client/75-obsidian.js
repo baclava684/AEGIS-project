@@ -341,7 +341,7 @@
     };
 
     const showErrors = (errors) => {
-      result.innerHTML = `<div role="alert" style="display:grid;gap:6px;">${errors.map((e) => `<p style="margin:0;"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(e)}</p>`).join('')}</div>`;
+      result.innerHTML = `<div role="alert" style="display:grid;gap:6px;">${errors.map((e) => `<p style="margin:0;"><span class="c-chip c-chip--down">${t('common.error')}</span> ${esc(storedSentence(e))}</p>`).join('')}</div>`;
     };
 
     const busy = async (button, work) => {
@@ -392,7 +392,7 @@
       try {
         out = await api('/api/v1/admin/vault/settings', { method: 'PUT', body: JSON.stringify(body) });
       } catch (err) {
-        if (err && err.status === 400) { showErrors([err.message]); return; }
+        if (err && err.status === 400) { showErrors(err.errors || [err.message]); return; }
         throw err;
       }
       notify(t('obsidian.saved'), 'ok');

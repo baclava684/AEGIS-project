@@ -3,8 +3,11 @@
   // ---------------------------------------------------------------------------
   // Journal
   // ---------------------------------------------------------------------------
-  async function renderJournal() {
-    const data = await api('/api/v1/journal');
+  /** The profile of a request is stored as its form sends it. */
+  const accessProfile = (value) => { const name = { particulier: 'private', professionnel: 'professional', institutionnel: 'institutional', presse: 'press' }[value]; return name ? t(`access.profile.${name}`) : esc(value); };
+  const JOURNAL_PAGE = 20;
+  async function renderJournal(offset = 0) {
+    const data = await api(`/api/v1/journal?limit=${JOURNAL_PAGE}&offset=${offset}`);
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('journal.kicker'), t('journal.title'), `<a href="/methode" data-link class="c-btn c-btn--ghost c-btn--sm">${t('journal.methodLink')}</a>`)}
@@ -17,8 +20,11 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;">${(p.tags || []).map((t) => `<span class="c-chip c-chip--fait">${esc(t)}</span>`).join('')}</div>
             </article>`).join('') || `<p>${t('journal.noPosts')}</p>`}
         </div>
-        ${data.posts.length ? `<p class="t-micro">${t('journal.articles', { total: data.pagination.total })}</p>` : ''}
+        ${data.posts.length ? `<p class="t-micro">${data.pagination.total > data.posts.length ? t('journal.shown', { from: offset + 1, to: offset + data.posts.length, total: data.pagination.total }) : t('journal.articles', { total: data.pagination.total })}</p>` : ''}
+        ${data.pagination.total > JOURNAL_PAGE ? `<div style="display:flex;gap:12px;"><button type="button" class="c-btn" id="journal-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button type="button" class="c-btn" id="journal-next" ${data.pagination.has_more ? '' : 'disabled'}>${t('common.next')}</button></div>` : ''}
       </div>`;
+    const turn = (to) => renderJournal(Math.max(0, to)).then(() => { window.scrollTo(0, 0); }).catch((err) => notify(err.message, 'error'));
+    document.getElementById('journal-prev')?.addEventListener('click', () => turn(offset - JOURNAL_PAGE)); document.getElementById('journal-next')?.addEventListener('click', () => turn(offset + JOURNAL_PAGE));
   }
 
   async function renderJournalPost(slug) {
@@ -152,7 +158,7 @@
       submit.disabled = true;
       try {
         const res = await api('/api/v1/access-requests', { method: 'POST', body: JSON.stringify(payload) });
-        result.innerHTML = `<div class="c-card" style="border-color:var(--accent-line);"><div class="c-card__label">${t('access.saved')}</div><p>${t('access.reference')} <strong class="t-mono t-accent">${esc(res.reference)}</strong> · ${t('access.status')} ${esc(res.status)}. ${t('access.keepReference')}</p></div>`;
+        result.innerHTML = `<div class="c-card" style="border-color:var(--accent-line);"><div class="c-card__label">${t('access.saved')}</div><p>${t('access.reference')} <strong class="t-mono t-accent">${esc(res.reference)}</strong> · ${t('access.status')} ${t(`access.state.${res.status}`)}. ${t('access.keepReference')}</p></div>`;
         form.reset();
       } catch (err) {
         result.innerHTML = `<p class="t-down">${esc(err.message)}</p>`;

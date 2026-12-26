@@ -13,7 +13,7 @@
     const protection = v.role === 'protection';
     const gain = (f) => (protection ? f.drawdown_saved_pct : f.excess_pct);
     const scale = Math.max(1, ...folds.map((f) => Math.abs(num(gain(f)) ?? 0)));
-    const actions = admin ? `<div class="c-list__row" style="justify-content:flex-start;">${m.status === 'validated' ? `<button type="button" class="c-btn c-btn--primary c-btn--sm" data-model="${esc(m.id)}" data-status="simulation_active">${t('models.activate')}</button>` : ''}${m.status === 'simulation_active' ? `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.deactivate')}</button>` : ''}${m.status !== 'retired' ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-model="${esc(m.id)}" data-status="retired">${t('models.retire')}</button>` : ''}</div>` : '';
+    const actions = admin ? `<div class="c-list__row" style="justify-content:flex-start;">${m.status === 'validated' ? `<button type="button" class="c-btn c-btn--primary c-btn--sm" data-model="${esc(m.id)}" data-status="simulation_active">${t('models.activate')}</button>` : ''}${m.status === 'simulation_active' ? `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.deactivate')}</button>` : ''}${m.status !== 'retired' ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-model="${esc(m.id)}" data-status="retired">${t('models.retire')}</button>` : `<button type="button" class="c-btn c-btn--sm" data-model="${esc(m.id)}" data-status="candidate">${t('models.restore')}</button>`}</div>` : '';
     return `<details class="c-details"><summary><span style="flex:1;">${t(`models.name.${m.name}`)}</span><span class="t-micro">${t(`models.kind.${m.kind}`)}</span>${modelChip(m.status)}</summary>
       <div class="c-details__body"><div class="c-grid-2">
         <div class="l-stack" style="gap:8px;"><h3>${t('models.gate')}</h3>${protection ? `<p class="t-micro">${t('models.role.protection')}</p>` : ''}<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('models.gate')}"><table class="c-table"><thead><tr><th scope="col"></th><th scope="col" class="is-num">${t('cc.observed')}</th><th scope="col" class="is-num">${t('cc.limit')}</th><th scope="col"></th></tr></thead><tbody>${m.gate.criteria.map((c) => `<tr><th scope="row">${t(`gate.${c.id}`)}</th><td class="is-num">${criterionText(c.value)}</td><td class="is-num">${criterionText(c.limit)}</td><td><span class="c-chip c-chip--${c.ok === null ? 'missing' : c.ok ? 'up' : 'down'}">${t(`models.${c.ok === null ? 'unknown' : c.ok ? 'pass' : 'fail'}`)}</span></td></tr>`).join('')}</tbody></table></div>
@@ -43,6 +43,7 @@
     </div>`;
     mountViz();
     root.querySelectorAll('[data-model]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.dataset.status === 'retired' && !window.confirm(t('models.confirmRetire'))) return;
       try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await again(); } catch (err) { notify(err.message, 'error'); }
     }));
   }

@@ -36,7 +36,7 @@
     [/^\/insider$/, () => renderInsider()],
     [/^\/discord$/, renderDiscord],
     [/^\/rapports$/, renderReports],
-    [/^\/journal$/, renderJournal],
+    [/^\/journal$/, () => renderJournal()],
     [/^\/journal\/([^/]+)$/, (m) => renderJournalPost(decodeURIComponent(m[1]))],
     [/^\/methode$/, renderMethode],
     [/^\/acces$/, renderAcces],
