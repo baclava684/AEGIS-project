@@ -48,7 +48,7 @@ function stripDevelopmentSeries(result) {
 
 function stripLockedSeries(result) {
   if (!result) return null;
-  const { return_series, return_dates, raw_records, ...summary } = result;
+  const { return_series, return_dates, timing_series, raw_records, ...summary } = result;
   return summary;
 }
 
@@ -101,12 +101,22 @@ function alignedReturnMatrix(states) {
   return commonDates.length ? byDate.map((returns) => commonDates.map((date) => returns.get(date))) : [];
 }
 
+/** Chances of such a gain by luck. The test looks both ways: a proven loss is no proof of a gain, and helped the others through the correction for many tries. */
+const gainPValue = (twoSided, mean) => (Number.isFinite(twoSided) && Number.isFinite(mean) ? (mean > 0 ? twoSided / 2 : 1 - twoSided / 2) : null);
+
+/** What the final test proves: a gain, and one that comes from the moments chosen, not from a stock that rises by itself. The harder of the two to prove counts. */
+function lockedProof({ metrics, timing_series: series = [] }) {
+  const { mean, p_value: twoSided } = hacMeanTest(series); const timing = { mean_return_bps: Number.isFinite(mean) ? mean * 10000 : null, p_value: gainPValue(twoSided, mean) };
+  const proofs = [gainPValue(metrics?.p_value_hac, metrics?.net_mean_return), timing.p_value];
+  return { timing, p_value: proofs.every(Number.isFinite) ? Math.max(...proofs) : null };
+}
+
 /** At least, or at most, and known: a value that could not be computed never passes. */
 const atLeast = (value, limit) => Number.isFinite(value) && value >= limit;
 const atMost = (value, limit) => Number.isFinite(value) && value <= limit;
 
 /** Every condition that a finalist does not meet, by its name; none: it goes to a person. */
-function rejectionReasons({ point_in_time_safe: safe, locked, locked_q_value: lockedQ, screen_q_value: screenQ, deflated_sharpe: deflated, development, baseline_difference: baseline }, pbo) {
+function rejectionReasons({ point_in_time_safe: safe, locked, locked_q_value: lockedQ, screen_q_value: screenQ, deflated_sharpe: deflated, development, baseline_difference: baseline, timing }, pbo) {
   const metrics = locked?.metrics;
   return Object.entries({
     not_point_in_time: safe,
@@ -115,7 +125,9 @@ function rejectionReasons({ point_in_time_safe: safe, locked, locked_q_value: lo
     screen_not_significant: atMost(screenQ, 0.10),
     sharpe_may_be_luck: atLeast(deflated?.probability, 0.95),
     unstable: atLeast(development?.development?.stable_positive_folds, 0.75),
-    overfitting: atMost(pbo, 0.5),
+    overfitting: !Number.isFinite(pbo) || pbo <= 0.5,
+    overfitting_unknown: Number.isFinite(pbo), // needs two finalists at least
+    no_better_than_holding: atMost(timing?.p_value, 0.05),
     not_better_than_momentum: baseline?.mean_incremental_return > 0 && atMost(baseline?.p_value, 0.10),
   }).filter(([, met]) => !met).map(([reason]) => reason);
 }
@@ -292,7 +304,8 @@ export function runAlphaDiscovery({
     const whole = histories.get(candidate.id).development ?? evaluateFactorWalkForward({
       bars: matrix.bars, featureValues: vectorCache.get(candidate.id), horizon, costsBps, folds: foldsByStage.at(-1), evaluationFraction: 1, minSamples, contextFeatures: null,
     });
-    return { id: candidate.id, p_value: whole.development?.metrics?.p_value_hac ?? null };
+    const { p_value_hac: twoSided, net_mean_return: mean } = whole.development?.metrics ?? {};
+    return { id: candidate.id, p_value: gainPValue(twoSided, mean) };
   });
   const screenAdjusted = benjaminiYekutieli(screenPValues);
   for (const row of screenAdjusted) histories.get(row.id).screen_q_value = row.q_value;
@@ -380,7 +393,7 @@ export function runAlphaDiscovery({
         ...hacMeanTest(incremental),
       };
     }
-    lockedPValues.push({ id: state.candidate.id, p_value: locked.metrics?.p_value_hac ?? null });
+    const proof = lockedProof(locked); state.timing = proof.timing; lockedPValues.push({ id: state.candidate.id, p_value: proof.p_value });
     finalRecords.push(state);
   }
   const lockedAdjusted = benjaminiYekutieli(lockedPValues);
@@ -444,6 +457,7 @@ export function runAlphaDiscovery({
       redundant_of: redundantIds.get(candidate.id) || null,
       decision: state.decision,
       rejection_reasons: state.rejection_reasons ?? [],
+      timing: state.timing ?? null,
     };
   });
 
@@ -649,6 +663,7 @@ export class QuantResearchEngine {
           feature_redundancy: candidate.feature_redundancy,
           redundant_of: candidate.redundant_of,
           rejection_reasons: candidate.rejection_reasons,
+          timing: candidate.timing,
         };
         upsertCandidate.run(
           randomId('cand'), experimentId, candidate.candidate_id, candidate.feature_id,
