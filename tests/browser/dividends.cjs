@@ -27,7 +27,7 @@ if (!base) throw new Error('DIVIDENDS_UI_BASE_URL required (isolated instance).'
         await calendar.locator('tbody tr').first().waitFor();
         const calendarText = await calendar.innerText();
         assert.ok(/upcoming/i.test(calendarText), 'future fixture event listed');
-        assert.ok(/missing data/i.test(calendarText), 'record date shown as missing');
+        assert.doesNotMatch(calendarText, /record date/i, 'a date that is never collected has no column');
         // Onglets au clavier : flèche droite → Mois, puis Rendements ; panneau calendrier masqué.
         await page.getByRole('tab', { name: 'Calendar' }).focus();
         await page.keyboard.press('ArrowRight');
