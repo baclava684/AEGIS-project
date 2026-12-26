@@ -180,7 +180,7 @@ export async function createAppContext(options = {}) {
     news_rss_1: Boolean(cfg.newsRssUrls[0]), news_rss_2: Boolean(cfg.newsRssUrls[1]), news_rss_3: Boolean(cfg.newsRssUrls[2]),
     news_rss_4: Boolean(cfg.newsRssUrls[3]), news_rss_5: Boolean(cfg.newsRssUrls[4]),
     dividends_feed: Boolean(cfg.dividendsFeedUrl), dividends_yahoo: Boolean(cfg.quotesFallbackUrl || cfg.yahooChartUrls?.length),
-    quotes_history: true, fundamentals_esef: true, universe_paris: Boolean(cfg.enableUniverse), macro_series: true, reference_identifiers: true, news_gdelt: Boolean(cfg.enableGdelt),
+    quotes_history: true, fundamentals_dila: Boolean(cfg.amfInfoFinanciereUrl), fundamentals_esef: true, universe_paris: Boolean(cfg.enableUniverse), macro_series: true, reference_identifiers: true, news_gdelt: Boolean(cfg.enableGdelt),
     regulatory_amf: Boolean(cfg.amfInfoFinanciereUrl),
     // Change de référence BCE (EXR, source primaire) puis Frankfurter (repli) ; `macro_ecb` = séries BCE (taux, HICP).
     macro_ecb_fx: Boolean(cfg.ecbDataApiUrl),

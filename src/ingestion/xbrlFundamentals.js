@@ -59,6 +59,12 @@ export const ESEF_CONCEPTS = Object.freeze({
   cash: ['ifrs-full:CashAndCashEquivalents'],
 });
 
+/** Read only to check the earnings per share that a company declares. */
+export const REPORT_CHECKS = Object.freeze({
+  ownersProfit: ['ifrs-full:ProfitLossAttributableToOwnersOfParent'],
+  averageShares: ['ifrs-full:WeightedAverageShares'],
+});
+
 /** Correspondance us-gaap (SEC companyfacts). */
 export const SEC_CONCEPTS = Object.freeze({
   revenue: ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax'],
@@ -127,7 +133,12 @@ function sleep(ms) {
  * chargé au-delà de `maxBytes`). Même contrat d'erreurs que `fetchText` de `live.js` :
  * messages génériques, sans URL ni contenu fournisseur.
  */
-export async function fetchTextCapped(url, { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, headers = {}, maxBytes = DEFAULT_MAX_BYTES } = {}) {
+export async function fetchTextCapped(url, options = {}) {
+  return (await fetchBytesCapped(url, options)).toString('utf8');
+}
+
+/** The same, for a file that is not text. @returns {Promise<Buffer>} */
+export async function fetchBytesCapped(url, { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, headers = {}, maxBytes = DEFAULT_MAX_BYTES } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -140,9 +151,9 @@ export async function fetchTextCapped(url, { fetchImpl = fetch, timeoutMs = DEFA
     const declared = Number(res.headers?.get?.('content-length'));
     if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`Response too large (> ${maxBytes} bytes)`);
     if (!res.body || typeof res.body.getReader !== 'function') {
-      const text = await res.text();
-      if (Buffer.byteLength(text, 'utf8') > maxBytes) throw new Error(`Response too large (> ${maxBytes} bytes)`);
-      return text;
+      const whole = typeof res.arrayBuffer === 'function' ? Buffer.from(await res.arrayBuffer()) : Buffer.from(await res.text(), 'utf8');
+      if (whole.length > maxBytes) throw new Error(`Response too large (> ${maxBytes} bytes)`);
+      return whole;
     }
     const reader = res.body.getReader();
     const chunks = [];
@@ -157,7 +168,7 @@ export async function fetchTextCapped(url, { fetchImpl = fetch, timeoutMs = DEFA
       }
       chunks.push(value);
     }
-    return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString('utf8');
+    return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength)));
   } catch (err) {
     if (err && err.name === 'AbortError') throw new Error(`Source timeout after ${timeoutMs} ms`);
     if (/^HTTP \d{3} from the source$/.test(err?.message || '') || /^Response too large/.test(err?.message || '')) throw err;
@@ -316,6 +327,20 @@ function entityId(entity) {
   return i >= 0 ? s.slice(i + 1) : s;
 }
 
+/** A share does not earn twice its price in a year; a company in trouble can lose many times what is left of it. */
+const MOST_EARNED = 2; const MOST_LOST = 20;
+
+/**
+ * The earnings per share that a report declares, or null when they cannot be right. Some companies tag them a hundred to a thousand times too large: 1,72 with a scale of 3 gives
+ * 1,720 euros, 0,818 read as an English number gives 818. Three questions: is it given "to the nearest thousand"; does it agree with the profit of the owners over the average
+ * number of shares, when the report gives both; is it possible beside the price of the share. The price is asked in every case: a number of shares can have the same fault.
+ */
+function plausibleEps(declared, eps, { profit, shares, closeBefore }) {
+  if (eps === null || declared.some(({ decimals }) => decimalsRank(decimals) < 0 && Number.isFinite(decimalsRank(decimals)))) return null;
+  if (profit !== null && shares > 0 && Math.abs(eps - profit / shares) > Math.max(0.02, Math.abs(profit / shares) * 0.25)) return null;
+  return closeBefore > 0 && Math.abs(eps) > (eps > 0 ? MOST_EARNED : MOST_LOST) * closeBefore ? null : eps;
+}
+
 /**
  * Faits xBRL-JSON (ESEF) -> ligne `earnings` pour l'exercice clos à `periodEnd`, ou `null`.
  *
@@ -338,7 +363,7 @@ function entityId(entity) {
  * - Marge opérationnelle (%) = résultat opérationnel / chiffre d'affaires × 100 (2 décimales),
  *   seulement si les deux sont présents et le chiffre d'affaires > 0.
  */
-export function extractEsefFundamentals(xbrlJson, { ticker, periodEnd, publishedDate, lei = null, filingId = null } = {}) {
+export function extractEsefFundamentals(xbrlJson, { ticker, periodEnd, publishedDate, lei = null, filingId = null, closeBefore = null } = {}) {
   const doc = parseJsonPayload(xbrlJson, 'ESEF xBRL-JSON');
   if (!doc || typeof doc !== 'object' || !doc.facts || typeof doc.facts !== 'object') throw new Error('ESEF xBRL-JSON: `facts` object expected');
   const tick = String(ticker || '').trim().toUpperCase();
@@ -347,7 +372,7 @@ export function extractEsefFundamentals(xbrlJson, { ticker, periodEnd, published
   if (!tick || !end || !pubDate) return null;
   if (pubDate < end) return null; // une publication antérieure à la clôture est incohérente
 
-  const wanted = new Set(Object.values(ESEF_CONCEPTS).flat());
+  const wanted = new Set([...Object.values(ESEF_CONCEPTS), ...Object.values(REPORT_CHECKS)].flat());
   const byConcept = new Map(); // concept -> [{ value, decimals, currency, kind }]
   for (const fact of Object.values(doc.facts)) {
     const dims = fact?.dimensions;
@@ -362,6 +387,7 @@ export function extractEsefFundamentals(xbrlJson, { ticker, periodEnd, published
     let m;
     if ((m = /^iso4217:([A-Z]{3})$/.exec(unit))) { currency = m[1]; kind = 'monetary'; }
     else if ((m = /^iso4217:([A-Z]{3})\/xbrli:shares$/.exec(unit))) { currency = m[1]; kind = 'perShare'; }
+    else if (unit === 'xbrli:shares') kind = 'shares';
     else continue;
     const p = parseXbrlJsonPeriod(dims.period);
     if (!p || p.end !== end) continue;
@@ -375,20 +401,20 @@ export function extractEsefFundamentals(xbrlJson, { ticker, periodEnd, published
 
   // Devise de présentation : la plus représentée parmi les faits retenus (départage alphabétique).
   const counts = new Map();
-  for (const list of byConcept.values()) for (const f of list) counts.set(f.currency, (counts.get(f.currency) || 0) + 1);
+  for (const list of byConcept.values()) for (const f of list) if (f.currency) counts.set(f.currency, (counts.get(f.currency) || 0) + 1);
   if (!counts.size) return null;
   const currency = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
 
   const pick = (concepts, kind = 'monetary') => {
     for (const c of concepts) {
-      const list = (byConcept.get(c) || []).filter((f) => f.currency === currency && f.kind === kind);
+      const list = (byConcept.get(c) || []).filter((f) => (f.currency === currency || f.kind === 'shares') && f.kind === kind);
       if (list.length) return reconcile(list); // premier concept présent : un doublon incohérent donne null, sans repli
     }
     return null;
   };
 
   const revenue = pick(ESEF_CONCEPTS.revenue);
-  const eps = pick(ESEF_CONCEPTS.eps, 'perShare');
+  const eps = plausibleEps((byConcept.get(ESEF_CONCEPTS.eps[0]) || []).filter((f) => f.currency === currency), pick(ESEF_CONCEPTS.eps, 'perShare') ?? pick(ESEF_CONCEPTS.eps), { profit: pick(REPORT_CHECKS.ownersProfit), shares: pick(REPORT_CHECKS.averageShares, 'shares'), closeBefore });
   const opProfit = pick(ESEF_CONCEPTS.operatingProfit);
   const ocf = pick(ESEF_CONCEPTS.operatingCashFlow);
   const capexPpe = pick(ESEF_CONCEPTS.capexPpe);

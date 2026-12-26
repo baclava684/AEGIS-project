@@ -18,6 +18,7 @@ import { staleSeries } from './staleSeries.js';
 import { isUsListing, visitFollowed } from './checkpoints.js';
 import { quotedInSubunit } from './currencyUnits.js';
 import { measureRestatement, persistRestatedHistory, persistWholeHistory } from './restatement.js';
+import { LATEST_PERIOD_FIRST } from '../engine/yearBefore.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -39,7 +40,7 @@ function toArray(value) {
 const JOB_SOURCES = Object.freeze({
   ingest_quotes: ['quotes_primary', 'quotes_fallback', 'quotes_tiingo', 'quotes_fmp', 'quotes_twelve_data', 'quotes_eodhd', 'quotes_polygon', 'quotes_finnhub', 'quotes_alpha_vantage'],
   ingest_quote_history: ['quotes_history'],
-  ingest_fundamentals: ['fundamentals_esef'],
+  ingest_fundamentals: ['fundamentals_dila', 'fundamentals_esef'],
   ingest_universe: ['universe_paris'],
   ingest_news: ['news_rss_1', 'news_rss_2', 'news_rss_3', 'news_rss_4', 'news_rss_5'],
   ingest_news_gdelt: ['news_gdelt'],
@@ -99,6 +100,7 @@ export class IngestionService {
       macro_series: new CircuitBreaker('macro_series'),
       reference_identifiers: new CircuitBreaker('reference_identifiers'),
       quotes_history: new CircuitBreaker('quotes_history'),
+      fundamentals_dila: new CircuitBreaker('fundamentals_dila'),
       fundamentals_esef: new CircuitBreaker('fundamentals_esef'),
       universe_paris: new CircuitBreaker('universe_paris'),
       news_rss_1: new CircuitBreaker('news_rss_1'),
@@ -181,7 +183,7 @@ export class IngestionService {
   }
 
   async #defaultLocalEarnings() {
-    return this.db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
+    return this.db.prepare(`SELECT * FROM earnings ${LATEST_PERIOD_FIRST}`).all();
   }
 
   async #defaultLocalInsider() {
@@ -975,11 +977,18 @@ export class IngestionService {
     });
   }
 
-  /** Fondamentaux annuels ESEF → table earnings (upsert par ticker + période, point-in-time). */
-  fetchFundamentals() {
-    return this.#runSource('fundamentals_esef', 'ingest_fundamentals', (r) => ({
-      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, postponed: r.postponed ?? 0, failed: r.failed, degraded: r.failed.length > 0,
+  /**
+   * Annual accounts (ESEF) → table `earnings`, one row per stock and year, dated by the publication. The official French archive first, then filings.xbrl.org for the companies
+   * that do not file in France: it is not asked about the others.
+   */
+  async fetchFundamentals() {
+    const persist = (r) => { const written = this.persistEarnings(r.rows); r.afterStored?.(); return written; };
+    const read = (name) => this.#runSource(name, 'ingest_fundamentals', (r) => ({
+      written: persist(r), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, postponed: r.postponed ?? 0, failed: r.failed, degraded: r.failed.length > 0,
     }));
+    const parts = [await read('fundamentals_dila'), await read('fundamentals_esef')].filter((part) => !part.disabled); if (!parts.length) return { written: 0, disabled: true, degraded: false, sourcesDown: [] };
+    const sum = (field) => parts.reduce((total, part) => total + (part[field] ?? 0), 0);
+    return { written: sum('written'), fetched: sum('fetched'), skipped: sum('skipped'), downloads: sum('downloads'), postponed: sum('postponed'), failed: parts.flatMap((part) => part.failed ?? []), degraded: parts.some((part) => part.degraded), local_only: parts.every((part) => part.local_only), sourcesDown: parts.flatMap((part) => part.sourcesDown) };
   }
 
   /** Actualités GDELT (tonalité lexicale du titre, comme les flux RSS). */

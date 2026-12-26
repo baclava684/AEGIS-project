@@ -9,6 +9,7 @@ import { evaluateOrder } from '../../risk/engine.js';
 import { currentPolicy } from '../../risk/policy.js';
 import { annualVolatilityPct, loadBars, marketFacts, returnsOf } from '../../risk/marketFacts.js';
 import { committedTickers, lastFinalDate, openPortfolio, portfolioView } from '../../paper/engine.js';
+import { LATEST_PERIOD_FIRST } from '../yearBefore.js';
 
 const MIN_UNIVERSE = 20;
 
@@ -72,7 +73,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
     const ctx = {
       ticker, asOf, currency: db.prepare('SELECT currency FROM companies WHERE ticker = ?').get(ticker)?.currency ?? null, bars, returns: returnsOf(bars), regime, crossSection: cross, macro, marketReturns, validation, policy: DECISION_POLICY,
       held: held.filter((h) => h.ticker !== ticker), forecast: forecasts[0] || null,
-      earnings: eligible(db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC LIMIT 12').all(ticker, asOf)), // enough to hold the same period of the year before
+      earnings: eligible(db.prepare(`SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ${LATEST_PERIOD_FIRST} LIMIT 12`).all(ticker, asOf)), // enough to hold the same period of the year before
       news: eligible(db.prepare('SELECT date, title, source, sentiment, impact, regulation FROM news WHERE date >= ? AND substr(date, 1, 10) <= ? AND EXISTS (SELECT 1 FROM json_each(news.tickers_json) j WHERE j.value = ?) ORDER BY date DESC LIMIT 60').all(monthAgo, asOf, ticker)),
     };
     const modules = registry.list().map((m) => runModule(m, ctx));

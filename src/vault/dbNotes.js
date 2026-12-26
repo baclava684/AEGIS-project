@@ -8,7 +8,7 @@ import { declaredFiscalYear } from '../engine/dividends.js';
 import { latestBySeries } from '../engine/macroSnapshot.js';
 import { filingCurrency, hasVerifiedClose, hasVerifiedOutcome, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { readable } from '../engine/readable.js';
-import { sameYearBefore } from '../engine/yearBefore.js';
+import { LATEST_PERIOD_FIRST, sameYearBefore } from '../engine/yearBefore.js';
 import { slugify } from './managedNote.js';
 import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 
@@ -61,7 +61,7 @@ export function readVaultSource(db, timezone) {
     forecasts: db.prepare('SELECT id, ticker, status, issued_at FROM forecasts ORDER BY issued_at DESC').all(),
     recos: db.prepare('SELECT id, ticker FROM recommendations ORDER BY created DESC').all(),
     dividends: db.prepare('SELECT * FROM dividends ORDER BY ex_date DESC').all(),
-    earnings: db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all(),
+    earnings: db.prepare(`SELECT * FROM earnings ${LATEST_PERIOD_FIRST}`).all(),
     lessons: db.prepare('SELECT * FROM lessons ORDER BY date DESC').all(),
     macros: db.prepare('SELECT * FROM macro_signals').all(),
     contributors: db.prepare('SELECT * FROM contributors').all(),

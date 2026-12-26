@@ -20,12 +20,13 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 
 | # | Action | Notes |
 |---:|---|---|
-| 1 | Replay captured answers of the sources left: US Treasury, FRED, World Bank, IMF, BIS, New York Fed | TD-A2. Add them to `tests/helpers/recorded-answers.js`, then `node scripts/record-sources.js`. Not Yahoo nor the press: their answers cannot be published here |
-| 2 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
+| 1 | Measure whether the accounts of companies help | The official French archive gives the dated accounts of some 300 companies since 2021 ([ADR-054](adr/054-accounts-from-the-french-archive.md)). The layer that uses them has never been tested out of sample: about 1,500 reports, 30 GB to read once, slowly, on a computer that stays on. A study registered in advance |
+| 2 | Replay captured answers of the sources left: US Treasury, FRED, World Bank, IMF, BIS, New York Fed | TD-A2. Add them to `tests/helpers/recorded-answers.js`, then `node scripts/record-sources.js`. Not Yahoo nor the press: their answers cannot be published here |
+| 3 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
 
 ## Later
 
-- **Insiders**: merge the amendments under explicit rules, go back in history, add the AMF for France. Never deduce a ticker from a name alone.
+- **Insiders**: merge the amendments under explicit rules, go back in history, read the amounts in the documents of the AMF. Never deduce a ticker from a name alone.
 - **Point-in-time register**: what was known on each day, and which sources are independent. Needed before any score or alert built on cross-references.
 - **Market movers**: a defined universe, corporate actions, adjusted prices.
 - **Accounts**: named users with their own keys. A product decision first.
@@ -38,7 +39,7 @@ How to use it: take one line, say in an issue that you are on it, and remove the
   4. Read the content of the filings (PDF, HTML), and not only their title, with their licence and their size limits.
   5. Merge the results by relevance with a re-ranking model, only if step 2 shows a gain.
   6. Tools for the model, read-only and one by one, with their own ADR. Never an order, a limit or a setting.
-- **Desktop**: start with the session, for those who do not have Node; a macOS build, and the Electron switches that need a new installer.
+- **Desktop**: start with the session, for those who do not have Node; a package for macOS, which needs an Apple account; and the Electron switches that need a new installer.
 - **Research**: compare the SPA test with the Reality Check on real data ([ADR-040](adr/040-spa-next-to-the-reality-check.md)), and merge the two research engines only if a measure justifies it.
 - **Vault**: notes for insiders, political disclosures and alerts.
 

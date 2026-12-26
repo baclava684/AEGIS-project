@@ -22,21 +22,21 @@ It contains no number of tests, pages or endpoints: they change with every merge
 | Risk engine, stress tests, emergency stop | Working, independent of the models. The volatility and the loss shown are right on average, late in a shock (TD-019) | [Runbook](../RUNBOOK.md), [risk forecasts](research/RISK-FORECASTS-2026-12-23.md) |
 | Simulated portfolio | Working, with fees, slippage and purchase taxes. No real order exists | [Purchase taxes](PURCHASE-TAXES.md) |
 | Validation study and model registry | Working. Every strategy tested so far is rejected | [Study](research/AEGIS-VALIDATION-2026-12.md) |
-| Research laboratory | Working, experimental. It never changes production | [Discovery platform](DISCOVERY-PLATFORM.md) |
+| Research laboratory | Working, experimental, and strict: most experiments keep nothing. It never changes production | [Discovery platform](DISCOVERY-PLATFORM.md) |
 | Prices, dividends, macro, regulated news, identifiers | Working on free official or public sources | [Provider matrix](DATA_PROVIDER_MATRIX.md) |
 | Obsidian vault, Discord, REST API, CLI, MCP | Working. Discord needs your own authorization | [MCP](../MCP.md), [CLI](CLI.md) |
 | Background service (systemd, launchd, Task Scheduler) | Start, crash and freeze are tested. The installation on a real session is not, nor a run of several weeks | [Background services](local-ai-infrastructure/BACKGROUND_SERVICES.md) |
 | Search index and local AI | Off by default. Tested with a simulated model server; **no real model has been run yet**, so neither the quality nor the speed of the answers is known | [Architecture](local-ai-infrastructure/ARCHITECTURE.md) |
-| Desktop application and its updates | Windows and Linux. macOS was never built. Installers are not signed | [Desktop](DESKTOP.md) |
+| Desktop application and its updates | Windows and Linux. On macOS it is built and driven every week, on Apple processors, and to be built by its user: no package is published. No installer is signed by a publisher | [Desktop](DESKTOP.md) |
 
 ## What is partial
 
 | Area | What is missing |
 |---|---|
-| Fundamentals module | Often unavailable: few dated financial statements. The free ESEF source covers annual figures only |
+| Fundamentals module | Annual figures only, for the companies that file their report in France (official archive, ADR-054), or elsewhere in Europe when filings.xbrl.org answers |
 | Sentiment module | The sample of articles is often too small to conclude |
 | US insiders (SEC Form 4) | Needs `SEC_CONTACT_EMAIL`. Recent filings only; amendments (4/A) are identified but not merged |
-| French and EU insiders | No collector |
+| French insiders (AMF, BDIF) | A catalogue of the declarations with their official document, when the site of the AMF answers. The amounts are in the document and are not read. No collector for the rest of Europe |
 | Public officials (France, HATVP) | Catalogue only, off by default. Declared assets are not read |
 | US political disclosures | Manual import by an administrator. No automatic collection |
 | Market movers | Ranks the prices of the local database, not a whole market |

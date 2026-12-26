@@ -1,4 +1,5 @@
 import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from './checkpoints.js';
+import { lastCloses } from './frenchReports.js';
 import { FAILURES_IN_A_ROW } from './gdelt.js';
 import { readHttpCacheEntry, writeHttpCacheEntry } from './httpCache.js';
 import { ESEF_BASE_URL, extractEsefFundamentals, fetchTextCapped, parseEsefIndex, selectEsefFilings } from './xbrlFundamentals.js';
@@ -22,8 +23,11 @@ const indexUrl = (lei) => {
  * the beginning of the list do not use up the downloads of every day.
  */
 export async function fetchFollowedEsef({ db, fetchImpl, timeoutMs, pause = () => new Promise((resolve) => { setTimeout(resolve, 3_000); }) }) {
-  const leis = new Map(db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' ORDER BY ticker").all().map((c) => [c.ticker, c.lei]));
+  // A stock whose last report came from the official French archive (`frenchReports.js`) is not asked for here: they are the same documents. After fifteen months without one, it is.
+  const leis = new Map(db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' AND ticker NOT IN (SELECT ticker FROM earnings WHERE source LIKE 'live:esef:%:DILA-%' AND julianday('now') - julianday(date_publication) <= 460) ORDER BY ticker").all().map((c) => [c.ticker, c.lei]));
+  const closeBefore = lastCloses(db);
   const known = new Set(db.prepare("SELECT source FROM earnings WHERE source LIKE 'live:esef:%'").all().map((r) => r.source.split(':').slice(3).join(':')));
+  const archived = new Set(db.prepare("SELECT ticker, period FROM earnings WHERE source LIKE 'live:esef:%:DILA-%' AND source NOT LIKE '%:recalled'").all().map((r) => `${r.ticker} ${r.period}`));
   const tickers = startingAt([...leis.keys()], readIngestionCheckpoint(db, SOURCE)?.nextTicker ?? null);
   const result = { rows: [], failed: [], skipped: 0, downloads: 0, postponed: 0 };
   const download = async (ticker, filing) => {
@@ -33,7 +37,7 @@ export async function fetchFollowedEsef({ db, fetchImpl, timeoutMs, pause = () =
     result.downloads += 1;
     try {
       const text = await fetchTextCapped(url.toString(), { fetchImpl, timeoutMs: 120_000, headers: HEADERS });
-      const row = extractEsefFundamentals(text, { ticker, periodEnd: filing.periodEnd, publishedDate: filing.publishedDate, lei: leis.get(ticker), filingId: filing.fxoId });
+      const row = extractEsefFundamentals(text, { ticker, periodEnd: filing.periodEnd, publishedDate: filing.publishedDate, lei: leis.get(ticker), filingId: filing.fxoId, closeBefore: closeBefore(ticker, filing.publishedDate) });
       if (row) result.rows.push(row);
       else writeHttpCacheEntry(db, SOURCE, emptyReport(filing), { bodyText: 'read, no figures', ttlMs: EMPTY_REPORT_DAYS * 86_400_000 });
     } catch { result.failed.push(`${ticker}:${filing.periodEnd}`); }
@@ -56,7 +60,7 @@ export async function fetchFollowedEsef({ db, fetchImpl, timeoutMs, pause = () =
       continue;
     }
     const recent = filings.slice(0, 3);
-    const missing = recent.filter((filing) => !known.has(filing.fxoId) && !readHttpCacheEntry(db, SOURCE, emptyReport(filing))?.fresh);
+    const missing = recent.filter((filing) => !known.has(filing.fxoId) && !archived.has(`${ticker} FY${filing.periodEnd.slice(0, 4)}`) && !readHttpCacheEntry(db, SOURCE, emptyReport(filing))?.fresh);
     if (result.downloads + missing.length > MAX_DOWNLOADS) { next = index; break; } // all of its accounts, at the next pass
     result.skipped += recent.length - missing.length;
     for (const filing of missing) await download(ticker, filing);
