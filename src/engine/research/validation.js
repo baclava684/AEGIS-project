@@ -73,11 +73,21 @@ function fitDirectionalFactor(samples, featureValues, trainEndExclusive, firstTe
   };
 }
 
+/**
+ * A market regime is one trend and one volatility, four regimes at most. Every indicator of the matrix was taken until 26 December 2026, twelve of them: almost each
+ * period had a regime of its own, 106 for 153 periods, and the results by regime meant nothing. The window nearest a quarter gives the trend, a month the volatility.
+ */
+function regimeIndicators(contextFeatures) {
+  const nearest = (kind, days) => Object.keys(contextFeatures).map((name) => ({ name, days: Number(new RegExp(`^${kind}_(\\d+)d$`).exec(name)?.[1]) })).filter((x) => x.days > 0)
+    .sort((a, b) => Math.abs(a.days - days) - Math.abs(b.days - days) || a.days - b.days)[0]?.name;
+  return [nearest('(?:momentum|trend)', 63), nearest('volatility', 20)].filter(Boolean);
+}
+
 function buildRegimeThresholds(samples, trainEndExclusive, firstTestIndex, contextFeatures, horizon) {
   const thresholds = {};
   if (!contextFeatures) return thresholds;
-  for (const [name, values] of Object.entries(contextFeatures)) {
-    if (!/volatility|momentum|trend/i.test(name) || !values) continue;
+  for (const name of regimeIndicators(contextFeatures)) {
+    const values = contextFeatures[name];
     const trainingValues = [];
     const testBarIndex = samples[firstTestIndex]?.bar_index;
     for (let i = 0; i < trainEndExclusive; i += 1) {

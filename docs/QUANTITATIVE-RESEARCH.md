@@ -1,7 +1,7 @@
 # Quantitative research laboratory
 
 **Status:** experimental foundation integrated, with no claim of predictive performance.
-**Version:** `aegis-research-engine-1.0.0` · **Date:** 2026-12-03.
+**Version:** `aegis-research-engine-1.1.0` · **Date:** 2026-12-26.
 
 ## 1. Purpose and safety boundary
 
@@ -59,11 +59,22 @@ The reference factor is a standardized univariate signal whose direction is dete
 - Non-overlapping target returns (`stride = horizon`) and chronological cutoff; labels whose end reaches the test are purged.
 - Default split: 50% initial training, 30% walk-forward development with expanding windows and 20% locked final test. Successive halving budgets only change the share of the development set that is evaluated.
 - Configurable turnover cost in basis points, 1×/2×/5× sensitivity, comparison with cash, buy-and-hold and simple momentum.
-- Report by fold and by volatility/trend regime, factor correlation, turnover, fold stability and incremental comparison against the momentum baseline.
-- Benjamini–Yekutieli FDR correction (conservative under arbitrary dependence) of the screening tests and finalists; Deflated Sharpe Ratio through probabilistic Sharpe and approximate expected maximum; PBO through CSCV when the sample size and number of finalists allow it.
+- Report by fold and by market regime: one trend (window nearest a quarter) and one volatility (nearest a month), four regimes at most; factor correlation, turnover, fold stability and incremental comparison against the momentum baseline.
+- Benjamini–Yekutieli FDR correction (conservative under arbitrary dependence) of the screening tests and finalists. Every candidate counts in the screening, each with its test over the whole development, whatever the stage where it was left; Deflated Sharpe Ratio through probabilistic Sharpe and approximate expected maximum; PBO through CSCV when the sample size and number of finalists allow it.
 - The HAC Newey–West test uses an asymptotic normal reference: it is a diagnostic, not a perfect small-sample inference. The DSR and PBO do not replace replication on truly independent data.
 
-A candidate can be a "candidate for human review" only if its features are point-in-time-safe, if the screening and locked-test thresholds are met, and if net Sharpe, stability, DSR, PBO and the incremental test against momentum are acceptable. Failures stay in the registry. Reusing the same final test across several experiments contaminates it; the engine flags this, but cannot create a new market period.
+A candidate can be a "candidate for human review" only if its features are point-in-time-safe, if the screening and locked-test thresholds are met, and if net Sharpe, stability, DSR, PBO and the incremental test against momentum are acceptable. Each finalist that is refused keeps the names of all the conditions it does not meet (`rejection_reasons`). Failures stay in the registry. Reusing the same final test across several experiments contaminates it; the engine flags this, but cannot create a new market period.
+
+**What to expect from it**, measured on made-up series of ten years (horizon of 5 sessions, 32 candidates, costs of 10 basis points):
+
+| Series | Kept |
+|---|---|
+| without any signal | 0 of 550 |
+| each session takes back a fifth of the last five days (correlation of about 0.38 with the next five, far above anything published) | 3 of 40 |
+| each session continues 90 % of the mean of the last twenty | 8 of 40 |
+
+One stock gives about a hundred independent returns to the final test: only a very strong signal can be told from luck. "No candidate passed" is the normal answer.
+Version 1.0.0 kept nothing at all: the PBO was read at the wrong place, always missing, and required.
 
 ## 6. Permanent registry
 
