@@ -478,14 +478,36 @@ function nelderMead(objective, start, { iterations = 600, tolerance = 1e-10 } = 
 }
 
 /**
- * The best of several fits. One search from one place stopped in a hollow on one real stock out of five, up to 19 points of likelihood away from the best fit; each search is also
- * started again from where it stopped, as long as it gains something (the simplex collapses against the limit alpha + beta < 1).
+ * GARCH(1,1) from four numbers without a limit: the mean, log omega, and the sum alpha + beta (always below 0.9999) with the share of alpha in it. Searched as alpha and beta, the limit on
+ * their sum was a wall against which the search stopped, and the best fit of a price is often close to it.
  */
-const GARCH_STARTS = [[0.05, 0.9], [0.1, 0.8], [0.2, 0.5], [0.3, 0.1], [0.02, 0.97]];
-function bestGarchFit(objective, { center, sampleVar }) {
+const logistic = (x) => 1 / (1 + Math.exp(-x));
+const logit = (p) => Math.log(p / (1 - p));
+const PERSISTENCE_LIMIT = 0.9999;
+const garchOf = ([mu, rawOmega, rawSum, rawShare]) => { const sum = PERSISTENCE_LIMIT * logistic(rawSum); const alpha = sum * logistic(rawShare); return { mu, omega: Math.exp(rawOmega), alpha, beta: sum - alpha }; };
+
+/** Minus the log-likelihood of these parameters. */
+const garchLikelihood = (r) => (point) => {
+  const { mu, omega, alpha, beta } = garchOf(point); const total = alpha + beta;
+  let variance = omega / Math.max(1 - total, 1e-6);
+  let sum = 0;
+  for (let t = 0; t < r.length; t += 1) {
+    if (t > 0) variance = omega + alpha * (r[t - 1] - mu) ** 2 + beta * variance;
+    if (!(variance > 0)) return 1e12;
+    sum += 0.5 * (Math.log(2 * Math.PI) + Math.log(variance) + ((r[t] - mu) ** 2) / variance);
+  }
+  return sum;
+};
+
+/**
+ * The best of several fits of a series of mean 0 and deviation 1. One search from one place stopped in a hollow on one real stock out of five, up to 19 points of likelihood away from
+ * the best fit; each search is also started again from where it stopped, as long as it gains something.
+ */
+const GARCH_STARTS = [[0.05, 0.9], [0.1, 0.8], [0.2, 0.5], [0.3, 0.1], [0.02, 0.97], [0.6, 0.05], [0.02, 0.4], [0.4, 0.55]];
+function bestGarchFit(objective) {
   let best = null;
   for (const [alpha, beta] of GARCH_STARTS) {
-    let found = nelderMead(objective, [center, Math.log(Math.max(sampleVar * (1 - alpha - beta), 1e-12)), Math.log(alpha), Math.log(beta)]);
+    let found = nelderMead(objective, [0, Math.log(1 - alpha - beta), logit((alpha + beta) / PERSISTENCE_LIMIT), logit(alpha / (alpha + beta))]);
     for (let round = 0; round < 8; round += 1) {
       const again = nelderMead(objective, found.point); const gain = found.value - again.value;
       if (gain > 0) found = again;
@@ -504,66 +526,42 @@ function bestGarchFit(objective, { center, sampleVar }) {
  */
 export function fitGarch(returns, horizon = 5) {
   if (horizon < 1) throw new RangeError(`fitGarch: horizon >= 1, received ${horizon}`);
-  const r = Array.from(returns).filter((value) => Number.isFinite(value));
-  if (r.length < 50) throw new RangeError(`fitGarch: at least 50 observations, got ${r.length}`);
-  const n = r.length;
-  const sampleVar = standardDeviation(r, { sample: true }) ** 2;
-  const objective = (params) => {
-    const [mu, rawOmega, rawAlpha, rawBeta] = params;
-    const omega = Math.exp(rawOmega);
-    const alpha = Math.exp(rawAlpha);
-    const betaRaw = Math.exp(rawBeta);
-    const total = alpha + betaRaw;
-    if (total >= 0.9999) return 1e12 + (total - 0.9999) * 1e12;
-    let variance = omega / Math.max(1 - total, 1e-6);
-    let logLik = 0;
-    for (let t = 0; t < n; t += 1) {
-      if (t > 0) {
-        const residual = r[t - 1] - mu;
-        variance = omega + alpha * residual * residual + betaRaw * variance;
-      }
-      if (!(variance > 0)) return 1e12;
-      logLik += 0.5 * (Math.log(2 * Math.PI) + Math.log(variance) + ((r[t] - mu) ** 2) / variance);
-    }
-    return logLik;
-  };
-  const { point } = bestGarchFit(objective, { center: mean(r), sampleVar });
-  const mu = point[0];
-  const omega = Math.exp(point[1]);
-  const alpha = Math.exp(point[2]);
-  const beta = Math.exp(point[3]);
+  const raw = Array.from(returns).filter((value) => Number.isFinite(value));
+  if (raw.length < 50) throw new RangeError(`fitGarch: at least 50 observations, got ${raw.length}`);
+  const n = raw.length;
+  // Fitted on the series brought to a mean of 0 and a deviation of 1, then put back in its own units: the fit of a series does not depend on its level nor on its scale.
+  const center = mean(raw); const size = standardDeviation(raw, { sample: true }) || 1;
+  const r = raw.map((value) => (value - center) / size);
+  const { point, value: nll } = bestGarchFit(garchLikelihood(r));
+  const { mu, omega, alpha, beta } = garchOf(point);
   const persistence = alpha + beta;
   // Volatilité conditionnelle finale et prévisions.
   let variance = omega / Math.max(1 - persistence, 1e-6);
   let lastResidualSq = 0;
   for (let t = 0; t < n; t += 1) {
     if (t > 0) variance = omega + alpha * lastResidualSq + beta * variance;
-    const residual = r[t] - mu;
-    lastResidualSq = residual * residual;
+    lastResidualSq = (r[t] - mu) ** 2;
   }
-  const currentVol = Math.sqrt(variance);
   const forecastVol = [];
   let h = omega + alpha * lastResidualSq + beta * variance;
   for (let step = 1; step <= horizon; step += 1) {
-    forecastVol.push(Math.sqrt(Math.max(h, 0)));
+    forecastVol.push(size * Math.sqrt(Math.max(h, 0)));
     h = omega + persistence * h;
   }
   // AIC/BIC sur la vraisemblance finale.
-  const llf = -objective([mu, Math.log(omega), Math.log(alpha), Math.log(beta)]);
+  const llf = -nll - n * Math.log(size);
   const kParams = 4;
-  const aic = -2 * llf + 2 * kParams;
-  const bic = -2 * llf + Math.log(n) * kParams;
   return {
-    omega,
+    omega: omega * size * size,
     alpha,
     beta,
     persistence,
-    long_run_vol: persistence < 1 ? Math.sqrt(omega / (1 - persistence)) : NaN,
-    current_vol: currentVol,
+    long_run_vol: persistence < 1 ? size * Math.sqrt(omega / (1 - persistence)) : NaN,
+    current_vol: size * Math.sqrt(variance),
     forecast_vol: forecastVol,
     horizon,
-    aic,
-    bic,
+    aic: -2 * llf + 2 * kParams,
+    bic: -2 * llf + Math.log(n) * kParams,
   };
 }
 
@@ -573,7 +571,7 @@ export function fitGarch(returns, horizon = 5) {
  */
 function regimeProbabilities(r, { means, vols, transition }) {
   const share = (row) => { const total = Math.max(row.reduce((a, b) => a + b, 0), 1e-300); return row.map((value) => value / total); };
-  // Only the ratio of the densities counts: a move of forty times the usual one was zero in every regime, and so was every day after it.
+  // Only the ratio of the densities counts: taken as they are, two of them can be zero together, and so would be every day after.
   const emissions = r.map((value) => { const logs = means.map((mu, regime) => -Math.log(vols[regime]) - 0.5 * ((value - mu) / vols[regime]) ** 2); const largest = Math.max(...logs); return logs.map((log) => Math.exp(log - largest)); });
   const filtered = []; let state = means.map(() => 1 / means.length);
   for (const [t, emission] of emissions.entries()) {
