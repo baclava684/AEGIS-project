@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ObsidianVaultClient } from '../src/vault/vaultClient.js';
-import { finishCopy, pruneSnapshots, snapshotsToKeep } from '../src/vault/snapshots.js';
+import { finishCopy } from '../src/heldFiles.js';
+import { pruneSnapshots, snapshotsToKeep } from '../src/vault/snapshots.js';
 
 const dayAfter = (start, n) => new Date(Date.parse(`${start}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const copy = (day, time = '03-00-00-000', id = '0a1b2c3d') => `vault-snapshot-${day}T${time}Z-${id}`;
@@ -66,7 +67,7 @@ test('A copy that fails leaves nothing that looks like a copy, and removes no ol
 });
 
 test('Windows refuses to rename for a moment: AEGIS tries again, and gives up on a real error', async () => {
-  const refuse = (times, code) => { let calls = 0; return { rename: () => { calls += 1; if (calls <= times) throw Object.assign(new Error(code), { code }); }, count: () => calls, waitMs: 1 }; };
+  const refuse = (times, code) => { let calls = 0; return { rename: () => { calls += 1; if (calls <= times) throw Object.assign(new Error(code), { code }); }, count: () => calls, waitMs: 1, platform: 'win32' }; };
   const busy = refuse(3, 'EPERM'); await finishCopy('a', 'b', busy); assert.equal(busy.count(), 4);
   const stuck = refuse(99, 'EBUSY'); await assert.rejects(finishCopy('a', 'b', stuck), { code: 'EBUSY' }); assert.equal(stuck.count(), 10);
   const full = refuse(99, 'ENOSPC'); await assert.rejects(finishCopy('a', 'b', full), { code: 'ENOSPC' }); assert.equal(full.count(), 1);

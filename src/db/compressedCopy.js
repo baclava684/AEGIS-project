@@ -9,6 +9,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
+import { finishCopy } from '../heldFiles.js';
 
 const KEEP_PLAIN = 2;
 const CHUNK = { highWaterMark: 1 << 20 };
@@ -76,7 +77,7 @@ export async function compressOlder(dir, names, { ownRows, budgetMs = 60_000 }) 
       const written = await compressTo(file, part, { own_rows: ownRows(file) });
       if (await sha256Of(fs.createReadStream(part, CHUNK).pipe(zlib.createGunzip())) !== written) throw new Error('The compressed copy differs from its source.');
       fs.utimesSync(part, mtime, mtime); // the date of the backup, not of its compression
-      fs.renameSync(part, `${file}.gz`);
+      await finishCopy(part, `${file}.gz`);
       fs.rmSync(file);
       result.compressed += 1;
       result.freed_bytes += size - fs.statSync(`${file}.gz`).size;

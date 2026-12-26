@@ -17,6 +17,7 @@ import path from 'node:path';
 import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
+import { Patience } from '../heldFiles.js';
 
 function pathEscape(raw) {
   const err = new Error(`Path outside the Obsidian vault refused: ${raw}`);
@@ -78,7 +79,11 @@ export function isAbandonedLock(text, staleMs) {
 }
 
 export class FsVaultStorage {
-  constructor(rootPath) {
+  #patience;
+
+  /** @param {string} rootPath @param {{ patience?: Patience }} [options] */
+  constructor(rootPath, { patience = new Patience() } = {}) {
+    this.#patience = patience;
     this.kind = 'filesystem';
     this.rootPath = path.resolve(rootPath);
     /** The folder has already been used: if it is not there, it is gone, and must not be made again. */
@@ -124,7 +129,8 @@ export class FsVaultStorage {
 
   async read(rel) {
     try {
-      return fs.readFileSync(this.#abs(rel), 'utf8');
+      const abs = this.#abs(rel);
+      return await this.#patience.try(() => fs.readFileSync(abs, 'utf8'));
     } catch (err) {
       if (err.code === 'ENOENT') return null;
       throw err;
@@ -146,15 +152,25 @@ export class FsVaultStorage {
     }
   }
 
-  async write(rel, content) {
+  /**
+   * `over`: text that this writing replaces, as it was read (`null`: no file). If the file holds something else at the moment of its replacement, the person has saved it
+   * meanwhile: nothing is covered, and the note is written later from what they wrote.
+   * @param {string} rel @param {string} content @param {{ over?: string | null }} [options]
+   */
+  async write(rel, content, { over } = {}) {
     const abs = this.#abs(rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     const tmp = `${abs}.tmp-${crypto.randomBytes(8).toString('hex')}`;
+    const text = () => { try { return fs.readFileSync(abs, 'utf8'); } catch (err) { if (err.code === 'ENOENT') return null; throw err; } };
     try {
       fs.writeFileSync(tmp, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
-      fs.renameSync(tmp, abs);
-    } finally {
-      fs.rmSync(tmp, { force: true });
+      await this.#patience.try(() => {
+        if (over !== undefined && text() !== over) throw unavailable(`${rel} has just been changed by another program: written again later.`);
+        fs.renameSync(tmp, abs);
+      });
+    } catch (err) {
+      try { fs.rmSync(tmp, { force: true }); } catch { /* held too: the refusal of the writing is what matters */ }
+      throw err;
     }
   }
 
@@ -174,7 +190,7 @@ export class FsVaultStorage {
       try { fs.writeFileSync(abs, value, { encoding: 'utf8', flag: 'wx', mode: 0o600 }); return true; }
       catch (err) { if (err.code === 'EEXIST') return false; throw err; }
     };
-    if (create()) return true;
+    if (await this.#patience.try(create)) return true;
     const recovery = `${abs}.reclaim`;
     const isStale = (file, maxAgeMs = staleMs) => {
       try { return Date.now() - fs.statSync(file).mtimeMs >= maxAgeMs; }
@@ -204,12 +220,12 @@ export class FsVaultStorage {
     } finally {
       if (fd !== undefined && fd !== null) { fs.closeSync(fd); fs.rmSync(recovery, { force: true }); }
     }
-    return create();
+    return this.#patience.try(create);
   }
 
   async releaseLock(rel, value) {
     const abs = this.#abs(rel);
-    try { if (fs.readFileSync(abs, 'utf8') === value) fs.unlinkSync(abs); }
+    try { await this.#patience.try(() => { if (fs.readFileSync(abs, 'utf8') === value) fs.unlinkSync(abs); }); }
     catch (err) { if (err.code !== 'ENOENT') throw err; }
   }
 
@@ -219,7 +235,8 @@ export class FsVaultStorage {
 
   async remove(rel) {
     try {
-      fs.unlinkSync(this.#abs(rel));
+      const abs = this.#abs(rel);
+      await this.#patience.try(() => fs.unlinkSync(abs));
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
     }
