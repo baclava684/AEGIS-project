@@ -4,7 +4,8 @@ import { buildChartSeries, CHART_SESSIONS, TICKER_PATTERN } from '../engine/char
 import { crossReference } from '../engine/crossref.js';
 import { computeCalibrationScorecard } from '../engine/learning.js';
 import { priceToEarnings } from '../engine/dividends.js';
-import { filingCurrency, hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { latestReleases } from '../ingestion/amf.js';
+import { addCalendarDays, filingCurrency, hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { inSharesOf, sharesSince } from '../engine/stockSplits.js';
 import { LATEST_PERIOD_FIRST, sameYearBefore } from '../engine/yearBefore.js';
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
@@ -114,7 +115,8 @@ export async function handle(c) {
     });
     const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
     const upcoming_dividends = db.prepare('SELECT * FROM dividends WHERE ex_date >= ? AND julianday(created) <= julianday(?) ORDER BY ex_date ASC LIMIT 12').all(today, now.toISOString());
-    return sendJson(res, 200, { companies, scorecard, upcoming_dividends });
+    const releases = latestReleases(db, companies.map((c) => c.ticker), { from: addCalendarDays(today, -14), to: today });
+    return sendJson(res, 200, { companies, scorecard, upcoming_dividends, releases });
   }
 
   // ---- Companies ----

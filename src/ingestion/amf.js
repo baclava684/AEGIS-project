@@ -202,15 +202,21 @@ function onceEach(rows, wanted) {
   return rows.filter((row) => !translated.has(row));
 }
 
+/** The last releases of several companies together, for a page in each language: at most three for one company, so that a busy one does not hide the others. */
+export function latestReleases(db, tickers, { from, to, limit = 6 }) {
+  const list = (english) => tickers.flatMap((ticker) => officialReleases(db, ticker, { from, to, english, limit: 3 }).map((release) => ({ ticker, ...release }))).sort((a, b) => b.date.localeCompare(a.date) || a.ticker.localeCompare(b.ticker)).slice(0, limit);
+  return { 'fr-FR': list(false), en: list(true) };
+}
+
 /**
  * Official releases of a company between two days, the latest first. Most are filed in French and in English on the same day: one of them is kept, the French one unless `english` is
  * asked for. `knownAt`: only what was collected by then.
- * @returns {{ date: string, title: string, source: string }[]}
+ * @returns {{ date: string, title: string, source: string, url: string | null }[]}
  */
 export function officialReleases(db, ticker, { from, to, english = false, knownAt = null, limit = 60 }) {
-  const rows = db.prepare(`SELECT published_date, published_at_raw, title, type_code, language FROM regulatory_publications WHERE ticker = ? AND source = ? AND published_date BETWEEN ? AND ?
+  const rows = db.prepare(`SELECT published_date, published_at_raw, title, type_code, language, document_url FROM regulatory_publications WHERE ticker = ? AND source = ? AND published_date BETWEEN ? AND ?
       AND substr(type_code, 1, 3) IN (${NEWS_CODES.map(() => '?').join(', ')}) AND (? IS NULL OR julianday(created) <= julianday(?))
     ORDER BY published_date DESC, published_at_raw DESC, id DESC LIMIT ${MOST_FILINGS}`).all(ticker, AMF_SOURCE, from, to, ...NEWS_CODES, knownAt, knownAt).filter((row) => !NOT_NEWS.test(row.title));
   const language = english ? /^(?:angl|engl)/i : /^fran/i;
-  return onceEach(rows, (row) => language.test(row.language ?? '')).slice(0, limit).map((row) => ({ date: row.published_date, title: row.title, source: AMF_SOURCE }));
+  return onceEach(rows, (row) => language.test(row.language ?? '')).slice(0, limit).map((row) => ({ date: row.published_date, title: row.title, source: AMF_SOURCE, url: row.document_url ?? null }));
 }

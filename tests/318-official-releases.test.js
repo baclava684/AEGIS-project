@@ -3,19 +3,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
-import { AMF_SOURCE, officialReleases } from '../src/ingestion/amf.js';
+import { AMF_SOURCE, latestReleases, officialReleases } from '../src/ingestion/amf.js';
 import { createDefaultRegistry } from '../src/engine/intelligence/modules.js';
 import { generateWeeklyReport } from '../src/engine/weeklyReport.js';
 import { runTask } from '../src/engine/intelligence/tasks.js';
 import { addCompany, addSeries, freshDb, sessions } from './helpers/market-fixture.js';
 
 const modules = createDefaultRegistry().list(); const run = (id, ctx) => modules.find((module) => module.id === id).analyse({ asOf: '2026-12-24', news: [], releases: [], ...ctx });
-const release = (date, title) => ({ date, title, source: AMF_SOURCE });
+const release = (date, title) => ({ date, title, source: AMF_SOURCE, url: null });
 
 test('Releases about the business only, once each, between two days', (t) => {
   const db = openDatabase(':memory:'); migrateUp(db); t.after(() => db.close()); const insert = db.prepare(`INSERT INTO regulatory_publications (id, source, ticker, issuer_name, title, type_code, published_date, published_at_raw, language, licence, retrieved_at, created, updated) VALUES (?, ?, ?, 'X', ?, ?, ?, ?, ?, 'L', '2026-12-24', '2026-12-24', '2026-12-24')`);
   let n = 0; for (const [date, code, title, language, ticker = 'SAF.PA'] of [['2026-12-22', '001002', 'Safran se porte acquéreur', 'Français'], ['2026-12-22', '001002', 'Safran to acquire', 'Anglais'], ['2026-12-20', '013001', 'Rachat d’actions', 'Français'], ['2026-12-18', '006000', 'Droits de vote', 'Français'], ['2026-12-15', '005002', 'Third quarter', 'Anglais'], ['2026-11-01', '001006', 'Trop ancien', 'Français'], ['2026-12-23', '001006', 'Une autre société', 'Français', 'SU.PA'], ['2026-12-25', '001006', 'Demain', 'Français']]) insert.run(`p${n += 1}`, AMF_SOURCE, ticker, title, code, date, date, language);
   assert.deepEqual(officialReleases(db, 'SAF.PA', { from: '2026-11-24', to: '2026-12-24' }), [release('2026-12-22', 'Safran se porte acquéreur'), release('2026-12-15', 'Third quarter')]); assert.deepEqual(officialReleases(db, 'SAF.PA', { from: '2026-11-24', to: '2026-12-24', english: true }).map((row) => row.title), ['Safran to acquire', 'Third quarter']); assert.deepEqual(officialReleases(db, 'NONE.PA', { from: '2026-11-24', to: '2026-12-24' }), []);
+});
+
+test('Several companies together, in each language, three releases each at most', (t) => {
+  const db = openDatabase(':memory:'); migrateUp(db); t.after(() => db.close()); const insert = db.prepare(`INSERT INTO regulatory_publications (id, source, ticker, issuer_name, title, type_code, published_date, published_at_raw, language, document_url, licence, retrieved_at, created, updated) VALUES (?, ?, ?, 'X', ?, '001002', ?, ?, ?, 'https://fr.ftp.opendatasoft.com/a.pdf', 'L', '2026-12-24', '2026-12-24', '2026-12-24')`);
+  for (let day = 10; day < 20; day += 1) for (const [language, word] of [['Français', 'fr'], ['Anglais', 'en']]) insert.run(`A${day}${word}`, AMF_SOURCE, 'A.PA', `A ${word} ${day}`, `2026-12-${day}`, `2026-12-${day}`, language); insert.run('B', AMF_SOURCE, 'B.PA', 'B fr', '2026-12-11', '2026-12-11', 'Français');
+  const both = latestReleases(db, ['A.PA', 'B.PA', 'C.PA'], { from: '2026-12-10', to: '2026-12-24' }); assert.deepEqual(both['fr-FR'].map((r) => r.title), ['A fr 19', 'A fr 18', 'A fr 17', 'B fr']); assert.deepEqual(both.en.map((r) => r.title), ['A en 19', 'A en 18', 'A en 17', 'B fr'], 'the only language there is'); assert.equal(both.en[0].ticker, 'A.PA'); assert.match(both.en[0].url, /^https:/);
 });
 
 test('A release is lost to no other one, and a count of votes is not news', (t) => {

@@ -328,6 +328,8 @@ const ROWS = [
   ['lab.signal.atr_pct', 'Amplitude moyenne sur {n} séances (ATR)', 'Mean range over {n} sessions (ATR)'],
   ['lab.signal.rsi', 'RSI sur {n} séances', 'RSI over {n} sessions'],
   ['lab.signal.volatility_ratio_5_20', 'Volatilité de 5 séances contre celle de 20', 'Volatility of 5 sessions against that of 20'],
+  ['cc.releases', 'Communiqués des sociétés suivies', 'Releases of the followed companies'],
+  ['cc.releasesNote', 'Publications officielles des deux dernières semaines, déposées auprès de l’AMF. Ce sont les sociétés qui parlent d’elles-mêmes.', 'Official publications of the last two weeks, filed with the AMF. The companies speak of themselves.'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 

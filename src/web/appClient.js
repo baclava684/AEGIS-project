@@ -1309,7 +1309,7 @@
     const scale = Math.max(5, ...d.scenarios.map((s) => Math.abs(num(s.net_pct) ?? 0)));
     const facts = [['price', `${(num(f.price) === null ? missingTag() : price(f.price))} ${esc(f.currency || '')}`], ['data_age_sessions', val(f.data_age_sessions, 0)], ['history_sessions', val(f.history_sessions, 0)], ['median_turnover', num(f.median_turnover) === null ? missingTag() : `${fmt(f.median_turnover / 1e6, 1)} M ${esc(f.currency || '')}`], ['annual_volatility_pct', val(f.annual_volatility_pct, 1, ' %')], ['last_move_pct', signed(f.last_move_pct, 2, ' %')]];
     root.innerHTML = `<div class="l-stack">
-      ${pageHeader(`<a href="/decisions" data-link>${t('decision.back')}</a> · ${t('cc.asOf', { date: dateFr(d.as_of) })}`, esc(d.ticker), `<a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="c-btn c-btn--ghost c-btn--sm">${t('decision.company')}</a>${d.state === 'simulation_candidate' ? `<a href="/simulation" data-link class="c-btn c-btn--primary c-btn--sm">${t('decision.simulate')}</a>` : ''}`)}
+      ${pageHeader(`<a href="/decisions" data-link>${t('decision.back')}</a> · ${t('cc.asOf', { date: dateFr(d.as_of) })}`, `${esc(d.ticker)}${d.name ? ` — ${esc(d.name)}` : ''}`, `<a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="c-btn c-btn--ghost c-btn--sm">${t('decision.company')}</a>${d.state === 'simulation_candidate' ? `<a href="/simulation" data-link class="c-btn c-btn--primary c-btn--sm">${t('decision.simulate')}</a>` : ''}`)}
       ${strip([{ k: t('decisions.state'), v: stateChip(d.state), n: t(`stateHelp.${d.state}`), text: true }, { k: t('decisions.score'), v: signed(d.score) }, { k: t('decisions.uncertainty'), v: val(d.uncertainty * 100, 0, ' %') }, { k: t('decisions.confidence'), v: val(d.confidence * 100, 0, ' %') }, { k: t('decisions.coverage'), v: val(d.coverage * 100, 0, ' %') }, { k: t('decisions.contradiction'), v: val(d.contradiction * 100, 0, ' %') }])}
       <div class="c-asym">
         <div class="l-stack" style="gap:12px;">
@@ -1585,6 +1585,10 @@
       <p class="t-micro">${t('accounts.note')}</p>`);
   }
   // ===== src/web/client/20-overview.js =====
+  const releasesPanel = (releases) => (!releases.length ? '' : panel(t('cc.releases'), `<ul class="c-reg-list" style="margin:0;">${releases.map((r) => `<li>
+    <span class="t-micro"><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a> · <time datetime="${esc(r.date)}">${dateFr(r.date)}</time></span>
+    ${externalLink(r.url, `${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span>`, { otherwise: `<span>${esc(r.title)}</span>` })}</li>`).join('')}</ul>`, { foot: t('cc.releasesNote') }));
+
   async function renderDashboard() {
     const [overview, health, cc, regimePayload] = await Promise.all([api('/api/v1/overview'), refreshHealth(), api('/api/v1/command-center'), api('/api/v1/regime').catch(() => null)]);
     const sc = overview.scorecard;
@@ -1598,11 +1602,13 @@
         ${collectionNotice(cc)}
         ${commandSections(cc, regimePayload)}
 
+        ${releasesPanel(overview.releases?.[locale] ?? [])}
+
         ${panel(t('cc.forecastRecord'), strip([
           { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')}${t('common.colon')}${sc.n_open} · ${t('dashboard.attested')}${t('common.colon')}${sc.n_verified} · ${t('dashboard.excluded')}${t('common.colon')}${sc.n_unverified}` },
           { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')}${t('common.colon')}${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
           { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
-          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${esc(health?.vault?.integrity || 'ok')}` },
+          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${t(`health.${['ok', 'degraded'].includes(health?.vault?.integrity) ? health.vault.integrity : 'unchecked'}`)}` },
         ]), { flush: true, link: seeLink('/registre') })}
 
         <h2>${t('cc.companies')}</h2>
