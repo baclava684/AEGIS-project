@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-eighth cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 291 are merged. Queue: see `NEXT_ACTIONS.md`. Next free numbers: test 322, migration 045, ADR-055.
+Thirty-eighth cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 290 are merged. Queue: see `NEXT_ACTIONS.md`. Next free numbers: test 322, migration 045, ADR-055.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.
