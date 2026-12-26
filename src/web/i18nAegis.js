@@ -370,7 +370,7 @@ const ROWS = [
   ['cc.privateShort', 'Protégé', 'Protected'],
   ['cc.loginToRead', 'Connectez-vous pour les lire', 'Sign in to read it'],
   ['cc.loginToAct', 'Connectez-vous pour agir', 'Sign in to act'],
-  ['cc.loginNeeded', 'Cette action demande une session avec le droit « {scope} ».', 'This action needs a session with the “{scope}” permission.'],
+  ['cc.loginNeeded', 'Pour agir ici, connectez-vous avec une clé d’accès qui en a le droit ({scope}).', 'To act here, sign in with an access key that has the right to ({scope}).'],
   ['cc.sessions', '{n} séances', '{n} sessions'],
   ['cc.chartHint', 'Survolez ou utilisez les flèches du clavier pour lire les valeurs.', 'Hover or use the arrow keys to read values.'],
 

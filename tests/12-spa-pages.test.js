@@ -236,7 +236,7 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     assert.ok(ui.root.innerHTML.includes('Créer et écrire dans les notes'));
     await ui.navigate('/calendrier', 'Calendrier boursier enrichi');
     assert.ok(ui.root.innerHTML.includes('Publications de résultats'));
-    await ui.navigate('/insider', 'Transactions d’initiés');
+    await ui.navigate('/insider', 'Opérations des dirigeants');
     assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
     await ui.navigate('/politique', 'Déclarations politiques');
     assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
@@ -408,7 +408,7 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
     await ui.navigate('/acces', 'Request access');
     await ui.navigate('/styleguide', 'Style guide');
     await ui.navigate('/status', 'System status');
-    await ui.navigate('/insider', 'Insider transactions — SEC Form 4');
+    await ui.navigate('/insider', 'United States — SEC, Form 4');
     assert.ok(!ui.root.innerHTML.includes('Aucune déclaration disponible'), 'page insider en anglais');
     await ui.navigate('/politique', 'Political disclosures — documents and transactions');
     await ui.navigate('/movers', 'Market movers — local universe');

@@ -3238,18 +3238,10 @@
         <h1>${t('insider.title')}</h1>
         <p>${t('insider.intro')}</p>
         <form id="insider-filters" class="c-card c-filters">
-          <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="AAPL" maxlength="24"></label>
+          <label class="c-field">${t('insider.symbol')} <input name="ticker" value="${esc(filters.ticker || '')}" placeholder="MC.PA" maxlength="24"></label>
           ${choiceGroup({ name: 'transaction_code', label: t('insider.operation'), selected: filters.transaction_code || '', options: [{ value: '', label: t('insider.all') }, { value: 'P', label: t('insider.buys') }, { value: 'S', label: t('insider.sells') }] })}
           <button class="c-btn" type="submit">${t('insider.filter')}</button>
         </form>
-        <p>${t('insider.summary', { total: esc(result.meta.total) })}</p>
-        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
-          <caption>${t('insider.caption')}</caption>
-          <thead><tr><th>${t('insider.colCompany')}</th><th>${t('insider.colOwner')}</th><th>${t('insider.colOperation')}</th><th>${t('insider.colCode')}</th><th>${t('insider.colShares')}</th><th>${t('insider.colPrice')}</th><th>${t('insider.colValue')}</th><th>${t('insider.colSource')}</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}${r.ownership_nature === 'Indirect' ? `<br><span class="t-micro">${r.nature_of_ownership ? t('insider.indirectNature', { nature: esc(r.nature_of_ownership) }) : t('insider.indirect')}</span>` : ''}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}${r.transaction_timeliness === 'L' ? `<br><span class="c-chip c-chip--warn">${t('insider.late')}</span>` : ''}</td><td>${esc(r.transaction_code)}${r.acquired_disposed ? ` · ${t(r.acquired_disposed === 'A' ? 'insider.acquired' : 'insider.disposed')}` : ''}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}${r.security_title ? `<br><span class="t-micro">${esc(r.security_title)}</span>` : ''}${insiderFootnotes(r)}</td><td>${r.shares === null ? t('common.missing') : fmt(r.shares)}</td><td>${r.price_per_share === null ? t('common.missing') : fmt(r.price_per_share)}${insiderFootnoted(r, 'transactionPricePerShare') ? `<br><span class="t-micro">${t('insider.seeNote')}</span>` : ''}</td><td>${r.total_value === null ? t('common.missing') : fmt(r.total_value)}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
-        </table></div>
-        <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
-        <p>${t('insider.coverage')}</p>
         <section class="c-card" aria-labelledby="amf-bdif-title">
           <h2 id="amf-bdif-title">${t('insider.amfTitle')}</h2>
           <p class="t-micro" style="margin:0;">${t('insider.amfHint')}</p>
@@ -3258,6 +3250,15 @@
             <tbody>${amfRows.map((r) => `<tr><td>${esc(r.issuer_name)}${r.ticker ? `<br><span class="t-mono">${esc(r.ticker)}</span>` : ''}</td><td class="t-mono">${esc(r.source_id)}</td><td>${esc(r.document_type)}${r.language ? ` · ${esc(r.language)}` : ''}</td><td>${r.publication_date ? esc(dateFr(r.publication_date) || r.publication_date) : t('common.missing')}</td><td>${amfLink(r.document_url)}</td></tr>`).join('') || `<tr><td colspan="5">${t('insider.amfEmpty')}</td></tr>`}</tbody>
           </table></div>
         </section>
+        <h2 style="margin:0;">${t('insider.usTitle')}</h2>
+        <p>${t('insider.summary', { total: esc(result.meta.total) })}</p>
+        <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table">
+          <caption>${t('insider.caption')}</caption>
+          <thead><tr><th>${t('insider.colCompany')}</th><th>${t('insider.colOwner')}</th><th>${t('insider.colOperation')}</th><th>${t('insider.colCode')}</th><th>${t('insider.colShares')}</th><th>${t('insider.colPrice')}</th><th>${t('insider.colValue')}</th><th>${t('insider.colSource')}</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td>${esc(r.ticker)}<br>${esc(r.issuer_name)}</td><td>${esc(r.reporting_owner_name)}<br>${esc(r.officer_title || '')}${r.ownership_nature === 'Indirect' ? `<br><span class="t-micro">${r.nature_of_ownership ? t('insider.indirectNature', { nature: esc(r.nature_of_ownership) }) : t('insider.indirect')}</span>` : ''}</td><td>${dateFr(r.transaction_date) || t('common.missing')}<br>${dateFr(r.filing_date) || t('common.missing')}${r.transaction_timeliness === 'L' ? `<br><span class="c-chip c-chip--warn">${t('insider.late')}</span>` : ''}</td><td>${esc(r.transaction_code)}${r.acquired_disposed ? ` · ${t(r.acquired_disposed === 'A' ? 'insider.acquired' : 'insider.disposed')}` : ''}<br>${r.instrument_type === 'derivative' ? t('insider.derivative') : t('insider.nonDerivative')}${r.security_title ? `<br><span class="t-micro">${esc(r.security_title)}</span>` : ''}${insiderFootnotes(r)}</td><td>${r.shares === null ? t('common.missing') : fmt(r.shares)}</td><td>${r.price_per_share === null ? t('common.missing') : fmt(r.price_per_share)}${insiderFootnoted(r, 'transactionPricePerShare') ? `<br><span class="t-micro">${t('insider.seeNote')}</span>` : ''}</td><td>${r.total_value === null ? t('common.missing') : fmt(r.total_value)}</td><td>${sourceLink(r.filing_url)}<br>${esc(r.created_at)}</td></tr>`).join('') || `<tr><td colspan="8">${t('insider.empty')}</td></tr>`}</tbody>
+        </table></div>
+        <div style="display:flex;gap:12px;"><button class="c-btn" id="insider-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="insider-next" ${offset + rows.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
+        <p>${t('insider.coverage')}</p>
       </section>`;
     document.getElementById('insider-prev').addEventListener('click', () => renderInsider(filters,Math.max(0,offset-50)).catch((err) => notify(err.message)));
     document.getElementById('insider-next').addEventListener('click', () => renderInsider(filters,offset+50).catch((err) => notify(err.message)));
