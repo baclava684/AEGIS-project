@@ -225,4 +225,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [290](https://github.com/baclava684/AEGIS-project/pull/290) | The weekly report in the language of the page | Merged 12:50 (`d986496`) |
 | [291](https://github.com/baclava684/AEGIS-project/pull/291) | One language of texts at the first visit, and nothing asked again at the next ones | Merged 13:33 (`4abdf0b`), once WebKit, Firefox, Windows and macOS were green on its corrected commit |
 | [292](https://github.com/baclava684/AEGIS-project/pull/292) | The weekly report says what each followed stock did over the week | Merged 13:43 (`48b89a3`), delivered 13:48 |
-| [293](https://github.com/baclava684/AEGIS-project/pull/293) | What AEGIS does today, in the README | Open, merged as soon as its checks are green |
+| [293](https://github.com/baclava684/AEGIS-project/pull/293) | What AEGIS does today, in the README | Merged 13:52 (`395b995`) |
+| [294](https://github.com/baclava684/AEGIS-project/pull/294) | The home page says what each followed stock did over the session and the week | Merged 14:02 (`3071fe3`) |

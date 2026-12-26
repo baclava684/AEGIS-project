@@ -193,3 +193,6 @@
 | Interface | A refused simulated order says by how much, and which quantity would pass | "Order size" was the whole answer; 0 wrong quantity in 55,000 drawn orders | in the queue |
 | Interface | The simulated portfolio beside the market over the same days | +0.35 % alone before; the basket did +6.28 % | in the queue |
 | Interface | No table cut on a laptop | 8 at 1,280 px → 0; 30 at 1,024 px → 8 | in the queue |
+| Interface | The home page says what each followed stock did over the session and the week | Only the price before | 294 |
+| Integrations | An assistant connected through MCP sees why a tool refused, and which stock was not understood | Read with the official client | in the queue |
+| Interface | The first page and the page of a decision in plain words | "skill 0.002, 0.010 required" → "+0.2 % over the reference, +1 % needed" | in the queue |
