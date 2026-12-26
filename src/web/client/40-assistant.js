@@ -15,14 +15,21 @@
     const conv = currentId ? (await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`)).conversation : null;
     if (view !== assistantView) return;
     const actionLabel = (a) => (a.kind === 'save_strategy'
-      ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
+      ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: t(`assistant.years.${a.payload.horizon}`), dd: fmt(a.payload.max_drawdown_pct, 0) })
       : t('assistant.action.run', { ticker: esc(a.payload.ticker), windows: esc(a.payload.windows.join('/')) }));
     const statusChip = (st) => `<span class="c-chip ${st === 'executed' ? 'c-chip--up' : st === 'failed' ? 'c-chip--down' : st === 'rejected' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`assistant.status.${st}`)}</span>`;
     const resultText = (a) => {
       if (!a.result) return '';
       if (a.result.error) return `<br><span class="t-micro">${esc(storedSentence(a.result.error))}</span>`;
       if (a.kind === 'save_strategy') return `<br><a href="/strategies" data-link>${t('assistant.savedAs', { slug: esc(a.result.strategy_slug) })}</a>`;
-      return `<br><span class="t-micro">${t('assistant.experimentResult', { id: esc(a.result.experiment_id), decision: esc(a.result.decision), n: a.result.candidates_generated })}</span> <a href="/recherche" data-link>${t('assistant.openLab')}</a>`;
+      return `<br><span class="t-micro">${t('assistant.experimentResult', { id: esc(a.result.experiment_id), decision: labDecision(a.result.decision), n: a.result.candidates_generated })}</span> <a href="/recherche/${encodeURIComponent(a.result.experiment_id)}" data-link>${t('assistant.openLab')}</a>`;
+    };
+    /** What the assistant answers, in the language of the page: the sentence kept with the conversation is in English. */
+    const assistantSays = (m) => {
+      const p = m.structured; if (!p) return m.content; if (p.refusal) return storedSentence(p.refusal);
+      const { tickers, sectors, hypothesis_families: families } = p.understanding; const found = [...tickers, ...sectors.map((sector) => storedText(sector))].join(', '); const conflicts = p.discord_import?.contradictions?.length;
+      return [p.discord_import && t('assistant.said.imported'), found ? t('assistant.said.understood', { found }) : t('assistant.said.nothing'), families.length && t('assistant.said.families', { families: families.map((name) => storedText(name)).join(', ') }),
+        p.actions.length && t('assistant.said.actions', { n: p.actions.length }), p.missing.length && t('assistant.said.missing', { n: p.missing.length }), conflicts && t('assistant.said.conflicts', { n: conflicts })].filter(Boolean).join(' ');
     };
     const structuredCard = (m) => {
       const p = m.structured;
@@ -30,10 +37,10 @@
       const actions = conv.actions.filter((a) => a.message_id === m.id);
       return `<div style="display:grid;gap:8px;margin-top:8px;">
         ${p.data_requirements.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('assistant.dataTable')}"><table class="c-table"><thead><tr><th>${t('assistant.colTicker')}</th><th class="is-num">${t('assistant.colQuotes')}</th><th>${t('assistant.colPeriod')}</th><th class="is-num">${t('assistant.colDividends')}</th><th>${t('assistant.colReady')}</th></tr></thead><tbody>
-          ${p.data_requirements.map((d) => `<tr><td>${esc(d.ticker)}</td><td class="is-num">${d.eligible_quotes}${d.excluded_quotes ? `<br><span class="t-micro">${t('assistant.excluded', { n: d.excluded_quotes })}</span>` : ''}</td><td>${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.missing')}</td><td class="is-num">${d.eligible_dividends}</td><td>${d.research_ready ? t('assistant.ready') : t('assistant.notReady')}</td></tr>`).join('')}
+          ${p.data_requirements.map((d) => `<tr><td>${esc(d.ticker)}</td><td class="is-num">${fmt(d.eligible_quotes, 0)}${d.excluded_quotes ? `<br><span class="t-micro">${t('assistant.excluded', { n: fmt(d.excluded_quotes, 0) })}</span>` : ''}</td><td>${d.first_date ? `${dateFr(d.first_date)} → ${dateFr(d.last_date)}` : t('common.missing')}</td><td class="is-num">${d.eligible_dividends}</td><td>${d.research_ready ? t('assistant.ready') : t('assistant.notReady')}</td></tr>`).join('')}
         </tbody></table></div>` : ''}
-        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: storedLabel(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
-        ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${storedLabel(x)}</li>`).join('')}</ul></div>` : ''}
+        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: storedLabel(p.proposed_configuration.risk_level), horizon: t(`assistant.years.${p.proposed_configuration.horizon}`), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
+        ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${esc(storedSentence(x))}</li>`).join('')}</ul></div>` : ''}
         <div><strong style="font-size:13px;">${t('assistant.assumptions')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.assumptions.map((x) => `<li>${storedLabel(x)}</li>`).join('')}</ul></div>
         ${actions.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:6px;">${actions.map((a) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--line-base);border-radius:6px;padding:8px;">
           <span style="font-size:13px;">${actionLabel(a)} ${statusChip(a.status)}${resultText(a)}</span>
@@ -108,7 +115,7 @@
           ${conv?.origin ? originCard(conv.origin) : ''}
           <ol style="list-style:none;margin:0;padding:0;display:grid;gap:10px;" aria-live="polite">${conv ? conv.messages.map((m) => `<li style="border-left:3px solid ${m.role === 'user' ? 'var(--line-strong)' : 'var(--accent-line)'};padding:4px 10px;">
             <span class="t-micro">${m.role === 'user' ? t('assistant.you') : t('assistant.assistant')} · ${esc(dateTimeFr(m.created_at) || m.created_at)}</span>
-            <p style="margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;">${conv.origin && m.role === 'user' && m.content === conv.origin.original_text ? `<em>${t('assistant.import.seeAbove')}</em>` : esc(m.content)}</p>${m.role === 'assistant' ? structuredCard(m) : ''}
+            <p style="margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;">${conv.origin && m.role === 'user' && m.content === conv.origin.original_text ? `<em>${t('assistant.import.seeAbove')}</em>` : esc(m.role === 'assistant' ? assistantSays(m) : m.content)}</p>${m.role === 'assistant' ? structuredCard(m) : ''}
           </li>`).join('') : ''}</ol>
           ${conv ? `<form id="assistant-form" style="display:grid;gap:8px;"><label class="c-field"><span>${t('assistant.yourIdea')}</span><textarea name="text" rows="3" maxlength="2000" required placeholder="${t('assistant.placeholder')}"></textarea></label><div><button class="c-btn c-btn--primary" type="submit">${t('assistant.send')}</button></div></form>` : ''}
           <p class="t-micro" style="margin:0;">${t('assistant.boundary')}</p>

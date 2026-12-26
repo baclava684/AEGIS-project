@@ -22,7 +22,7 @@ const SPA_ROUTES = [
   /^\/recommandations$/,
   /^\/strategies$/,
   /^\/calendrier$/,
-  /^\/recherche$/,
+  /^\/recherche(\/[a-z0-9_-]+)?$/,
   /^\/politique$/,
   /^\/politique\/person\/[A-Za-z0-9._%:-]+$/,
   /^\/cross-ref\/[A-Za-z0-9._%^-]+$/,
