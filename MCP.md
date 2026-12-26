@@ -24,6 +24,15 @@ Rules of the stdio transport: a request without `id` (JSON-RPC notification, e.g
 The client may start it from any folder: AEGIS reads the `.env` of the project, and its database and notes are those of the terminal. Give `node` and the file, not `npm run mcp`: npm writes
 two lines of its own on the output that the client reads (`npm run -s mcp` does not).
 
+## What every tool shares
+
+- **A stock** is given by its symbol (`AIR.PA`), its usual name (`Airbus`) or its symbol without the exchange (`AIR`). When several stocks answer to the name, the refusal lists them.
+  `write_vault_note` takes the symbol only.
+- **Lists are short without a stock**: ask for one stock to have the details. `limit` asks for more rows. Before, the yields of a real installation made 217,000 characters: the clients cut, or refuse, what
+  is longer than some 25,000 words.
+- Over stdio, the JSON has no spaces to lay it out and its numbers have eight significant digits.
+- The tools that only read are marked `readOnlyHint: true`: a client can then use them without asking each time. `ping` is answered.
+
 ## Tool catalog
 
 ### 1. `get_company_context`
@@ -73,7 +82,7 @@ two lines of its own on the output that the client reads (`npm run -s mcp` does 
   documents, not a list of transactions. US is limited to human imports.
 
 ### 9. `get_market_movers`
-- **Scope**: `read:data`; no arguments.
+- **Scope**: `read:data`; `limit` optional (rows in each list, 10 by default, 20 at most).
 - **Output**: local ranking of gains, losses and volumes, sources and dates.
   Seed excluded; no exhaustive market coverage or real time.
 
@@ -87,13 +96,13 @@ References: `docs/POLITICAL-DISCLOSURES.md`, `docs/MARKET-MOVERS.md`,
 `docs/CROSS-REFERENCING.md`.
 
 ### 11. `list_dividend_events`
-- **Scope**: `read:data`; `ticker` and `timing` (`upcoming`, `past`, `undated`) optional.
+- **Scope**: `read:data`; `ticker`, `timing` (`upcoming`, `past`, `undated`) and `limit` (40 by default, 100 at most) optional.
 - **Output**: eligible calendar (demo excluded), ex-date, payment, announcement, status, source,
   `known_at`; no invented date, `record_date` always null. See `docs/DIVIDENDS.md`.
 
 ### 12. `get_dividend_yields`
-- **Scope**: `read:data`; `ticker` optional.
-- **Output**: recomputed 12-month yield with its calculation, or `unavailable_reason`; point-in-time
+- **Scope**: `read:data`; `ticker` and `limit` (25 by default, 100 at most) optional.
+- **Output**: 12-month yield, or `unavailable_reason`, the highest first; with a `ticker`, its calculation and the point-in-time
   payout ratio if possible. A high yield is flagged, never presented as better.
 
 ### 13. `list_alert_events`

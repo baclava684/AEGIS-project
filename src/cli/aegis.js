@@ -12,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { toCsv } from '../web/csvCore.js';
 import { buildTrackRecord } from '../engine/trackRecord.js';
 import { buildProposal } from '../engine/assistant.js';
+import { stockGiven } from '../engine/ideaStocks.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { snapshotNames } from '../db/backup.js';
 
@@ -128,7 +129,7 @@ function commandForecasts(db, { options }) {
   const format = requireFormat(options, ['table', 'json', 'csv', 'excel']);
   const where = [];
   const params = [];
-  if (options.ticker) { where.push('ticker = ?'); params.push(String(options.ticker).toUpperCase()); }
+  if (options.ticker) { where.push('ticker = ?'); params.push(symbolOf(db, options.ticker)); }
   if (options.status) {
     if (!['open', 'resolved'].includes(options.status)) throw new UsageError('--status: open or resolved.');
     where.push('status = ?'); params.push(options.status);
@@ -213,10 +214,17 @@ function briefingText(b) {
   return lines.join('\n');
 }
 
+/** The symbol of a stock given by its symbol or its usual name. */
+function symbolOf(db, given) {
+  const found = stockGiven(String(given), db.prepare('SELECT ticker, name, aliases_json FROM companies ORDER BY ticker').all());
+  if (found.length > 1) throw new Error(`Several stocks answer to "${given}": ${found.slice(0, 8).join(', ')}. Give the symbol.`);
+  return found[0] ?? String(given).trim().toUpperCase();
+}
+
 function commandCompany(db, { args, options }) {
   const format = requireFormat(options, ['table', 'json']);
   if (args.length !== 1) throw new UsageError('Usage: aegis company <TICKER>');
-  const briefing = companyBriefing(db, args[0].toUpperCase());
+  const briefing = companyBriefing(db, symbolOf(db, args[0]));
   if (!briefing) throw new Error(`Company not known locally: ${args[0].toUpperCase()}.`);
   return format === 'json' ? JSON.stringify(briefing, null, 2) : briefingText(briefing);
 }
