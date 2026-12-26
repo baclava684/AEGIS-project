@@ -3,8 +3,10 @@ import path from 'node:path';
 import { buildChartSeries, CHART_SESSIONS, TICKER_PATTERN } from '../engine/chartSeries.js';
 import { crossReference } from '../engine/crossref.js';
 import { computeCalibrationScorecard } from '../engine/learning.js';
-import { filingCurrency, hasVerifiedClose, marketDate, marketSchedule } from '../engine/marketQuotes.js';
-import { sharesSince } from '../engine/stockSplits.js';
+import { priceToEarnings } from '../engine/dividends.js';
+import { filingCurrency, hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { inSharesOf, sharesSince } from '../engine/stockSplits.js';
+import { sameYearBefore } from '../engine/yearBefore.js';
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { publicForecast } from '../http/serializers.js';
@@ -71,6 +73,18 @@ async function analyze({ req, res, ctx, security, authorizeWrite }, ticker) {
   }
   security.audit({ actor: principal.actor, action: 'run_analysis', resource: ticker, correlationId: result.artifacts.correlation_id });
   return sendJson(res, 201, { ...result, vaultContext: notesFor(result.vaultContext, security.hasScope(principal, 'read:vault')) });
+}
+
+/** Published accounts of a company, the latest first: earnings per share in the shares of today, revenue against the same period a year before, and what the price makes of them. */
+function accountsOf(db, company, { today, quotes }) {
+  const price = quotes.find((q) => q.close > 0 && !isUntrustedSource(q.source))?.close ?? null;
+  const rows = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC').all(company.ticker, today);
+  const earnings = rows.map((row) => {
+    const before = sameYearBefore(row, rows, company.currency);
+    return { ...row, currency: filingCurrency(row.source) || company.currency, eps_today: Number.isFinite(row.eps) ? inSharesOf(db, company.ticker, { value: row.eps, from: row.date_publication }) : null,
+      revenue_change_pct: row.revenue > 0 && before?.revenue > 0 ? (row.revenue / before.revenue - 1) * 100 : null };
+  });
+  return { earnings, price_to_earnings: priceToEarnings(db, company, { asOf: today, price }) };
 }
 
 /** Sociétés, aperçu global, historique OHLCV, graphiques et déclenchement de l’analyse. */
@@ -190,15 +204,14 @@ export async function handle(c) {
     const quoteToday = marketDate(now, marketSchedule(ticker)?.timezone || config.timezone);
     const quotes = db.prepare('SELECT * FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 90').all(ticker, quoteToday)
       .map((q) => ({ ...q, close_verified: hasVerifiedClose(q, { timezone: config.timezone }) }));
-    const earnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC').all(ticker, today)
-      .map((e) => ({ ...e, currency: filingCurrency(e.source) || company.currency }));
+    const { earnings, price_to_earnings } = accountsOf(db, company, { today, quotes });
     const dividends = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC, ex_date DESC').all(ticker);
     const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 10').all(ticker, now.toISOString())
       .map((f) => ({ ...publicForecast(f), shares_since: sharesSince(db, f) }));
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
     const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC, id DESC LIMIT 10').all(ticker);
     const vault_context = await notesOf(ctx.vault, ticker, canReadPrivate(req, 'read:vault'));
-    return sendJson(res, 200, { company, quotes, earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
+    return sendJson(res, 200, { company, quotes, earnings, price_to_earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
   }
 
   // ---- Graphique OHLC + indicateurs (chandeliers, SMA/EMA/RSI/MACD/Bollinger) ----
