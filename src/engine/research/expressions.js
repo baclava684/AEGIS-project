@@ -83,11 +83,18 @@ const OP_FORMULAS = Object.freeze({
   max: 'max(x, y)',
 });
 
+/** Days that an expression needs. Windows add up when one is inside the other; between the two sides of an operation, only the longer one counts. */
+function lookbackOf(node, definitions) {
+  if (node.type === 'feature') return Number(definitions[node.name]?.lookback_observations) || 0;
+  if (BINARY_OPS.has(node.op)) return Math.max(lookbackOf(node.left, definitions), lookbackOf(node.right, definitions));
+  const own = node.op === 'rolling_zscore' ? node.window - 1 : node.op === 'lag' || node.op === 'delta' ? node.window : 0;
+  return lookbackOf(node.arg, definitions) + own;
+}
+
 export function describeExpression(expression, baseDefinitions = {}) {
   const normalized = normalizeExpression(expression);
   const inputs = new Set();
   const formulas = [];
-  let maximumLookback = 0;
   let allPointInTimeSafe = true;
   const sources = new Set();
   const walk = (node) => {
@@ -95,7 +102,6 @@ export function describeExpression(expression, baseDefinitions = {}) {
       inputs.add(node.name);
       const definition = baseDefinitions[node.name];
       if (definition) {
-        maximumLookback = Math.max(maximumLookback, Number(definition.lookback_observations) || 0);
         if (definition.point_in_time_safe !== true) allPointInTimeSafe = false;
         for (const source of definition.source_data || []) sources.add(source);
       }
@@ -108,8 +114,6 @@ export function describeExpression(expression, baseDefinitions = {}) {
       return `(${left} ${node.op} ${right})`;
     }
     const arg = walk(node.arg);
-    if (node.op === 'rolling_zscore') maximumLookback += node.window - 1;
-    if (node.op === 'lag' || node.op === 'delta') maximumLookback += node.window;
     const formula = node.op === 'rolling_zscore'
       ? `(x_t − mean(x, ${node.window})) / sd(x, ${node.window})`
       : node.op === 'lag' ? `x_(t-${node.window})`
@@ -128,7 +132,7 @@ export function describeExpression(expression, baseDefinitions = {}) {
     source_data: [...sources].sort(),
     timestamp_requirements: 'Causal expression evaluated at close t on the features available at t; no operator reads a future observation.',
     availability: 'daily_bar_close_expression',
-    lookback_observations: maximumLookback,
+    lookback_observations: lookbackOf(normalized, baseDefinitions),
     point_in_time_safe: allPointInTimeSafe,
     complexity,
     grammar_version: EXPRESSION_GRAMMAR_VERSION,

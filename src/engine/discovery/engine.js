@@ -18,15 +18,19 @@ import path from 'node:path';
 import { seededRandom, sha256, stableId } from './canonical.js';
 import { normalizeBars, coverageReport, panelSummary } from './data.js';
 import { createStandardFeatureRegistry, buildFeatureDataset, FeatureCache } from './features.js';
-import { assignFinalHoldout, assignValidationWindow, panelWalkForwardSplits, assertSplitIntegrity, HoldoutVault } from './validation.js';
+import { assignFinalHoldout, assignValidationWindow, evaluatePredictions, panelWalkForwardSplits, assertSplitIntegrity, HoldoutVault } from './validation.js';
 import { SearchSpace, configHash, successiveHalving, nsga2, randomSearch } from './search.js';
 import { falseDiscoveryRate, probabilityOfBacktestOverfitting, whiteRealityCheck } from './statistics.js';
 import { superiorPredictiveAbility } from './spa.js';
 import { ResearchStore } from './store.js';
 import { DiscoveryEvaluator, OBJECTIVE_DIRECTIONS, objectiveRecord, compactMetrics, compactObjectives, purgedDevelopmentIndices, dailyLongShortReturns, alignSeries } from './evaluator.js';
 
-/** 1.0.1 (2026-12-25): Ridge and Elastic Net with missing values, constant of the logistic regression (tests/291). */
-export const DISCOVERY_VERSION = '1.0.1';
+/**
+ * 1.0.1 (2026-12-25): Ridge and Elastic Net with missing values, constant of the logistic regression (tests/291).
+ * 1.1.0 (2026-12-26): days of the market instead of the days shared by all, real short sales, probabilities of returns that overlap, equal scores, holdout prices out of the validation
+ * (tests/309). The results of an earlier version are not taken up again.
+ */
+export const DISCOVERY_VERSION = '1.1.0';
 
 export const DEFAULT_DISCOVERY_CONFIG = Object.freeze({
   version: DISCOVERY_VERSION,
@@ -337,6 +341,27 @@ function resultForStore(evaluation) {
   };
 }
 
+/** Tests on all the candidates together. The SPA test is reported next to the Reality Check, never used to accept or reject (ADR-040). */
+function familyTests(completed, seed) {
+  const none = { pbo: null, realityCheck: null, spa: null }; if (completed.length < 2) return none;
+  const { dates, matrix } = alignSeries(completed.map((item) => dailyLongShortReturns(item.evaluation.predictions))); if (dates.length < 8) return none;
+  // Blocks at least twice as long as the returns: shorter ones break the link between neighbours that share most of their days.
+  const options = { blockLength: Math.max(5, 2 * Math.max(...completed.map((item) => item.horizon))), iterations: 1000, seed };
+  const attempt = (test) => { try { return test(); } catch (error) { return { error: String(error.message || error) }; } };
+  return {
+    pbo: attempt(() => probabilityOfBacktestOverfitting(matrix, { partitions: 4, metric: 'sharpe' })),
+    realityCheck: attempt(() => whiteRealityCheck(matrix, options)),
+    spa: attempt(() => superiorPredictiveAbility(matrix, options)),
+  };
+}
+
+/** A result read again keeps its forecasts; what depends on the number of trials is worked out for those of today. */
+function judgeAgain(evaluation, options) {
+  const { deflated_sharpe: deflated, deflated_sharpe_details: details } = evaluatePredictions(evaluation.predictions, options);
+  evaluation.metrics = { ...evaluation.metrics, deflated_sharpe: deflated, deflated_sharpe_details: details };
+  evaluation.objectives = { ...evaluation.objectives, deflated_sharpe: safeNumber(deflated) };
+}
+
 export class DiscoveryEngine {
   constructor({
     store = null,
@@ -489,6 +514,8 @@ export class DiscoveryEngine {
     }
     return { candidates: candidates.slice(0, target), generatedAttempts: attempts, space };
   }
+
+  topFractionOf(candidate) { return candidate.portfolio?.topFraction ?? this.config.portfolio?.topFraction ?? 0.2; }
 
   experimentFor(candidate, datasetId, stage, resource) {
     const hash = candidateHashFor(datasetId, candidate, this.config);
@@ -744,20 +771,22 @@ export class DiscoveryEngine {
         experiment.metrics?.metrics?.quantile_long_short_sharpe,
       ];
       const value = candidates.find((item) => Number.isFinite(item));
-      if (Number.isFinite(value)) trialSharpes.push(value);
+      // Returns of ten days have a ratio about three times larger than those of one: brought back to one day, to be compared.
+      if (Number.isFinite(value)) trialSharpes.push(value / Math.sqrt(experiment.metrics?.horizon || 1));
     }
-    return { trialCount: this.store.countSearchTrials(datasetId), trialSharpes };
+    return { trialCount: this.store.countSearchTrials(datasetId), dailyTrialSharpes: trialSharpes };
   }
 
   async runIndependentValidation({ prepared, evaluator, candidateRecords, runId = null }) {
     const datasetId = prepared.datasetId;
     const validationConfig = this.config.validation;
-    const { trialCount, trialSharpes } = this.searchTrialStatistics(datasetId);
+    const { trialCount, dailyTrialSharpes } = this.searchTrialStatistics(datasetId);
     const selected = candidateRecords.slice(0, validationConfig.maxCandidates);
     const evaluations = [];
     for (const record of selected) {
       const candidate = record.candidate;
       const horizon = candidate.target?.horizon || this.config.target.horizon;
+      const trialSharpes = dailyTrialSharpes.map((value) => value * Math.sqrt(horizon));
       const folds = this.independentFolds(prepared.dataset, horizon);
       for (const fold of folds) {
         const integrity = assertSplitIntegrity(fold, prepared.dataset, horizon);
@@ -776,26 +805,17 @@ export class DiscoveryEngine {
         trialSharpes,
         trialCount,
       });
-      evaluations.push({ ...result, parent: record });
+      if (result.resumed && result.evaluation) judgeAgain(result.evaluation, { horizon, topFraction: this.topFractionOf(candidate), trialSharpes, trialCount });
+      evaluations.push({ ...result, horizon, parent: record });
     }
-    const completed = evaluations.filter((item) => item.status === 'completed' && item.evaluation);
+    // Those already done by an earlier run on the same base count as the others: left out, they were called failures, and the correction for multiple tests covered fewer of them.
+    const completed = evaluations.filter((item) => ['completed', 'validated', 'rejected'].includes(item.status) && item.evaluation);
     const pValues = completed.map((item) => item.evaluation.metrics.p_value);
     const fdr = falseDiscoveryRate(pValues, { alpha: validationConfig.fdrAlpha, method: validationConfig.fdrMethod });
     completed.forEach((item, index) => {
       item.fdr = fdr.results[index];
     });
-    const series = completed.map((item) => dailyLongShortReturns(item.evaluation.predictions));
-    let pbo = null;
-    let realityCheck = null;
-    let spa = null; // reported next to the Reality Check, never used to accept or reject (ADR-040)
-    if (completed.length >= 2) {
-      const aligned = alignSeries(series);
-      if (aligned.dates.length >= 8) {
-        try { pbo = probabilityOfBacktestOverfitting(aligned.matrix, { partitions: 4, metric: 'sharpe' }); } catch (error) { pbo = { error: String(error.message || error) }; }
-        try { realityCheck = whiteRealityCheck(aligned.matrix, { blockLength: 5, iterations: 1000, seed: this.config.seed }); } catch (error) { realityCheck = { error: String(error.message || error) }; }
-        try { spa = superiorPredictiveAbility(aligned.matrix, { blockLength: 5, iterations: 1000, seed: this.config.seed }); } catch (error) { spa = { error: String(error.message || error) }; }
-      }
-    }
+    const { pbo, realityCheck, spa } = familyTests(completed, this.config.seed);
     const validated = [];
     for (const item of completed) {
       const metrics = item.evaluation.metrics;
@@ -844,7 +864,8 @@ export class DiscoveryEngine {
     const holdout = prepared.dataset.holdout;
     const horizon = candidate.target?.horizon || this.config.target.horizon;
     const field = candidate.target?.field || this.config.target.field;
-    const { trialCount, trialSharpes } = this.searchTrialStatistics(datasetId);
+    const { trialCount, dailyTrialSharpes } = this.searchTrialStatistics(datasetId);
+    const trialSharpes = dailyTrialSharpes.map((value) => value * Math.sqrt(horizon));
     const fold = {
       fold: 0,
       train: purgedDevelopmentIndices(prepared.dataset, horizon, holdout.start_date, this.config.holdout.embargo ?? 0),

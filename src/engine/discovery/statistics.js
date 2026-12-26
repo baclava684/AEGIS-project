@@ -8,13 +8,14 @@
  * d'un Sharpe historique brut.
  *
  * Références méthodologiques : Benjamini & Hochberg (1995), Benjamini &
- * Yekutieli (2001), Bailey & López de Prado (PSR/DSR, PBO), White (2000).
+ * Yekutieli (2001), Bailey & López de Prado (PSR/DSR, PBO), White (2000), Lazarus, Lewis, Stock &
+ * Watson, “HAR Inference: Recommendations for Practice”, JBES 36(4), 2018 (returns that overlap).
  *
  * @module engine/discovery/statistics
  */
 
 import { normalCdf } from '../quant/linalg.js';
-import { mean, normalQuantile, quantileLerp } from '../statistics.js';
+import { mean, normalQuantile, quantileLerp, studentTCdf } from '../statistics.js';
 import { averageRanks, clamp, seededRandom, spearman, standardDeviationDdof } from './canonical.js';
 
 /**
@@ -57,6 +58,37 @@ export function neweyWestTest(series, { lag = 0, nullMean = 0 } = {}) {
     p_value: clamp(pValue, 0, 1),
     lag: maxLag,
   };
+}
+
+/**
+ * Variance of the mean of a series whose values share days with their neighbours: one figure a day, each looking `overlap` days ahead. Projection on the first cosines, all with the same weight,
+ * then Student with as many degrees of freedom (Lazarus, Lewis, Stock and Watson, 2018). They are kept below the frequency of the overlap, where the series looks independent.
+ *
+ * Measured on noise, for 120 to 500 days, returns of 2 to 10 days and forecasts from one day to for ever: 8 to 12 % of the tests pass at 10 %, against 10 to 23 % with Newey and West and
+ * `overlap - 1` lags, which was used before. Counting one value out of `overlap` instead gives 0 to 11 %, and finds three times fewer real effects when the forecasts change every day.
+ * @param {number[]} values @param {number} overlap
+ * @returns {{ variance: number, degrees: number } | null} `variance`: long-run variance of one value; null when the series is too short to tell
+ */
+export function overlappingVariance(values, overlap) {
+  const n = values.length; const degrees = Math.min(Math.floor(0.4 * n ** (2 / 3)), Math.floor(n / (2 * overlap)));
+  if (degrees < 2) return null;
+  const centre = mean(values); let total = 0;
+  for (let j = 1; j <= degrees; j += 1) {
+    let projection = 0;
+    for (let i = 0; i < n; i += 1) projection += (values[i] - centre) * Math.cos(Math.PI * j * (i + 0.5) / n);
+    total += 2 / n * projection * projection;
+  }
+  return { variance: total / degrees, degrees };
+}
+
+/** Same answer as `neweyWestTest`, for values that overlap. A series too short to tell has a probability of 1. */
+export function overlappingMeanTest(series, overlap) {
+  const values = series.filter(Number.isFinite); const n = values.length; const method = 'equal_weighted_cosines';
+  if (n < 4) return { n, mean: null, standard_error: null, t_statistic: null, p_value: null, lag: null, method };
+  const average = mean(values); const longRun = overlappingVariance(values, overlap);
+  if (!longRun || !(longRun.variance > 1e-24)) return { n, mean: average, standard_error: null, t_statistic: null, p_value: 1, lag: null, method };
+  const standardError = Math.sqrt(longRun.variance / n); const tStatistic = average / standardError;
+  return { n, mean: average, standard_error: standardError, t_statistic: tStatistic, p_value: clamp(2 * (1 - studentTCdf(Math.abs(tStatistic), longRun.degrees)), 0, 1), lag: null, degrees_of_freedom: longRun.degrees, method };
 }
 
 /**
@@ -137,16 +169,22 @@ export function returnMoments(returns, { minObservations = 4 } = {}) {
 /**
  * Probabilistic Sharpe Ratio : probabilité que le vrai Sharpe dépasse
  * `benchmarkSharpe`, en tenant compte de la non-normalité et de la longueur.
+ * `overlap`: days that each return covers, when there is one a day. Neighbours then share most of their
+ * days: the length counted is the one of independent returns that would know the mean as well.
  */
-export function probabilisticSharpeRatio(returns, { benchmarkSharpe = 0, minObservations = 4 } = {}) {
+export function probabilisticSharpeRatio(returns, { benchmarkSharpe = 0, minObservations = 4, overlap = 1 } = {}) {
   const stats = returnMoments(returns, { minObservations });
   if (!stats) return { psr: null, observations: returns.length, sharpe: null, benchmark_sharpe: benchmarkSharpe };
   const { n, sharpe, skewness, excess_kurtosis: excessKurtosis } = stats;
   const varianceTerm = Math.max(1e-12, 1 - skewness * sharpe + ((excessKurtosis + 2) / 4) * sharpe * sharpe);
-  const z = (sharpe - benchmarkSharpe) * Math.sqrt(n - 1) / Math.sqrt(varianceTerm);
+  const longRun = overlap > 1 ? overlappingVariance(returns.filter(Number.isFinite), overlap) : null;
+  const independent = longRun ? Math.min(n, n * stats.std ** 2 / longRun.variance) : n;
+  if (overlap > 1 && (!longRun || !(independent >= 2))) return { psr: null, observations: n, effective_observations: null, sharpe, benchmark_sharpe: benchmarkSharpe };
+  const z = (sharpe - benchmarkSharpe) * Math.sqrt(independent - 1) / Math.sqrt(varianceTerm);
   return {
-    psr: clamp(normalCdf(z), 0, 1),
+    psr: clamp(longRun ? studentTCdf(z, longRun.degrees) : normalCdf(z), 0, 1),
     observations: n,
+    effective_observations: independent,
     sharpe,
     benchmark_sharpe: benchmarkSharpe,
     skewness,
@@ -186,12 +224,12 @@ export function expectedMaxSharpeFromVariance(variance, trialCount) {
  * nulle après `trialCount` essais. Le nombre d'essais DOIT inclure les
  * candidats rejetés, pas seulement le vainqueur.
  */
-export function deflatedSharpeRatio(returns, { trialSharpes = [], trialCount = null, annualization = 1 } = {}) {
+export function deflatedSharpeRatio(returns, { trialSharpes = [], trialCount = null, annualization = 1, overlap = 1 } = {}) {
   const stats = returnMoments(returns);
   if (!stats) return { dsr: null, expected_max_sharpe: null, observations: returns.length, trial_count: trialCount ?? trialSharpes.length };
   const count = trialCount ?? trialSharpes.length;
   const benchmark = expectedMaxSharpe(trialSharpes, { trialCount: count });
-  const psr = probabilisticSharpeRatio(returns, { benchmarkSharpe: benchmark });
+  const psr = probabilisticSharpeRatio(returns, { benchmarkSharpe: benchmark, overlap });
   return {
     ...psr,
     dsr: psr.psr,

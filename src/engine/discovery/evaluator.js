@@ -19,6 +19,7 @@ import { evaluatePredictions } from './validation.js';
 import { runBacktest, scoresToTargetWeights, costScenarios } from './backtest.js';
 import { mean } from '../statistics.js';
 import { stableId, standardDeviationDdof } from './canonical.js';
+import { extremes } from './ties.js';
 
 /**
  * Plafonds distincts par cache : les matrices sont volumineuses (n × d) et
@@ -48,15 +49,24 @@ function uniqueSorted(values) {
   return [...new Set(values)].sort();
 }
 
-function commonDatesFromBars(barsBySymbol) {
-  const entries = barsBySymbol instanceof Map ? [...barsBySymbol.values()] : Object.values(barsBySymbol || {});
-  if (!entries.length) return [];
-  let common = null;
-  for (const rows of entries) {
-    const dates = new Set(rows.map((row) => row.date));
-    common = common === null ? dates : new Set([...common].filter((date) => dates.has(date)));
+/**
+ * Days of the market: those on which at least half of the stocks alive that day are quoted. The days shared by all the stocks were used before: one stock that had stopped, or arrived late, took
+ * them all away (527 stocks of Paris over ten years share none), and every candidate was rejected without a word.
+ */
+export function marketDays(barsBySymbol) {
+  const series = barsBySymbol instanceof Map ? [...barsBySymbol.values()] : Object.values(barsBySymbol || {});
+  const [quoted, arrivals, departures] = [new Map(), new Map(), new Map()]; const add = (map, date) => map.set(date, (map.get(date) ?? 0) + 1);
+  for (const rows of series) {
+    if (!rows.length) continue;
+    for (const { date } of rows) add(quoted, date);
+    add(arrivals, rows.reduce((first, { date }) => (date < first ? date : first), rows[0].date));
+    add(departures, rows.reduce((last, { date }) => (date > last ? date : last), rows[0].date));
   }
-  return [...(common || [])].sort();
+  let alive = 0;
+  return [...quoted.keys()].sort().filter((date) => {
+    alive += arrivals.get(date) ?? 0; const open = quoted.get(date) * 2 >= alive; alive -= departures.get(date) ?? 0;
+    return open;
+  });
 }
 
 function dateMapForBars(barsBySymbol) {
@@ -83,6 +93,9 @@ export function purgedDevelopmentIndices(dataset, horizon, holdoutStart, embargo
   return result;
 }
 
+/** The mode that buys the best and sells the worst short is never long only: its sales were wiped out before, and only half of it was measured. */
+const isLongOnly = ({ mode, longOnly }) => (mode === 'long_short' ? false : longOnly ?? true);
+
 export class DiscoveryEvaluator {
   constructor({
     dataset,
@@ -107,7 +120,7 @@ export class DiscoveryEvaluator {
     this.matrixCache = new Map();
     this.featureSelectionCache = new Map();
     this.univariateCache = new Map();
-    this.commonDates = commonDatesFromBars(barsBySymbol);
+    this.marketDays = marketDays(barsBySymbol);
     this.barsByDate = dateMapForBars(barsBySymbol);
     this.stats = { target_cache_hits: 0, target_cache_misses: 0, diagnostics_cache_hits: 0, diagnostics_cache_misses: 0, selection_cache_hits: 0, selection_cache_misses: 0, matrix_cache_hits: 0, matrix_cache_misses: 0 };
   }
@@ -290,6 +303,21 @@ export class DiscoveryEvaluator {
     };
   }
 
+  /**
+   * One bar for each day and each stock. On a day without a quote, the last known one is repeated and marked `stale`; before the first quote, the first one is, which nothing ever uses.
+   * @returns {Map<string, any[]>}
+   */
+  barsOn(symbols, dates) {
+    return new Map(symbols.map((symbol) => {
+      const quoted = this.barsByDate.get(symbol); const known = [...quoted.keys()].sort(); let next = 0;
+      return [symbol, dates.map((date) => {
+        while (next < known.length && known[next] <= date) next += 1;
+        const day = known[Math.max(0, next - 1)]; const bar = quoted.get(day);
+        return day === date ? bar : { ...bar, date, stale: true };
+      })];
+    }));
+  }
+
   portfolioFromPredictions(predictions, candidate) {
     if (!predictions.length) return null;
     const byDate = new Map();
@@ -300,7 +328,7 @@ export class DiscoveryEvaluator {
     const predictionDates = [...byDate.keys()].sort();
     const first = predictionDates[0];
     const last = predictionDates.at(-1);
-    const dates = this.commonDates.filter((date) => date >= first && date <= last);
+    const dates = this.marketDays.filter((date) => date >= first && date <= last);
     if (dates.length < 3) return null;
     const symbols = [...this.barsBySymbol.keys()].sort();
     const scores = new Map();
@@ -308,24 +336,20 @@ export class DiscoveryEvaluator {
       scores.set(symbol, dates.map((date) => byDate.get(date)?.get(symbol) ?? null));
     }
     const portfolio = { ...this.portfolioConfig, ...candidate.portfolio };
+    const longOnly = isLongOnly(portfolio);
     const targetWeights = scoresToTargetWeights(scores, dates, {
       mode: portfolio.mode || 'top_k',
       topK: portfolio.topK || 5,
       topFraction: portfolio.topFraction || 0.2,
-      longOnly: portfolio.longOnly ?? true,
+      longOnly,
       maxWeight: portfolio.maxWeight ?? 0.25,
       grossLeverage: portfolio.grossLeverage ?? 1,
       positiveScoresOnly: portfolio.positiveScoresOnly ?? false,
       rebalanceEvery: portfolio.rebalanceEvery || 1,
     });
-    const bars = new Map();
-    for (const symbol of symbols) {
-      const symbolMap = this.barsByDate.get(symbol);
-      bars.set(symbol, dates.map((date) => symbolMap.get(date)));
-    }
     const costs = { ...this.costConfig };
     const result = runBacktest({
-      barsBySymbol: bars,
+      barsBySymbol: this.barsOn(symbols, dates),
       targetWeights,
       initialCapital: costs.initialCapital ?? 100000,
       executionLag: costs.executionLag ?? 1,
@@ -336,7 +360,7 @@ export class DiscoveryEvaluator {
       advWindow: costs.advWindow ?? 20,
       maxWeight: portfolio.maxWeight ?? 0.25,
       grossLeverage: portfolio.grossLeverage ?? 1,
-      longOnly: portfolio.longOnly ?? true,
+      longOnly,
       maxTurnoverPerRebalance: portfolio.maxTurnoverPerRebalance ?? null,
       riskFreeRatePct: costs.riskFreeRatePct ?? 0,
       rebalanceEvery: portfolio.rebalanceEvery || 1,
@@ -452,17 +476,7 @@ export class DiscoveryEvaluator {
     if (!predictions.length) return [];
     const portfolio = this.portfolioFromPredictions(predictions, candidate);
     if (!portfolio) return [];
-    const input = {
-      barsBySymbol: (() => {
-        const bars = new Map();
-        for (const symbol of this.barsBySymbol.keys()) {
-          const symbolMap = this.barsByDate.get(symbol);
-          bars.set(symbol, portfolio.dates.map((date) => symbolMap.get(date)));
-        }
-        return bars;
-      })(),
-      targetWeights: portfolio.targetWeights,
-    };
+    const input = { barsBySymbol: this.barsOn([...this.barsBySymbol.keys()], portfolio.dates), targetWeights: portfolio.targetWeights };
     return costScenarios(input, {
       multipliers,
       executionLag: this.costConfig.executionLag ?? 1,
@@ -471,7 +485,7 @@ export class DiscoveryEvaluator {
       impactCoefficientBps: this.costConfig.impactCoefficientBps ?? 10,
       maxWeight: candidate.portfolio?.maxWeight ?? this.portfolioConfig.maxWeight ?? 0.25,
       grossLeverage: candidate.portfolio?.grossLeverage ?? this.portfolioConfig.grossLeverage ?? 1,
-      longOnly: candidate.portfolio?.longOnly ?? this.portfolioConfig.longOnly ?? true,
+      longOnly: isLongOnly({ ...this.portfolioConfig, ...candidate.portfolio }),
       rebalanceEvery: candidate.portfolio?.rebalanceEvery ?? this.portfolioConfig.rebalanceEvery ?? 1,
     });
   }
@@ -556,14 +570,11 @@ export function dailyLongShortReturns(predictions) {
   const output = [];
   for (const [date, rows] of [...byDate].sort(([left], [right]) => left.localeCompare(right))) {
     if (rows.length < 4) continue;
-    const ranked = rows.slice().sort((left, right) => right.predicted - left.predicted);
-    const count = Math.max(1, Math.floor(rows.length * 0.2));
-    const top = ranked.slice(0, count);
-    const bottom = ranked.slice(-count);
+    const { best, worst } = extremes(rows, Math.max(1, Math.floor(rows.length * 0.2)), (row) => row.predicted, (row) => row.actual);
     output.push({
       date,
-      value: (mean(top.map((row) => row.actual)) ?? 0) - (mean(bottom.map((row) => row.actual)) ?? 0),
-      long_value: mean(top.map((row) => row.actual)) ?? 0,
+      value: best - worst,
+      long_value: best,
       n: rows.length,
     });
   }
