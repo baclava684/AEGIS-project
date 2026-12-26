@@ -36,6 +36,10 @@ const base = process.env.ADMIN_UI_BASE_URL; const key = process.env.ADMIN_UI_KEY
     else { await page.locator('#btn-backfill-run').click(); await page.locator('#backfill-status').filter({ hasText: /not started/ }).waitFor(); }
     assert.match(await page.locator('#backfill-status').innerText(), /ENABLE_LIVE_FETCH/); console.log('ok - a new key is in view; the result of a collection stays on the page');
 
+    // The operations on the notes and the audit trail answer in words.
+    const answer = page.locator('#adm-vault-result'); for (const [button, words] of [['integrity', /^Integrity check — [\d,]+ file\(s\) checked\. /], ['replay', / — 0 waiting writing\(s\) done, 0 still waiting\.$/], ['snapshot', / — Copy made: \S+vault-snapshot-\S+\. \d+ copy\(ies\) kept, \d+ old one\(s\) removed\.$/]]) { await page.locator(`#adm-${button}`).click(); await page.waitForFunction((re) => new RegExp(re).test(document.getElementById('adm-vault-result').innerText), words.source); assert.doesNotMatch(await answer.innerText(), /[{}"]/); }
+    await open('/admin'); const trail = await page.locator('section.c-card').last().innerText(); assert.match(trail, /api_key_create/); assert.match(trail, /role: viewer · scopes: read:data, read:vault/); assert.doesNotMatch(trail, /\{"/); console.log('ok - the operations on the notes and the audit trail are in words');
+
     // A model: retired after a question, and restored.
     await open('/modeles'); const models = page.locator('details.c-details'); const at = await models.evaluateAll((list) => list.findIndex((el) => el.querySelector('[data-status="retired"]'))); assert.ok(at >= 0); const id = await models.nth(at).locator('[data-status="retired"]').getAttribute('data-model');
     const press = async (status) => { await page.locator(`[data-model="${id}"][data-status="${status}"]`).evaluate((el) => el.click()); }; const asked = questions.length; const stateOf = async () => (await (await context.request.get(`${base}/api/v1/models`)).json()).models.find((m) => m.id === id).status; const first = await stateOf();
