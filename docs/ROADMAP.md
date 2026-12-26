@@ -20,9 +20,8 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 
 | # | Action | Notes |
 |---:|---|---|
-| 1 | Measure whether the accounts of companies help | The official French archive gives the dated accounts of some 300 companies since 2021 ([ADR-054](adr/054-accounts-from-the-french-archive.md)). The layer that uses them has never been tested out of sample: about 1,500 reports, 30 GB to read once, slowly, on a computer that stays on. A study registered in advance |
-| 2 | Replay captured answers of the sources left: US Treasury, FRED, World Bank, IMF, BIS, New York Fed | TD-A2. Add them to `tests/helpers/recorded-answers.js`, then `node scripts/record-sources.js`. Not Yahoo nor the press: their answers cannot be published here |
-| 3 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
+| 1 | Replay captured answers of the sources left: US Treasury, FRED, World Bank, IMF, BIS, New York Fed | TD-A2. Add them to `tests/helpers/recorded-answers.js`, then `node scripts/record-sources.js`. Not Yahoo nor the press: their answers cannot be published here |
+| 2 | Correct the formula of the forecasts that have no learned correction yet | TD-020, low priority, with an ADR |
 
 ## Later
 
@@ -47,6 +46,7 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 
 | Idea | Why |
 |---|---|
+| Testing the module of accounts on French companies alone | Four and a half years of tagged reports cannot show an effect of the usual size: [measured](research/ACCOUNTS-POWER-2026-12-26.md). To be taken up with the whole of Europe, or from 2029 |
 | Real orders, or any broker connection | Simulation only: [ADR-020](adr/020-aegis-decision-risque-simulation.md) |
 | Turning a rejected strategy or signal back on | It takes a new study, registered in advance, on data without survivorship bias |
 | Scraping behind an anti-bot page, a paywall or an agreement | Against the source policy: [ADR-005](adr/005-source-selection-and-compliance.md) |

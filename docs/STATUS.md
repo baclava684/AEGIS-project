@@ -51,7 +51,7 @@ The numbers `TD-…` are cited by the code: never reuse one.
 
 | ID | Limit | It is closed when |
 |---|---|---|
-| TD-001 | The direction of the forecasts does not beat chance: 50.3% balanced accuracy at 30 days, interval [49.8, 50.9]. Buy and sell calls are withdrawn ([ADR-019](adr/019-retrait-appel-directionnel.md)) | A new report shows an interval above 50% on data without look-ahead |
+| TD-001 | The direction of the forecasts does not beat chance: 50.3% balanced accuracy at 30 days, interval [49.8, 50.9]. Buy and sell calls are withdrawn ([ADR-019](adr/019-retrait-appel-directionnel.md)). A low volatility goes with more frequent rises, too little to be used ([tested](research/VOLATILITY-DIRECTION-2026-12-26.md)) | A new report shows an interval above 50% on data without look-ahead |
 | TD-003 | Recalibrating the ranges does not improve the synthetic benchmark. The defaults are unchanged | A setting wins out of sample on two generators |
 | TD-004 | Every study uses companies still listed today: absolute returns are overstated | A universe with the delisted companies |
 | TD-005 | The first real benchmark covers a single rising market (2013-2018). The [direction report](research/DIRECTION-REPORT-2026-12-21.md) covers ten years, with the bias of TD-004 | Licensed data over a falling market |
@@ -65,6 +65,7 @@ The numbers `TD-…` are cited by the code: never reuse one.
 | TD-014 | The append-only forecast ledger (`forecastTracker.js`) is tested but not fed by production | A decision, on evidence |
 | TD-019 | The volatility and the VaR of the Risk page follow the past year: in the month of a shock, the realised volatility was about twice the predicted one ([measured](research/RISK-FORECASTS-2026-12-23.md) on 2013-2018) | A formula with a significant advantage out of sample |
 | TD-020 | Until 50 replays are available, the band of a forecast has no learned correction, and two choices of the formula show: 90 calendar days count as 90 sessions of a year of 252, and the median is placed half the variance below the price of the day. On prices of 2013-2018: a band of 36.6% that holds 88.7% of the prices, against 30.7% and 82.7% with both corrected (target: 80%). Once the correction applies, the difference disappears (loss of 2.84% against 2.85%) | Low priority: it only concerns a new installation. An ADR, since it changes its forecasts |
+| TD-021 | The accounts of companies weigh a quarter of a decision, by choice: that weight has never been tested out of sample, and the French reports that exist cannot tell ([measured](research/ACCOUNTS-POWER-2026-12-26.md)) | A study on enough companies or years to see an effect of 0.03 |
 
 ### Data
 
