@@ -69,6 +69,12 @@ if (!base) throw new Error('TABLE_EXPORT_BASE_URL required (isolated instance).'
     await small.reload(); await small.locator('[data-more-rows]').waitFor(); await small.setViewportSize({ width: 1000, height: 844 });
     assert.deepEqual([await visible(), await small.locator('[data-more-rows]').isVisible()], [total, false], 'a wider screen shows everything');
     checks.push(`phone: 10 of ${total} rows, then all of them`);
+    // On a computer too, once a list is longer than three screens: what comes after it can be reached. On paper, everything.
+    assert.ok(total > 27, `${total} rows`); await small.setViewportSize({ width: 1280, height: 300 }); await small.reload(); const rest = small.locator('[data-more-rows]'); await rest.waitFor();
+    assert.deepEqual([await visible(), await rest.innerText()], [25, `Show ${total - 25} more rows (25 of ${total} shown)`]);
+    await small.emulateMedia({ media: 'print' }); assert.deepEqual([await visible(), await rest.isVisible()], [total, false], 'paper has every row'); await small.emulateMedia({ media: 'screen' });
+    await rest.click(); assert.deepEqual([await visible(), await rest.isVisible()], [total, false], 'everything at once');
+    checks.push(`computer: 25 of ${total} rows, then all of them, and all on paper`);
     assert.deepEqual(errors, [], 'no JavaScript error');
     console.log(JSON.stringify({ ok: true, checks }, null, 2));
   } finally {

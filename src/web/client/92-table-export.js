@@ -140,30 +140,30 @@
     cut.forEach((table) => table.classList.add('c-table--snug'));
   }
 
-  // ---- Small screens: a list longer than two screens shows its first rows, and the rest on request ----
-  const FIRST_ROWS = 10; const MORE_ROWS = 50;
+  // ---- A list longer than a few screens shows its first rows, and the rest on request: what comes after it can be reached ----
+  const LISTS = { small: { first: 10, more: 50, screens: 2 }, wide: { first: 25, more: Infinity, screens: 3 } };
   const rowsShown = new Map(); // by list: a page that refreshes itself keeps what was unfolded
   const shortened = new WeakMap(); // table -> its last row and its button, to see that the content was replaced
   function shortenTables(scope) {
-    if (!smallScreen?.matches) return;
+    const size = smallScreen?.matches ? 'small' : 'wide'; const { first, more: step, screens } = LISTS[size];
     [...scope.querySelectorAll('table.c-table')].forEach((table, index) => {
       const rows = [...table.tBodies].flatMap((body) => [...body.rows]); const before = shortened.get(table);
-      if (before && before.last === rows.at(-1)) return;
-      before?.more.remove(); shortened.delete(table);
-      if (rows.length <= FIRST_ROWS + 2 || table.getBoundingClientRect().height <= 2 * window.innerHeight) return;
+      if (before && before.last === rows.at(-1) && before.size === size) return;
+      if (before) { before.more.remove(); shortened.delete(table); for (const row of rows) row.removeAttribute('data-rest'); }
+      if (rows.length <= first + 2 || table.getBoundingClientRect().height <= screens * window.innerHeight) return;
       const list = `${location.pathname} ${index}`; const more = document.createElement('button');
       more.type = 'button'; more.className = 'c-btn c-btn--ghost c-table-more'; more.setAttribute('data-more-rows', '');
-      // The rows stay in the page: the exports have them all, and a wider screen shows them.
+      // The rows stay in the page: the exports and the paper have them all.
       const show = (count) => {
         rows.forEach((row, i) => row.toggleAttribute('data-rest', i >= count)); more.hidden = count >= rows.length;
-        more.textContent = t('table.more', { n: Math.min(MORE_ROWS, rows.length - count), shown: count, total: rows.length });
+        more.textContent = t('table.more', { n: Math.min(step, rows.length - count), shown: count, total: rows.length });
       };
-      let count = Math.min(rowsShown.get(list) ?? FIRST_ROWS, rows.length); show(count);
+      let count = Math.min(Math.max(rowsShown.get(list) ?? 0, first), rows.length); show(count);
       more.addEventListener('click', () => {
-        const next = rows[count]; count = Math.min(count + MORE_ROWS, rows.length); rowsShown.set(list, count); show(count);
+        const next = rows[count]; count = Math.min(count + step, rows.length); rowsShown.set(list, count); show(count);
         next.tabIndex = -1; next.focus({ preventScroll: true }); // the keyboard and the screen reader go on from the first new row
       });
-      (table.closest('.c-table-wrap') || table).after(more); shortened.set(table, { last: rows.at(-1), more });
+      (table.closest('.c-table-wrap') || table).after(more); shortened.set(table, { last: rows.at(-1), more, size });
     });
   }
 
