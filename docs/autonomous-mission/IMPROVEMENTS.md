@@ -203,3 +203,6 @@
 | Reliability | An older AEGIS says that a newer one has used its database | Opened without a word before | in the queue |
 | Documentation | What is new since 1.1.0, for the people who use AEGIS | Nothing said it before | in the queue |
 | Forecasts | First ranges of a new installation corrected from the start | Airbus 47.4 → 40.3 %, 37.2 with the whole market | in the queue |
+| Reliability | A job cut in the middle runs again once its lease has ended | Never before: the forecasts of the evening were lost until the next day | in the queue |
+| Reliability | A power cut no longer empties a note; an emptied note comes back with the words of the person | Refused for ever before; first synchronization 129 → 185 ms | in the queue |
+| Interface | Long lists on a computer | 207 stocks: first page 25,115 → 4,517 pixels | in the queue |

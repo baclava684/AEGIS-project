@@ -232,3 +232,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [297](https://github.com/baclava684/AEGIS-project/pull/297) | The page of a company says what its price did | Merged 14:31 (`0e4aa90`) |
 | [298](https://github.com/baclava684/AEGIS-project/pull/298) | Forecasts show their range, and dividends the name of the company | Merged 14:40 (`26894f0`) |
 | [299](https://github.com/baclava684/AEGIS-project/pull/299) | Market moves say who moved, and for how much money | Merged 14:50 (`c59feec`) |
+| [300](https://github.com/baclava684/AEGIS-project/pull/300) | A strategy shows the stocks it holds, their weights and its curve | Merged 15:01 (`d456f13`) |
+| [301](https://github.com/baclava684/AEGIS-project/pull/301) | The dealings of directors start with France, in words | Merged 15:10 (`c3e95c3`) |
