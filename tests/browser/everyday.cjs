@@ -44,6 +44,11 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     const saved = await (await reader.request.get(new URL(await report.locator('a[download]').getAttribute('href'), base).href)).text(); assert.match(saved, /^# Rapport hebdomadaire/); await reader.close();
     console.log('ok - the weekly report is in the language of the page');
 
+    // A forecast is a range, not a figure; and a dividend belongs to a company that has a name.
+    await open('/previsions'); const heads = (await page.locator('table.c-table thead').last().innerText()).split(/\t|\n/).map((head) => head.trim()); assert.ok(heads.includes('P10 – P90'), heads.join()); assert.match(await page.locator('table.c-table tbody tr').last().innerText(), /[\d,.]+ – [\d,.]+/);
+    await open('/calendrier'); assert.match(await page.locator('#app-main table.c-table tbody').last().innerText(), /MC\.PA\s+LVMH/); assert.doesNotMatch(await page.locator('#app-main').innerText(), /Yahoo dividend/);
+    console.log('ok - forecasts show their range, and dividends the name of the company');
+
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
     const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).'; const one = (edit) => async (route) => { const answer = await route.fetch(); const data = await answer.json(); edit(data); await route.fulfill({ response: answer, json: data }); };
     const reader2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce' }); await reader2.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); const stockPage = await reader2.newPage(); await stockPage.route(/\/api\/v1\/companies\/AIR\.PA$/, one((data) => { Object.assign(data, { day_change_pct: 1.25, week_change_pct: -3 }); data.recommendations[0].arguments_json = JSON.stringify([{ tag: 'HYPOTHÈSE', text: state }]); }));
