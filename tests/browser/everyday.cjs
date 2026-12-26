@@ -78,7 +78,8 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     // Names and money on the risk page, and the import of political transactions for the administrator who is signed in here.
     await open('/risque'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /1-day loss[^≈]*≈ [\d,]+ EUR/i); assert.match(shown, /Gross exposure\s+[\d.]+ \/ \d+ %/);
     const riskNames = Object.values((await (await context.request.get(`${base}/api/v1/risk`)).json()).names).filter(Boolean); assert.ok(riskNames.length && riskNames.every((name) => shown.includes(name)), riskNames.join());
-    await open('/politique'); await page.locator('summary', { hasText: 'Import American transactions' }).click(); assert.ok(await page.locator('#political-json').isVisible());
+    await open('/politique'); await page.getByText('No disclosure: collection is off').waitFor({ timeout: 5000 }); await page.locator('#political-filters [name="search"]').fill('zzzz'); await page.locator('#political-filters button').last().click(); await page.getByText('No disclosure for this search.').waitFor({ timeout: 5000 });
+    await page.locator('summary', { hasText: 'Import American transactions' }).click(); assert.ok(await page.locator('#political-json').isVisible());
     console.log('ok - the risk page names its stocks and says the loss in money');
 
     // On an ordinary laptop, no table hides its last column behind a sideways scroll.

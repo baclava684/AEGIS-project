@@ -52,7 +52,7 @@ export async function handle(c) {
   // ---- Calendar (dividends with 3 dates + earnings + macro) ----
   if (method === 'GET' && pathname === '/api/v1/calendar') {
     const dividends = db.prepare('SELECT d.*, c.name AS company_name FROM dividends d LEFT JOIN companies c ON c.ticker = d.ticker ORDER BY d.ex_date ASC').all()
-      .map((row) => ({ ...row, kind: row.label === 'Dividende Yahoo' ? null : row.label, declared_fiscal_year: declaredFiscalYear(row) }));
+      .map((row) => ({ ...row, kind: /^Dividende (?:Yahoo|Twelve Data)$/.test(row.label) ? null : row.label, declared_fiscal_year: declaredFiscalYear(row) }));
     const earnings = db.prepare(`SELECT * FROM earnings ${LATEST_PERIOD_FIRST}`).all();
     const macro = latestMacros(db, new Date().toISOString()).sort(bySeverity);
     return sendJson(res, 200, { dividends, a_year_later: dividendsAYearLater(db, { asOf: marketDate(new Date(), config.timezone) }), earnings, macro });

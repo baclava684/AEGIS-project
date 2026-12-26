@@ -95,7 +95,7 @@ function accountsOf(db, company, { today, quotes }) {
 }
 
 /** Nothing is judged before a first forecast falls due: the page says when, rather than "missing data". */
-const firstDue = (db, { n_resolved: judged }) => (judged ? null : db.prepare("SELECT MIN(target_date) AS first FROM forecasts WHERE status = 'open'").get().first);
+const firstDue = (db, { n_resolved: judged }, today) => (judged ? null : db.prepare("SELECT MIN(target_date) AS first FROM forecasts WHERE status = 'open' AND target_date >= ?").get(today).first);
 
 /** Sociétés, aperçu global, historique OHLCV, graphiques et déclenchement de l’analyse. */
 export async function handle(c) {
@@ -126,7 +126,7 @@ export async function handle(c) {
     const scorecard = await computeCalibrationScorecard(db, null, { timezone: config.timezone });
     const upcoming_dividends = db.prepare('SELECT * FROM dividends WHERE ex_date >= ? AND julianday(created) <= julianday(?) ORDER BY ex_date ASC LIMIT 12').all(today, now.toISOString());
     const releases = latestReleases(db, companies.map((c) => c.ticker), { from: addCalendarDays(today, -14), to: today });
-    return sendJson(res, 200, { companies, scorecard, first_due: firstDue(db, scorecard), upcoming_dividends, releases });
+    return sendJson(res, 200, { companies, scorecard, first_due: firstDue(db, scorecard, today), upcoming_dividends, releases });
   }
 
   // ---- Companies ----

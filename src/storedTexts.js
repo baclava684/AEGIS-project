@@ -86,7 +86,7 @@ const FRENCH = {
     'Les dates d’enregistrement ne prouvent pas quand un cours a été relevé : l’heure de collecte manque quand elle est inconnue.',
   'Attestation of the current close does not amount to attestation of the comparison; check both observations.':
     'L’attestation de la clôture actuelle ne vaut pas pour la comparaison ; vérifiez les deux observations.',
-  'Volumes in shares, not in value; no comparison of economic liquidity across securities.': 'Volumes en nombre d’actions, pas en valeur ; ils ne comparent pas la liquidité de deux titres.',
+  'Traded value: the close times the volume of the day, in the currency of the listing.': 'Valeur échangée : le cours de clôture multiplié par le volume du jour, dans la devise de cotation.',
   'Raw prices not adjusted for splits or dividends: a gap may come from a corporate action.': 'Cours bruts, non ajustés des divisions ni des dividendes : un écart peut venir d’une opération sur titre.',
   'Local universe only; observations older than 4 days are ignored (delayed data).': 'Titres locaux seulement ; les observations de plus de 4 jours sont ignorées (données retardées).',
   '52 weeks: at least 200 eligible observations over 365 days; volatility: 20 recent returns against 60 earlier ones.':

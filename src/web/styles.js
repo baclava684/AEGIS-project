@@ -322,7 +322,8 @@ const RULES = `
        La provenance du cours passe à la ligne sous le montant au lieu d'élargir la colonne. */
     .c-dashboard-table td { vertical-align:top; }
     .c-dashboard-table .c-dash-price { display:block; }
-    .c-dashboard-table .c-dash-price__meta { display:block; margin-left:auto; text-align:right; font-family:var(--font-ui); white-space:nowrap; }
+    .c-dashboard-table .c-dash-price__meta { display:block; margin-left:auto; text-align:right; font-family:var(--font-ui); }
+    @media (min-width: 1200px) { .c-dashboard-table .c-dash-price__meta { white-space:nowrap; } }
     .c-dash-dividends { display:grid; gap:1px; background:var(--line-subtle); grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); }
     .c-dash-dividends > div { background:var(--bg-elev-1); padding:10px 14px; display:grid; gap:3px; }
     @media (max-width: 860px) {

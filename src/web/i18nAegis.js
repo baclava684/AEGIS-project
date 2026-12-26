@@ -355,7 +355,7 @@ const ROWS = [
   ['dashboard.firstDue', 'Premier résultat attendu', 'First result expected'],
   ['dashboard.firstDueNote', 'Une prévision est jugée à son échéance', 'A forecast is judged when it falls due'],
   ['decision.scoreNote', 'de −1 (baisse) à +1 (hausse)', 'from −1 (fall) to +1 (rise)'],
-  ['decision.uncertaintyNote', 'doutes sur le modèle, le marché et les données', 'doubts about the model, the market and the data'],
+  ['decision.uncertaintyNote', 'doutes sur le modèle, le marché et les données, et votes contraires', 'doubts about the model, the market and the data, and opposite votes'],
   ['decision.confidenceNote', 'celle des modules, réduite s’il en manque ou s’ils se contredisent', 'that of the modules, less when some are missing or disagree'],
   ['decision.coverageNote', 'poids des modules qui ont pu voter', 'weight of the modules that could vote'],
   ['decision.contradictionNote', 'part des votes contraires', 'share of opposite votes'],
@@ -364,6 +364,8 @@ const ROWS = [
   ['quota.hour', '{used}/{limit} par heure', '{used}/{limit} an hour'],
   ['quota.day', '{used}/{limit} par jour', '{used}/{limit} a day'],
   ['regime.trendCaveat', 'Décrit le marché d’aujourd’hui. Dans nos tests, cette tendance n’annonce pas la suite.', 'Describes the market of today. In our tests, this trend does not tell what comes next.'],
+  ['movers.mostActiveNone', 'Les plus échangés', 'Most traded'],
+  ['calendar.earningsShown', 'Les {n} plus récents sur {total}', 'The {n} most recent of {total}'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 

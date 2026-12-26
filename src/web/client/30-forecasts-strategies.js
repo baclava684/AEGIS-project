@@ -317,7 +317,7 @@
         ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '', 'calendar.noPast')}
         <div class="c-grid-2">
           <div class="c-card">
-            <div class="c-card__label">${t('calendar.earnings')}</div>
+            <div class="c-card__label">${t('calendar.earnings')}</div>${data.earnings.length > 20 ? `<p class="t-micro">${t('calendar.earningsShown', { n: 20, total: fmt(data.earnings.length, 0) })}</p>` : ''}
             ${[...data.earnings].sort((a, b) => b.date_publication.localeCompare(a.date_publication)).slice(0, 20).map((e) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link class="t-mono">${esc(e.ticker)}</a> · ${accountsPeriod(e.period)}</span><span class="t-num">${dateFr(e.date_publication)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
