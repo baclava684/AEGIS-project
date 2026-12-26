@@ -20,9 +20,12 @@ candidates: [candidate('f("rsi_14d")', 'rejected_validation', -0.003, kept ? ['n
       const page = await context.newPage(); const errors = []; page.on('pageerror', (err) => errors.push(err.message)); const result = page.locator('#research-detail'); let kept = true;
       await page.goto(`${base}/recherche`); await settled(page);
       if (width === 1280) { // For real, on the demo: its prices are not attested, and the laboratory says so.
-        await page.fill('#lab-ticker', 'air.pa'); await page.fill('#lab-hypothesis', 'A strong month continues'); await page.locator('#research-run button[type="submit"]').click(); await result.waitFor(); await settled(page); const text = await result.innerText(); assert.match(text, /^AIR\.PA/); assert.ok(text.includes(plain('lab.verdict.data')), text.slice(0, 300));
+        await page.fill('#lab-ticker', 'air.pa'); await page.fill('#lab-hypothesis', 'A strong month continues'); await page.locator('#research-run button[type="submit"]').click(); await result.waitFor(); await settled(page); const text = await result.innerText(); assert.match(text, /^AIR\.PA/); assert.ok(text.includes(plain('lab.verdict.data', { n: 301 })), text.slice(0, 300));
         assert.equal(await page.inputValue('#lab-hypothesis'), 'A strong month continues', 'what was typed stays'); assert.ok(await page.locator('[data-research-detail][aria-current="true"]').count(), 'in the list at once');
         await page.fill('#lab-ticker', 'NOTHING.XX'); await page.locator('#research-run button[type="submit"]').click(); await page.waitForFunction(() => document.querySelector('#research-run-status.t-down')?.textContent.trim() || /NOTHING/.test(document.getElementById('research-detail')?.innerText)); assert.ok(await page.locator('#research-run button[type="submit"]').isEnabled(), 'can be started again');
+      }
+      if (width === 1280) { // An address for each result: the assistant leads there.
+        const id = await page.locator('[data-research-detail]').first().getAttribute('data-research-detail'); await page.goto(`${base}/recherche/${id}`); await result.waitFor(); assert.match(await result.innerText(), /this horizon needs 301/); await page.goto(`${base}/recherche/exp_none`); await page.getByText('Experiment not found', { exact: false }).first().waitFor(); await page.goto(`${base}/recherche`); await settled(page);
       }
       await page.route(/\/research\/experiments\/[^?]+/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(made(kept)) }));
       await page.locator('[data-research-detail]').first().click(); await result.filter({ hasText: 'AIR.PA' }).waitFor(); await settled(page); let text = await result.innerText();

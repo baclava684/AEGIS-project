@@ -62,6 +62,14 @@ export function stocksNamed(text, companies) {
   return found;
 }
 
+/** Symbols of the stocks meant by an answer that holds nothing else: a symbol, a symbol without its exchange, or a usual name. The first way that finds something decides. */
+export function stockGiven(given, companies) {
+  const wanted = norm(given).replaceAll('’', "'").trim(); if (!wanted) return [];
+  const among = (test) => companies.filter(test).map((company) => company.ticker);
+  for (const test of [({ ticker }) => norm(ticker) === wanted, (company) => usualNames(company).includes(wanted), ({ ticker }) => norm(ticker).split('.')[0] === wanted]) { const found = among(test); if (found.length) return found; }
+  return [];
+}
+
 const KEYWORD = /\b(?:sans|hors|exclure|excluding|without)\s+/g;
 const ARTICLES = /^(?:(?:l['’]|\$|(?:les?|la|the|actions?|titres?)(?=\s))\s*)+/;
 /** A word of its own: the "or" of "OR.PA" is not the English one. */
