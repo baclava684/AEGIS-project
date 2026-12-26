@@ -18,6 +18,7 @@ export function degradedReasons(detailsJson) {
   const counted = [
     ['stocks_failed', countOf(d.failed_tickers) + countOf(d.failed)],
     ['stocks_stopped', countOf(d.stopped_tickers)],
+    ['prices_disputed', countOf(d.disputed)],
     ['series_failed', countOf(d.failed_series)],
     ['price_awaited', countOf(d.pending)],
     ['notes_waiting', countOf(d.pending_writes) + countOf(d.vault_pending)],

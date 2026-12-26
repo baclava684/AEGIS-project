@@ -24,7 +24,7 @@ test('Every reason is written in both languages', () => {
   const source = fs.readFileSync(new URL('../src/scheduler/jobReasons.js', import.meta.url), 'utf8');
   const codes = [...new Set([...source.matchAll(/'([a-z]+_[a-z_]+)'/g)].map((m) => m[1]))]
     .filter((code) => !['insufficient_history', 'skipped_insufficient_verified_history', 'waiting_for_data'].includes(code)); // statuses that are read, not reasons
-  assert.equal(codes.length, 16, codes.join());
+  assert.equal(codes.length, 17, codes.join());
   assert.ok(Object.keys(I18N_CATALOG).length >= 2);
   for (const code of [...codes, 'failed']) for (const [locale, texts] of Object.entries(I18N_CATALOG)) assert.ok(texts[`reason.${code}`], `${locale} ${code}`);
 });
@@ -43,4 +43,16 @@ test('On the demo data, every job that is incomplete says why', async () => {
     for (const [name, job] of Object.entries(jobs)) if (job.last_status !== 'degraded') assert.deepEqual(job.reasons, [], name);
     assert.equal(JSON.stringify(Object.values(jobs).map((job) => job.reasons)).includes('.PA'), false, 'no stock');
   } finally { ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('A collection of prices that brought every price, but not from every source, says which one did not answer', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-reasons-'));
+  const ctx = await createAppContext({ startScheduler: false, silentLogs: true, skipRecovery: true, configOverrides: { dbPath: path.join(dir, 'a.db'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'bk'),
+    enableLiveFetch: false, enableLlm: false, enableScheduler: false, seedDemoData: true } });
+  try {
+    const answers = [{ degraded: true, sourcesDown: ['quotes_primary'] }, { degraded: true, sourcesDown: [], consensus: { status: 'disputed' } }, { degraded: false, sourcesDown: [] }]; let n = 0; const reasons = async () => { await ctx.scheduler.runJob('ingest_quotes'); return buildHealthPayload(ctx).jobs.ingest_quotes.reasons; };
+    ctx.ingestion.fetchQuote = async () => answers[Math.min(n++, 2)];
+    assert.deepEqual(await reasons(), [{ code: 'sources_down', items: ['quotes_primary'] }, { code: 'prices_disputed', count: 1 }]); assert.deepEqual(await reasons(), [], 'every source has answered');
+    n = 0; ctx.ingestion.fetchQuote = async () => { if (n++) return { degraded: false, sourcesDown: [] }; throw new Error('private text'); }; assert.deepEqual(await reasons(), [{ code: 'stocks_failed', count: 1 }]);
+  } finally { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

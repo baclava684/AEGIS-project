@@ -263,7 +263,7 @@
       const footer = document.getElementById('footer-health');
       footer.className = `c-status c-status--${h.status === 'ok' ? 'ok' : h.status === 'degraded' ? 'degraded' : 'down'}`;
       footer.innerHTML = `<span class="c-status__dot"></span><a href="/status" data-link>${healthLabel(h)}</a>`
-        + (h.bootstrap === 'starting' ? '' : ` · ${t('status.vaultShort')}${t('common.colon')}${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}`)
+        + (h.bootstrap === 'starting' ? '' : `<span class="c-status__more"> · ${t('status.vaultShort')}${t('common.colon')}${h.vault.checked_at || h.vault.synced_at ? dateTimeFr(h.vault.checked_at || h.vault.synced_at) : t('common.notSynced')}</span>`)
         + (h.vault.pending_writes ? ` · ${t('status.pendingFile')} ${h.vault.pending_writes}` : '');
 
       const banner = document.getElementById('degraded-banner');
@@ -3311,15 +3311,15 @@
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('journal.kicker'), t('journal.title'), `<a href="/methode" data-link class="c-btn c-btn--ghost c-btn--sm">${t('journal.methodLink')}</a>`)}
-        <div class="c-grid-2">
+        ${data.posts.length ? `<div class="c-grid-2">
           ${data.posts.map((p) => `
             <article class="c-card">
               <div class="c-card__label"><span>${esc(dateFr(p.published_at) || p.published_at)}</span><span>${esc(p.source || '')}</span></div>
               <h2><a href="/journal/${encodeURIComponent(p.slug)}" data-link style="color:var(--text-hi);text-decoration:none;">${esc(p.title)}</a></h2>
               <p>${esc(p.excerpt)}</p>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">${(p.tags || []).map((t) => `<span class="c-chip c-chip--fait">${esc(t)}</span>`).join('')}</div>
-            </article>`).join('') || `<p>${t('journal.noPosts')}</p>`}
-        </div>
+            </article>`).join('')}
+        </div>` : `<section class="c-panel">${emptyState(t('journal.noPosts'), t('journal.noPostsHint'))}</section>`}
         ${data.posts.length ? `<p class="t-micro">${data.pagination.total > data.posts.length ? t('journal.shown', { from: offset + 1, to: offset + data.posts.length, total: data.pagination.total }) : t('journal.articles', { total: data.pagination.total })}</p>` : ''}
         ${data.pagination.total > JOURNAL_PAGE ? `<div style="display:flex;gap:12px;"><button type="button" class="c-btn" id="journal-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button type="button" class="c-btn" id="journal-next" ${data.pagination.has_more ? '' : 'disabled'}>${t('common.next')}</button></div>` : ''}
       </div>`;

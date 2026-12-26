@@ -111,7 +111,7 @@ A yield published by a provider is used first, unless its dividend is more than 
   with events below 980 px, previous/next month navigation (focus kept), shared filters;
   one company per day, sources listed, "N concordant sources" or "Divergent sources". Only stored
   ex-dates are placed (no frequency extrapolation). Check: `tests/browser/dividends-month.cjs` 4/4.
-- "Watchlist only" filter (`watchlist=1` on `/api/v1/dividends` and `/yields`, Calendar, Month and
+- "Followed stocks only" filter (`watchlist=1` on `/api/v1/dividends` and `/yields`, Calendar, Month and
   Yields tabs); it reuses the company watchlist, not a dividend-specific list. Read-only MCP tools: `list_dividend_events`,
   `get_dividend_yields` (see `MCP.md`).
 - The price is assumed to be quoted in the company's currency (`companies.currency`), for lack of a

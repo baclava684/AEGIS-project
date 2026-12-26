@@ -360,6 +360,26 @@ export function projectWithCaps(rawWeights, caps, { total = 1, iterations = 100 
   return normalized(result);
 }
 
+/**
+ * Smallest cap per sector, not below the one asked for, that leaves room for the whole portfolio once every position respects its own cap. One stock alone in its sector and
+ * three in another, at most 25 % each and 45 % per sector, hold 70 %: the rest went to the lone stock, 50 % of a "low risk" portfolio, under a report that announced 25 %.
+ * The cap per position comes first, since a single company is the greater risk; the one per sector is raised, and the report says so.
+ */
+export function feasibleSectorCap(tickers, sectors, positionCap, sectorCap) {
+  if (!Number.isFinite(sectorCap) || sectorCap <= 0 || sectorCap >= 1) return 1;
+  const rooms = new Map();
+  for (const ticker of tickers) { const sector = sectors[ticker] || 'No sector'; rooms.set(sector, (rooms.get(sector) || 0) + positionCap); }
+  const sizes = [...rooms.values()].sort((a, b) => a - b);
+  // The sectors that are full whatever the cap, smallest first; the others share what is left.
+  let left = 1;
+  for (let full = 0; full < sizes.length; full += 1) {
+    const share = left / (sizes.length - full);
+    if (share <= sizes[full] + 1e-12) return Math.max(sectorCap, share);
+    left -= sizes[full];
+  }
+  return 1;
+}
+
 function applySectorCaps(weights, tickers, sectors, sectorCap) {
   if (!Number.isFinite(sectorCap) || sectorCap <= 0 || sectorCap >= 1) return weights.slice();
   const groups = new Map();
@@ -369,16 +389,15 @@ function applySectorCaps(weights, tickers, sectors, sectorCap) {
     groups.get(sector).push(index);
   });
   if (groups.size <= 1) return weights.slice();
-  const feasibleSectorCap = Math.max(sectorCap, 1 / groups.size);
   let result = normalized(weights);
   for (let iteration = 0; iteration < 50; iteration += 1) {
     let changed = false;
     for (const indices of groups.values()) {
       const groupWeight = indices.reduce((sum, index) => sum + result[index], 0);
-      if (groupWeight <= feasibleSectorCap + 1e-10) continue;
+      if (groupWeight <= sectorCap + 1e-10) continue;
       changed = true;
-      const excess = groupWeight - feasibleSectorCap;
-      for (const index of indices) result[index] *= feasibleSectorCap / groupWeight;
+      const excess = groupWeight - sectorCap;
+      for (const index of indices) result[index] *= sectorCap / groupWeight;
       const receivers = result.map((_, index) => index).filter((index) => !indices.includes(index));
       const receiverWeight = receivers.reduce((sum, index) => sum + result[index], 0);
       if (receiverWeight > 0) {
@@ -421,6 +440,7 @@ export function constrainedScoreTiltedHrp({
   const blended = normalized(tilted).map((weight, index) => 0.85 * weight + 0.15 * normalized(inverseVol)[index]);
   const effectivePositionCap = tickers.length === 1 ? 1 : Math.max(positionCap, 1 / tickers.length);
   const positionCaps = tickers.map(() => effectivePositionCap);
+  const effectiveSectorCap = feasibleSectorCap(tickers, sectors, effectivePositionCap, sectorCap);
   // Projections alternées sur l'intersection (simplexe ∩ bornes individuelles
   // ∩ plafonds sectoriels). Une seule passe séquentielle peut violer le
   // plafond sectoriel en renormalisant ; l'itération converge vers un point
@@ -431,7 +451,7 @@ export function constrainedScoreTiltedHrp({
   let sectorResidual = Infinity;
   for (; iterationCount < 80; iterationCount += 1) {
     constrained = projectWithCaps(constrained, positionCaps);
-    constrained = applySectorCaps(constrained, tickers, sectors, sectorCap);
+    constrained = applySectorCaps(constrained, tickers, sectors, effectiveSectorCap);
     positionResidual = Math.max(...constrained.map((weight, index) => weight - positionCaps[index]), 0);
     sectorResidual = (() => {
       const groups = new Map();
@@ -439,8 +459,7 @@ export function constrainedScoreTiltedHrp({
         const sector = sectors[ticker] || 'No sector';
         groups.set(sector, (groups.get(sector) || 0) + constrained[index]);
       });
-      const feasible = Number.isFinite(sectorCap) && sectorCap > 0 && sectorCap < 1 ? Math.max(sectorCap, 1 / groups.size) : 1;
-      return Math.max(...[...groups.values()].map((weight) => weight - feasible), 0);
+      return Math.max(...[...groups.values()].map((weight) => weight - effectiveSectorCap), 0);
     })();
     if (positionResidual < 1e-9 && sectorResidual < 1e-9) break;
   }
@@ -452,11 +471,9 @@ export function constrainedScoreTiltedHrp({
     const sector = sectors[ticker] || 'No sector';
     finalGroups.set(sector, (finalGroups.get(sector) || 0) + rounded[index]);
   });
-  const feasibleSectorCap = Number.isFinite(sectorCap) && sectorCap > 0 && sectorCap < 1
-    ? Math.max(sectorCap, 1 / finalGroups.size) : 1;
   const violations = {
     position_residual: Number(Math.max(...rounded.map((weight, index) => weight - positionCaps[index]), 0).toFixed(6)),
-    sector_residual: Number(Math.max(...[...finalGroups.values()].map((weight) => weight - feasibleSectorCap), 0).toFixed(6)),
+    sector_residual: Number(Math.max(...[...finalGroups.values()].map((weight) => weight - effectiveSectorCap), 0).toFixed(6)),
     iterations: iterationCount,
   };
   return {
@@ -468,12 +485,13 @@ export function constrainedScoreTiltedHrp({
       score_tilt_strength: tiltStrength,
       // Plafonds demandés puis réellement appliqués : quand le nombre de
       // positions rend le plafond infaisable (n × plafond < 1), le plafond est
-      // relevé à 1/n — le rapport doit le dire au lieu d'annoncer une borne
+      // relevé à 1/n ; quand les deux plafonds ne laissent pas la place d'investir,
+      // c'est celui du secteur qui est relevé — le rapport doit le dire au lieu d'annoncer une borne
       // qui n'a pas été respectée.
       position_cap_requested: positionCap,
       position_cap: Number(effectivePositionCap.toFixed(4)),
       sector_cap_requested: sectorCap,
-      sector_cap: Number(feasibleSectorCap.toFixed(4)),
+      sector_cap: Number(effectiveSectorCap.toFixed(4)),
       covariance_observations: hrp.covariance?.observations ?? 0,
       covariance_shrinkage: hrp.covariance?.shrinkage ?? null,
       effective_bets: Number((effectiveNumberOfBets(rounded) || 0).toFixed(3)),

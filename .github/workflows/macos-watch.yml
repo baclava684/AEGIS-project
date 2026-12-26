@@ -1,13 +1,18 @@
-name: macOS watch (trial)
+name: macOS trial
 on:
   push:
     branches: [experiment/macos-watch]
 permissions:
   contents: read
 jobs:
-  trial:
+  desktop:
     runs-on: macos-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
+    env:
+      SHOTS: ${{ github.workspace }}/captures
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      AEGIS_UPDATE_SOURCE: 'off'
+      PLAYWRIGHT_MODULE: ${{ github.workspace }}/desktop/node_modules/playwright-core
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -15,4 +20,35 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.16.0'
-      - run: node trial.mjs
+      - name: As the guide says
+        run: |
+          npm run desktop:setup
+          printf '%s' "$GITHUB_SHA" > desktop/build/commit
+          npm run desktop:build
+          ls -la dist/desktop
+      - name: Install the disk image
+        run: |
+          sw_vers; uname -m
+          hdiutil attach dist/desktop/*.dmg -mountpoint /tmp/aegis-dmg -nobrowse
+          ls -la /tmp/aegis-dmg; cp -R /tmp/aegis-dmg/AEGIS.app /Applications/; hdiutil detach /tmp/aegis-dmg
+          codesign -dv --verbose=2 /Applications/AEGIS.app 2>&1 || true; codesign --verify --deep --strict /Applications/AEGIS.app 2>&1 || true; spctl -a -vv /Applications/AEGIS.app 2>&1 || true
+          du -sh /Applications/AEGIS.app; plutil -p /Applications/AEGIS.app/Contents/Info.plist | grep -E "Bundle(Name|Identifier|ShortVersion|Icon)"
+      - name: Drive the installed application
+        run: node tests/browser/desktop-app.cjs /Applications/AEGIS.app/Contents/MacOS/AEGIS "$SHOTS"
+      - name: Automatic updates of the installed application
+        if: always()
+        run: node tests/browser/desktop-updates.cjs /Applications/AEGIS.app/Contents/MacOS/AEGIS "$SHOTS"
+      - name: Opened as a person does
+        if: always()
+        run: |
+          export AEGIS_METRICS="$RUNNER_TEMP/open.json"
+          launchctl setenv AEGIS_METRICS "$AEGIS_METRICS"; launchctl setenv AEGIS_HOME "$RUNNER_TEMP/home"; launchctl setenv AEGIS_USER_DATA "$RUNNER_TEMP/profile"; launchctl setenv ENABLE_LIVE_FETCH false; launchctl setenv ENABLE_SCHEDULER false; launchctl setenv AEGIS_UPDATE_SOURCE off
+          mkdir -p "$RUNNER_TEMP/home"; touch "$RUNNER_TEMP/home/.env"; open -a /Applications/AEGIS.app
+          for _ in $(seq 60); do [ -s "$AEGIS_METRICS" ] && break; sleep 1; done; cat "$AEGIS_METRICS" || true
+          sleep 3; mkdir -p "$SHOTS"; screencapture -x "$SHOTS/mac-screen.png" || true; ps aux | grep -i "[A]EGIS.app" | head -5; osascript -e 'quit app "AEGIS"' || true; sleep 6; ps aux | grep -c "[A]EGIS.app/Contents/MacOS/AEGIS" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: aegis-mac-captures
+          retention-days: 3
+          path: captures

@@ -129,6 +129,7 @@ export class JobScheduler {
         let rows = 0;
         let degraded = false;
         const failed = [];
+        const down = new Set(); let disputed = 0; // why a collection that brought every price is still incomplete
         // Par paquets de 4 en parallèle : une source principale indisponible (délai par titre) ne doit pas
         // faire dépasser le délai du job à toute la liste.
         for (let i = 0; i < tickers.length; i += 4) {
@@ -136,11 +137,13 @@ export class JobScheduler {
           results.forEach((res, k) => {
             if (res.status === 'rejected') { degraded = true; failed.push(tickers[i + k]); return; }
             if (res.value.degraded) degraded = true;
+            for (const source of res.value.sourcesDown || []) down.add(source);
+            if (res.value.consensus?.status === 'disputed') disputed += 1;
             rows += 1;
           });
         }
         if (failed.length === tickers.length && tickers.length) throw new Error('No price obtained (all sources failed).');
-        return { rows, degraded, details: { failed_tickers: failed } };
+        return { rows, degraded, details: { failed_tickers: failed, sources_down: [...down], disputed } };
       },
       ingest_news: async () => {
         const res = await this.ingestion.fetchNews();

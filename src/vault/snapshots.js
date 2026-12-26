@@ -8,17 +8,6 @@ export const PART_PREFIX = '.part-';
 const RECENT_DAYS = 14;
 const WEEKS = 8;
 
-/** Gives a finished copy its name. On Windows, an antivirus reading a new file refuses it for a moment. */
-export async function finishCopy(part, dest, { rename = fs.renameSync, waitMs = 200 } = {}) {
-  for (let attempt = 1; ; attempt += 1) {
-    try { rename(part, dest); return; }
-    catch (err) {
-      if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err;
-      await new Promise((resolve) => { setTimeout(resolve, waitMs); });
-    }
-  }
-}
-
 /** Monday of the week of a day `YYYY-MM-DD`. */
 function weekOf(day) {
   const date = new Date(`${day}T00:00:00Z`);

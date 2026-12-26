@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, isAbandonedLock, isLockFromHere, newLock, normalizeVaultRelPath } from './storage.js';
+import { finishCopy } from '../heldFiles.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
 import { MANAGED_PROPERTIES, autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
@@ -13,7 +14,7 @@ import {
   DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
   classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
 } from './organisation.js';
-import { finishCopy, PART_PREFIX, pruneSnapshots } from './snapshots.js';
+import { PART_PREFIX, pruneSnapshots } from './snapshots.js';
 
 export const VAULT_FOLDERS = [
   // Ajout additif (§5.11) : accueil et cartes de contenu. Les dossiers historiques ne bougent pas.
@@ -117,7 +118,8 @@ export function buildFrontmatter(meta, own = []) {
   return lines.concat(own, '---').join('\n');
 }
 
-const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+/** The mark that Notepad and other editors of Windows put at the beginning of a file (U+FEFF) is not part of the note. */
+const FRONT_MATTER = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 /** Space, tab or dash: the line goes on with the property above. */
 const goesOn = (line) => { const code = line.charCodeAt(0); return code === 32 || code === 9 || code === 45; };
 
@@ -644,7 +646,7 @@ Space reserved for the user: never modified by the engine.
     const content = await this.storage.read(rel);
     if (content === null || !content.trim()) return undefined;
     const { meta } = parseFrontmatter(content);
-    if (!meta) return /^---\r?\n/.test(content) ? undefined : null;
+    if (!meta) return /^\uFEFF?---\r?\n/.test(content) ? undefined : null;
     if (!meta.id) return null;
     return {
       id: meta.id,
@@ -890,7 +892,7 @@ Space reserved for the user: never modified by the engine.
     const composedBody = composeManagedNote(previous?.regions, markers, autoBodyTrimmed);
     const meta = noteMeta(note, previous?.meta, { now, engineId: this.engineId, lists, autoHash, body: composedBody });
     const fullDoc = `${buildFrontmatter(meta, previous?.own)}\n${composedBody}`;
-    await this.storage.write(relPath, fullDoc);
+    await this.storage.write(relPath, fullDoc, { over: diskText });
     if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
     this.#known.add(String(note.id));
 

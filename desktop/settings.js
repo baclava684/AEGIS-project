@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { replaceNow } from './replace.js';
 
 export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, updates: true, updateNotice: null, locale: 'en', newKey: false, window: null });
 const INTROS = ['full', 'short', 'none'];
@@ -34,7 +35,7 @@ export class Settings {
     this.values = sanitizeSettings({ ...this.values, ...changes });
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.values, null, 2)); fs.renameSync(tmp, this.file);
+    fs.writeFileSync(tmp, JSON.stringify(this.values, null, 2)); replaceNow(tmp, this.file);
     return this.values;
   }
 }
