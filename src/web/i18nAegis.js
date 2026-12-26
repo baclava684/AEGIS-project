@@ -344,9 +344,9 @@ const ROWS = [
   ['strategies.curveNote', 'Avec les poids d’aujourd’hui appliqués aux cours passés, sans les dividendes. On connaissait déjà la suite en choisissant ces titres : cela ne dit rien de l’avenir.', 'Today’s weights applied to past prices, without dividends. What came next was known when these stocks were chosen: it says nothing about the future.'],
   ['sim.over', '{value}, pour {limit} au plus', '{value}, {limit} at most'],
   ['sim.over.history', '{value} séances, il en faut {limit}', '{value} sessions, {limit} are needed'],
-  ['sim.over.no_short_selling', '{value} titre(s) à vendre, vous en avez {limit}', '{value} share(s) to sell, you hold {limit}'],
-  ['sim.largest', '{n} titre(s) au plus auraient été acceptés', 'At most {n} share(s) would have been accepted'],
-  ['sim.largestNone', 'Aucune quantité n’aurait été acceptée', 'No quantity would have been accepted'],
+  ['sim.over.no_short_selling', '{value} titre(s) à vendre, {limit} disponible(s)', '{value} share(s) to sell, {limit} available'],
+  ['sim.largest', '{n} titre(s) au plus seraient acceptés', 'At most {n} share(s) would be accepted'],
+  ['sim.largestNone', 'Aucune quantité ne serait acceptée', 'No quantity would be accepted'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 

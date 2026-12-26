@@ -35,3 +35,11 @@ test('Written with the order, shown in the list, and the quantity passes when it
   const accepted = send(n, 'b'); assert.equal(accepted.status, 'accepted'); assert.equal(JSON.parse(accepted.risk_json).largest_quantity, undefined);
   const { orders } = paperOrders(db, { limit: 10, now }); assert.deepEqual(orders.map((o) => o.risk?.largest_quantity), [undefined, n]); assert.equal(orders[1].risk_json, undefined); assert.equal(orders[1].verdict, undefined);
 });
+
+test('No quantity in another currency, and nothing is promised once the purchases of the day are spent', (t) => {
+  const db = freshDb(); t.after(() => db.close()); db.exec('DELETE FROM companies'); for (const ticker of ['T.PA', 'U.PA']) { addCompany(db, ticker); addSeries(db, ticker, sessions(400, '2026-12-22'), { price: 50 }); } db.exec("UPDATE companies SET currency = 'USD' WHERE ticker = 'U.PA'");
+  const now = new Date('2026-12-22T19:00:00Z'); createPortfolio(db, { initialCash: 100_000, now }); let n = 0;
+  const refuse = (ticker, side = 'buy') => { const { order } = submitOrder(db, { client_order_id: `o${n += 1}`, ticker, side, type: 'market', quantity: 5_000 }, { actor: 'x', now }); assert.equal(order.status, 'rejected'); return JSON.parse(order.risk_json); };
+  assert.equal(refuse('U.PA').largest_quantity, 0); for (let i = 2; i < DEFAULT_POLICY.max_orders_per_day; i += 1) assert.ok(refuse('T.PA').largest_quantity > 0, `purchase ${i}`);
+  assert.equal(refuse('T.PA').largest_quantity, undefined, 'the last one of the day'); assert.equal(refuse('T.PA').largest_quantity, undefined, 'one too many'); assert.equal(refuse('T.PA', 'sell').largest_quantity, 0, 'a sale is not counted');
+});
