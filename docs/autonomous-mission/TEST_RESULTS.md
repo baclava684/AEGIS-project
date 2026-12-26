@@ -231,6 +231,8 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `f4fc209` | reliability-windows-writes | 1772 | 1771 | 1 | 0 |
 | `f0fd72f` | quant-caps-together | 1772 | 1771 | 1 | 0 |
 | `588daf2` | frontend-plain-french | 1773 | 1772 | 1 | 0 |
+| `a4a7f2a` | reliability-quotes-reason | 1774 | 1773 | 1 | 0 |
+| `6e78621` | reliability-macos-watch | 1775 | 1774 | 1 | 0 |
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |
