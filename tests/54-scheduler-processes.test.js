@@ -98,7 +98,7 @@ test('Processus : timeout du scheduler ne libère pas le bail tant que le handle
 });
 
 
-test('Processus : SIGSTOP, expiration réelle et successeur ; SIGCONT refuse l’écriture du handler périmé',{timeout:30000},async()=>{
+test('Processus : SIGSTOP, expiration réelle et successeur ; SIGCONT refuse l’écriture du handler périmé',{timeout:30000,skip:process.platform==='win32'&&'no SIGSTOP on Windows'},async()=>{
   const ctx=fixture();ctx.db.exec('CREATE TABLE job_fence_probe (owner TEXT NOT NULL)');
   const a=worker(ctx.file,5000,{AEGIS_TEST_TTL:'300',AEGIS_TEST_WRITE:'true'});
   const b=worker(ctx.file,5000,{AEGIS_TEST_WRITE:'true'}),workers=[a,b];

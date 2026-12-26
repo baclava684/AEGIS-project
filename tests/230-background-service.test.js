@@ -58,7 +58,7 @@ test('Service: install, status and uninstall write and remove one file, and repo
     assert.equal(fs.existsSync(file), false, 'print changes nothing');
     assert.equal(main(['status'], io), 1);
     assert.equal(main(['install', '--home', userHome], io), 0);
-    assert.ok(fs.readFileSync(file, 'utf8').includes(`AEGIS_HOME=${userHome}`));
+    assert.ok(fs.readFileSync(file, 'utf8').includes(`AEGIS_HOME=${userHome.replaceAll('\\', '\\\\')}`));
     assert.deepEqual(commands, ['systemctl --user daemon-reload', 'systemctl --user enable aegis.service', 'systemctl --user restart aegis.service']);
     assert.equal(main(['status'], io), 0);
     assert.equal(main(['install'], { ...io, exec: () => ({ ok: false, output: 'no bus' }) }), 1);
