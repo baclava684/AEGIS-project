@@ -37,14 +37,12 @@ test('A name is refused as soon as one of its addresses is not public, or when i
   for (const list of [[bad], [good, bad], [bad, good], [], undefined]) assert.equal(await ask(list), 'WEBHOOK_FORBIDDEN_ADDRESS'); assert.equal(await ask([], {}, Object.assign(new Error('x'), { code: 'ENOTFOUND' })), 'ENOTFOUND');
 });
 
-/** `NODE_USE_ENV_PROXY=1`, which the guide advises behind a company proxy: the proxy resolves the name, and the check made at the connection never happens. */
-test('Behind a proxy, the name is looked at before anything leaves; one that only the proxy knows is left to it', async (t) => {
+/** Behind a company proxy (`NODE_USE_ENV_PROXY=1`, `--use-env-proxy`, `NODE_OPTIONS`), the proxy resolves the name, and the check made at the connection never happens. */
+test('The name is looked at before anything leaves, proxy or not; one that this computer does not know is left to the proxy', async (t) => {
   const db = freshDb(); t.after(() => db.close()); db.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, role, active, created) VALUES ('k', 'x', 'k', '[]', 'owner', 1, 'x')").run();
   const config = { enableAlertWebhooks: true, providerSecretsKey: crypto.randomBytes(32).toString('base64'), providerSecretsKeyVersion: 1, sessionSecret: 's'.repeat(40) }; const { id } = createAlertWebhook(db, config, { ownerId: 'k', label: 'x', kind: 'generic', url: 'https://hook.example.org/x' });
-  let answer; let left = 0; let asked = 0; t.mock.method(dns, 'lookup', (_name, _options, callback) => { asked += 1; callback(...answer); }); t.mock.method(https, 'request', () => { left += 1; throw new Error('left the computer'); });
-  const send = async (proxy, ...given) => { answer = given; left = 0; asked = 0; if (proxy === undefined) delete process.env.NODE_USE_ENV_PROXY; else process.env.NODE_USE_ENV_PROXY = proxy; await testAlertWebhook(db, config, id, 'k'); return { left, asked }; };
-  const before = process.env.NODE_USE_ENV_PROXY; t.after(() => { if (before === undefined) delete process.env.NODE_USE_ENV_PROXY; else process.env.NODE_USE_ENV_PROXY = before; });
-  const inside = [null, [{ address: '192.168.1.1', family: 4 }]]; const outside = [null, [{ address: '93.184.216.34', family: 4 }]]; const unknown = [Object.assign(new Error('x'), { code: 'ENOTFOUND' })];
-  assert.deepEqual(await send('1', ...inside), { left: 0, asked: 1 }, 'a name of the local network'); assert.deepEqual(await send('1', ...outside), { left: 1, asked: 1 }); assert.deepEqual(await send('1', ...unknown), { left: 1, asked: 1 }, 'only the proxy can resolve it');
-  assert.deepEqual(await send(undefined, ...inside), { left: 1, asked: 0 }, 'without a proxy, the connection makes the check itself');
+  let answer; let left = 0; t.mock.method(dns, 'lookup', (_name, _options, callback) => { if (answer) callback(...answer); }); t.mock.method(https, 'request', () => { left += 1; throw new Error('left the computer'); });
+  const send = async (...given) => { answer = given.length ? given : null; left = 0; const { status } = await testAlertWebhook(db, config, id, 'k', { timeoutMs: 50 }); assert.equal(status, 'failed'); return left; };
+  assert.equal(await send(null, [{ address: '192.168.1.1', family: 4 }]), 0, 'a name of the local network'); assert.equal(await send(null, [{ address: '93.184.216.34', family: 4 }]), 1);
+  assert.equal(await send(Object.assign(new Error('x'), { code: 'ENOTFOUND' })), 1, 'only the proxy can resolve it'); const start = performance.now(); assert.equal(await send(), 0, 'no answer: given up in time'); assert.ok(performance.now() - start < 2000);
 });
