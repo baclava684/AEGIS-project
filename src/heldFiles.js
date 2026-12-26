@@ -15,13 +15,13 @@ const pauseNow = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4))
 
 /** 1.3 s in all: longer, the file is refused for another reason (read-only, rights) and the person must know. */
 const WAITS_MS = [10, 20, 40, 80, 160, 320, 640];
-/** All the waiting of a folder in one minute. A folder that refuses everything must not take a second for each of a thousand notes, while its lock is held. */
+/** The waiting in vain of a folder in one minute. A folder that refuses everything must not take a second for each of a thousand notes, while its lock is held. */
 const MINUTE_MS = 60_000;
 const WAITED_AT_MOST_MS = 5_000;
 
 /**
  * Tries again for a moment what Windows refuses because a file is held. Elsewhere, such a refusal is final: one try.
- * One object for each folder: it counts the time already spent waiting there.
+ * One object for each folder: it counts the time already spent waiting there for nothing. A busy antivirus that ends by letting every note go costs nothing.
  */
 export class Patience {
   #spent = 0;
@@ -32,10 +32,11 @@ export class Patience {
 
   /** @template T @param {() => T} work @returns {Promise<T>} */
   async try(work) {
+    let waited = 0;
     for (let i = 0; ; i += 1) {
-      try { return work(); }
+      try { const result = work(); this.#spent = Math.max(0, this.#spent - waited); return result; }
       catch (err) { if (!isHeld(err) || i >= this.waits.length || !this.#mayWait(this.waits[i])) throw err; }
-      await pause(this.waits[i]);
+      waited += this.waits[i]; await pause(this.waits[i]);
     }
   }
 

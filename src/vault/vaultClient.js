@@ -118,7 +118,8 @@ export function buildFrontmatter(meta, own = []) {
   return lines.concat(own, '---').join('\n');
 }
 
-const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+/** The mark that Notepad and other editors of Windows put at the beginning of a file (U+FEFF) is not part of the note. */
+const FRONT_MATTER = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 /** Space, tab or dash: the line goes on with the property above. */
 const goesOn = (line) => { const code = line.charCodeAt(0); return code === 32 || code === 9 || code === 45; };
 
@@ -645,7 +646,7 @@ Space reserved for the user: never modified by the engine.
     const content = await this.storage.read(rel);
     if (content === null || !content.trim()) return undefined;
     const { meta } = parseFrontmatter(content);
-    if (!meta) return /^---\r?\n/.test(content) ? undefined : null;
+    if (!meta) return /^\uFEFF?---\r?\n/.test(content) ? undefined : null;
     if (!meta.id) return null;
     return {
       id: meta.id,

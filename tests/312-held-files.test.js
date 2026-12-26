@@ -35,7 +35,9 @@ test('Patience: tried again while the file is held, on Windows only, and only fo
 });
 
 test('Patience: a folder that refuses everything is waited for a few seconds in a minute, whatever succeeds in between', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 }); const patience = new Patience({ platform: 'win32', waits: [1, 1, 1], atMostMs: 7 }); let calls = 0; const refuse = () => { calls += 1; throw held(); };
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 }); const patience = new Patience({ platform: 'win32', waits: [1, 1, 1], atMostMs: 7 });
+  for (let i = 0; i < 20; i += 1) { let left = 3; assert.equal(await patience.try(() => { if (left) { left -= 1; throw held(); } return 'late'; }), 'late', 'waits that end well are not counted'); }
+  let calls = 0; const refuse = () => { calls += 1; throw held(); };
   for (let i = 0; i < 10; i += 1) { await assert.rejects(patience.try(refuse)); assert.equal(await patience.try(() => 'read'), 'read'); }
   assert.equal(calls, 10 + 7, 'seven waits in all, then one try each'); t.mock.timers.tick(60_001); calls = 0; await assert.rejects(patience.try(refuse)); assert.equal(calls, 4, 'a minute later, patience is back');
 });
@@ -68,6 +70,13 @@ test('What the person saves while AEGIS waits for the note is never covered', as
   await vault.upsertNote({ ...note, autoBody: 'New' }); assert.equal(copied(), 1); assert.match(text(), /Written during the copy/); assert.match(text(), /Second, corrected by hand/); await vault.upsertNote({ ...note, autoBody: 'New' }); assert.match(text(), /Written during the copy/); assert.match(text(), /New/);
   // Held by a program that only reads it: nothing has changed, it is written at once.
   const again = holds(t, 'renameSync', 2, /Check\.md$/); await vault.upsertNote({ ...note, autoBody: 'Third' }); assert.equal(again(), 2); assert.match(text(), /Third/); assert.match(text(), /Written during the copy/);
+});
+
+test('A note saved again by an editor of Windows is still the same note', async (t) => {
+  const dir = folder(); const db = freshDb(); t.after(() => db.close()); const warnings = []; const vault = new ObsidianVaultClient({ vaultPath: dir, db, logger: { info() {}, warn: (text) => warnings.push(text), error() {} } }); const note = { id: 'n1', folder: '01_Entreprises', filename: 'Check.md', autoBody: 'First\nline' };
+  await vault.upsertNote(note); const file = path.join(dir, '01_Entreprises/Check.md'); const text = () => fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, `\uFEFF${text().replace('<!-- HUMAN:START -->\n', '<!-- HUMAN:START -->\nMine\n').replace('id: n1', 'id: n1\nmood: calm').replaceAll('\n', '\r\n')}`);
+  await vault.upsertNote({ ...note, autoBody: 'Second' }); assert.match(text(), /^---\n/); assert.match(text(), /Second/); assert.match(text(), /Mine/); assert.match(text(), /mood: calm/); assert.deepEqual(warnings, [], 'no conflict, no collision'); assert.equal(fs.existsSync(path.join(dir, '00_Inbox/conflicts')) && fs.readdirSync(path.join(dir, '00_Inbox/conflicts')).length > 0, false);
 });
 
 test('A note that appears or disappears just before its writing is not covered either', async () => {
