@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-eighth cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 265 are merged. In the queue: `frontend-admin-pages` (PR 266). Not in the queue yet, waiting for their run on Windows: `testing-windows` (body `pr180.md`), then `reliability-windows-writes` (`pr181.md`), then `quant-caps-together` (`pr182.md`); before the queue, remove the trigger on push of `systems.yml` and merge each branch into the next. Next free numbers: test 313, migration 044, ADR-054.
+Thirty-eighth cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 266 are merged. In the queue (`queue10.tsv` for the complete runs, `queue11.tsv` for the pull requests), each containing the previous one: `testing-windows` (body `pr180.md`), `reliability-windows-writes` (`pr181.md`), `quant-caps-together` (`pr182.md`). Once the first is merged: start `systems.yml` by hand on `main` and read the result on macOS. Next free numbers: test 313, migration 044, ADR-054.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

@@ -394,3 +394,8 @@
 - 04:33 **The whole suite passes on Windows**: `ea276e2`, 1,759 tests, 1,750 pass, 9 skipped, 0 fail, 5 min 35 s, and the application starts there. On `improvement/reliability-windows-writes`, a real Windows refused the replacement of a note four times (`EPERM`) before it was accepted: the defect was real.
 - 04:30 Second look of the reviewer on the files held: waits that end well must not count in the five seconds of a minute. Corrected (`9eca12d`), with the invisible mark that Notepad puts at the beginning of a file: such a note was taken for the file of somebody else.
 - 04:36 The same suite started on macOS, never tried either.
+- 04:40 PR 266 merged (`d49aefc`).
+- 04:41 First run of the suite on macOS (arm64): 1,759 tests, 1,755 pass, 2 skipped, 2 fail. One: the last digit of a sine on this processor. The other: a note not seen in time by the watcher. Measured on a real Mac with a trial (branch `experiment/macos-watch`): `fs.watch` sees a note in about 12 ms, whatever the moment of its writing, and the test passes five times out of five on a calm computer. Only the patience of the test was too short.
+- The remote branch `experiment/macos-watch` could not be removed from here (refused by the access of this session, 403). It does nothing by itself.
+- 04:33 `reliability-windows-writes` on Windows (`9eca12d`): 1,772 tests, 1,762 pass, 10 skipped, 0 fail.
+- 04:44 Queue started again with three branches, each containing the previous one: `testing-windows` (PR body 180), `reliability-windows-writes` (181), `quant-caps-together` (182).

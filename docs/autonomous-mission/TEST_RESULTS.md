@@ -230,5 +230,7 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |
+| `9eca12d` | reliability-windows-writes, **Windows**, 4 min 24 s | 1772 | 1762 | 10 | 0 |
+| `22db42f` | testing-windows, **macOS**, 3 min 41 s | 1759 | 1755 | 2 | 2 (corrected since) |
 
 Discovery study, final version (`scripts/benchmark-null-fpr.js`, 180 studies, 26 December 03:37): without a signal 0 of 60 and 0 of 60 validate something; with a signal 24 of 30 and 26 of 30. Version of the morning: 2, 1, 21 and 22.
