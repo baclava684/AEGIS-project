@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PUBLIC_ADMIN_KEY } from '../config.js';
-import { hashApiKey, insertInitialAdminKey } from '../db/seed.js';
+import { hashApiKey, INITIAL_ADMIN_SCOPES, insertInitialAdminKey } from '../db/seed.js';
 import { inTransaction } from '../db/transaction.js';
 
 /**
@@ -58,8 +58,11 @@ export function ensureAdminKey(db, { configured = '', deliver }) {
 export function resetAdminKey(db, { deliver }) {
   return inTransaction(db, () => {
     const key = randomKey();
-    if (db.prepare('SELECT 1 FROM api_keys WHERE id = ? AND active = 1').get(INITIAL_KEY_ID)) replaceSecret(db, INITIAL_KEY_ID, key);
-    else insertInitialAdminKey(db, key, { id: db.prepare('SELECT 1 FROM api_keys WHERE id = ?').get(INITIAL_KEY_ID) ? `key_${crypto.randomBytes(6).toString('hex')}` : INITIAL_KEY_ID });
+    if (db.prepare('SELECT 1 FROM api_keys WHERE id = ? AND active = 1').get(INITIAL_KEY_ID)) {
+      replaceSecret(db, INITIAL_KEY_ID, key);
+      // Another owner may have made a reader of it: a new administrator key that cannot administer would leave everyone outside.
+      db.prepare("UPDATE api_keys SET scopes_json = ?, role = 'owner' WHERE id = ?").run(JSON.stringify(INITIAL_ADMIN_SCOPES), INITIAL_KEY_ID);
+    } else insertInitialAdminKey(db, key, { id: db.prepare('SELECT 1 FROM api_keys WHERE id = ?').get(INITIAL_KEY_ID) ? `key_${crypto.randomBytes(6).toString('hex')}` : INITIAL_KEY_ID });
     return deliver(key, { reason: 'reset' });
   });
 }

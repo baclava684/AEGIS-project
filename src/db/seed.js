@@ -32,10 +32,11 @@ export function hashApiKey(rawKey) {
   return crypto.createHash('sha256').update(String(rawKey)).digest('hex');
 }
 
+export const INITIAL_ADMIN_SCOPES = Object.freeze(['admin:jobs', 'admin:owner']);
 /** First key of an installation: the only one able to issue other administrator keys (migration 016). */
 export function insertInitialAdminKey(db, key, { id = 'key_default_admin' } = {}) {
   db.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES (?, 'Initial administrator', ?, ?, 1, ?, 'owner')")
-    .run(id, hashApiKey(key), JSON.stringify(['admin:jobs', 'admin:owner']), new Date().toISOString());
+    .run(id, hashApiKey(key), JSON.stringify(INITIAL_ADMIN_SCOPES), new Date().toISOString());
 }
 
 /** Initialisation des seuls paramètres du modèle, sans aucune donnée de démonstration. */
