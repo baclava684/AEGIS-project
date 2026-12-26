@@ -424,13 +424,13 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     data_quality: Number(item.modelDataQuality.toFixed(4)),
     factors: item.factor_scores,
   }));
-  const positionCapRaised = portfolio.diagnostics.position_cap > positionCap + 1e-9;
+  const positionCapRaised = 1 / selectedTickers.length > positionCap + 1e-9; // not the published cap: rounded, 32.67 % was “raised to 32.67 %”
   const sectorCapRaised = portfolio.diagnostics.sector_cap > sectorCap + 1e-9;
   if (positionCapRaised) {
     run.methodology.limitations.push(`Requested position cap ${(positionCap * 100).toFixed(2)}% infeasible with ${selectedTickers.length} positions: raised to ${(portfolio.diagnostics.position_cap * 100).toFixed(2)}% (1 / number of positions).`);
   }
   if (sectorCapRaised) {
-    run.methodology.limitations.push(`Requested sector cap ${(sectorCap * 100).toFixed(2)}% infeasible with ${new Set(Object.values(sectorByTicker)).size} distinct sectors: raised to ${(portfolio.diagnostics.sector_cap * 100).toFixed(2)}%.`);
+    run.methodology.limitations.push(`Requested sector cap ${(sectorCap * 100).toFixed(2)}% infeasible with ${new Set(Object.values(sectorByTicker)).size} distinct sectors and at most ${(portfolio.diagnostics.position_cap * 100).toFixed(2)}% per position: raised to ${(portfolio.diagnostics.sector_cap * 100).toFixed(2)}%.`);
   }
   run.methodology.risk_constraints = {
     requested: { risk_level, max_drawdown_pct: maxDrawdownTarget, target_volatility_pct: targetVolatility, position_cap_pct: Number((positionCap * 100).toFixed(2)), sector_cap_pct: Number((sectorCap * 100).toFixed(2)) },

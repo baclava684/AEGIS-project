@@ -81,7 +81,7 @@ test('contrainte de drawdown : une cible plus serrée réduit le plafond de posi
   const db = createDatabase();
   setupPool(db);
   const caps = [];
-  for (const maxDrawdown of [5, 10, 15, 25, 35]) {
+  for (const maxDrawdown of [5, 10, 14, 15, 25, 35]) {
     const strategy = await proposeStrategy(db, null, { risk_level: 'moderee', max_drawdown_pct: maxDrawdown, yield_ratio: 40 });
     const constraints = strategy.run.methodology.risk_constraints;
     assert.equal(constraints.requested.max_drawdown_pct, maxDrawdown);
@@ -90,7 +90,8 @@ test('contrainte de drawdown : une cible plus serrée réduit le plafond de posi
     // lui qui doit être publié (avant le 2026-12-03, le rapport annonçait le
     // plafond demandé même quand l'optimiseur l'avait relevé).
     for (const allocation of strategy.allocations) {
-      assert.ok(allocation.weight <= constraints.applied.position_cap_pct / 100 + 1e-6, `${allocation.ticker} ${allocation.weight} > ${constraints.applied.position_cap_pct}`);
+      assert.ok(allocation.weight <= constraints.applied.position_cap_pct / 100 + 0.0005, // weights have three decimals
+        `${allocation.ticker} ${allocation.weight} > ${constraints.applied.position_cap_pct}`);
     }
     const raised = constraints.applied.position_cap_pct > constraints.requested.position_cap_pct;
     assert.equal(raised, strategy.run.methodology.limitations.some((text) => /Requested position cap .* infeasible/.test(text)));
@@ -102,9 +103,9 @@ test('contrainte de drawdown : une cible plus serrée réduit le plafond de posi
     assert.ok(caps[index].requested >= caps[index - 1].requested, `demandé ${caps[index].requested} (dd ${caps[index].maxDrawdown}) < ${caps[index - 1].requested} (dd ${caps[index - 1].maxDrawdown})`);
     assert.ok(caps[index].applied >= caps[index - 1].applied);
   }
-  assert.deepEqual(caps.map((item) => item.maxDrawdown), [5, 10, 15, 25, 35]);
-  assert.deepEqual(caps.map((item) => item.requested), [21, 23.33, 35, 45.5, 45.5]);
-  assert.deepEqual(caps.map((item) => item.applied), [25, 25, 35, 45.5, 45.5]);
+  assert.deepEqual(caps.map((item) => item.maxDrawdown), [5, 10, 14, 15, 25, 35]);
+  assert.deepEqual(caps.map((item) => item.requested), [21, 23.33, 32.67, 35, 45.5, 45.5]);
+  assert.deepEqual(caps.map((item) => item.applied), [25, 25, 32.67, 35, 45.5, 45.5]);
 });
 
 test('corrélation de sélection : calculée sur les dates communes, pas par indice', async () => {
