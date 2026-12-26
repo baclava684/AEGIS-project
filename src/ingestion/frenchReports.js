@@ -21,7 +21,7 @@ const TAGGED = /\.(?:zip|xbri|x?html?)$/i;
 const LOOK_BACK_DAYS = 1_280;
 const MOST_REPORTS = 10; // of one company
 const MAX_DOWNLOADS = 6; // a pass; the others the next days
-const MAX_FILE_BYTES = 150 * 1024 * 1024;
+export const MAX_FILE_BYTES = 150 * 1024 * 1024;
 const MAX_PAGE_BYTES = 200 * 1024 * 1024;
 const MAX_TEXT_LENGTH = 80_000_000; // without the pictures; the largest report seen has 35 million
 /** A document does not change once it is filed: read once, it is not downloaded again. One that did not come is asked for again, after the others. */
@@ -142,7 +142,10 @@ export async function fetchFollowedFrenchReports({ db, baseUrl, fetchImpl, timeo
   waiting.sort((a, b) => a.rank - b.rank || b.filing.published_date.localeCompare(a.filing.published_date) || a.ticker.localeCompare(b.ticker));
   for (const { ticker, lei, filing } of waiting.slice(0, MAX_DOWNLOADS)) {
     if (result.downloads > 0) await pause(); result.downloads += 1; let file;
-    try { file = await fetchBytesCapped(filing.document_url, { fetchImpl, timeoutMs: 180_000, headers: HEADERS, maxBytes: MAX_FILE_BYTES }); } catch { result.failed.push(`${ticker}:${filing.published_date}`); remember(filing, 'not received', NOT_RECEIVED_DAYS); continue; }
+    try { file = await fetchBytesCapped(filing.document_url, { fetchImpl, timeoutMs: 180_000, headers: HEADERS, maxBytes: MAX_FILE_BYTES }); } catch (err) {
+      if (/too large/.test(err.message)) { remember(filing, 'empty'); continue; } // nothing to gain by asking again
+      result.failed.push(`${ticker}:${filing.published_date}`); remember(filing, 'not received', NOT_RECEIVED_DAYS); continue;
+    }
     let rows = []; try { rows = accountsOfReport(file, { ticker, lei, since: filing.published_date, id: filing.id, closeBefore: closeBefore(ticker, filing.published_date) }); } catch { /* cut, or not a report: another version may be good */ }
     rows.forEach(keep); if (rows.length) read.push(filing); else remember(filing, 'empty');
   }
