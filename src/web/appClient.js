@@ -15,7 +15,7 @@
   } catch {
     config = {};
   }
-  const I18N = globalThis.AEGIS_TEXTS || {}; // from /texts.js, loaded just before
+  const I18N = globalThis.AEGIS_TEXTS || {}; // the texts of one language, loaded just before by /start.js
   const normalizeLocale = (value) => {
     const raw = String(value || '').trim().toLowerCase().replace('_', '-');
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
@@ -59,7 +59,7 @@
   let sentences = null;
   function knownSentences() {
     if (sentences?.locale === locale) return sentences;
-    const [shown, english] = [I18N[locale] || {}, I18N.en || {}];
+    const [shown, english] = [I18N[locale] || {}, I18N.en || I18N.words || {}];
     const known = Object.keys(shown).filter((key) => key.startsWith('value.'));
     const list = known.filter((key) => key.includes('{0}')).map((key) => ({
       text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),
@@ -5254,9 +5254,16 @@
     }
   }
 
+  const textsOf = (language) => (I18N[language] ? Promise.resolve(true) : new Promise((resolve) => {
+    const script = document.createElement('script'); script.src = document.querySelector('script[data-app]').dataset[language === 'en' ? 'en' : 'fr'];
+    script.onload = () => resolve(Boolean(I18N[language])); script.onerror = () => { script.remove(); resolve(false); };
+    document.head.append(script);
+  }));
+
   async function switchLocale(next) {
     const normalized = normalizeLocale(next);
-    if (!normalized || normalized === locale || !I18N[normalized]) return;
+    if (normalized === locale) return;
+    if (!(await textsOf(normalized))) return notify(t('settings.languageUnavailable'), 'error');
     locale = normalized;
     document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'fr');
     try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }

@@ -5,10 +5,8 @@ import { driveRoom } from '../db/driveRoom.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 import { sendBody } from '../http/body.js';
 import { sendJson, sendText } from '../http/responses.js';
-import { PAGE_CATALOG } from '../web/i18n.js';
+import { pageFile } from '../web/pageFiles.js';
 import { sendFontAsset, sendVendorAsset } from '../web/vendorAssets.js';
-
-const PAGE_TEXTS = `globalThis.AEGIS_TEXTS = ${JSON.stringify(PAGE_CATALOG)};\n`;
 
 // Icônes/matière de marque : fichiers binaires servis depuis `assets/` (liste blanche stricte, pas de traversée).
 const BRAND_ASSETS = new Map([
@@ -120,14 +118,12 @@ export async function handle(c) {
     return sendText(res, 200, xml, 'application/xml; charset=utf-8');
   }
 
-  // 3. Code client du terminal (zéro dépendance, même origine) — chargé par le shell SPA
-  if (method === 'GET' && pathname === '/app.js') {
-    const js = fs.readFileSync(path.join(ROOT_DIR, 'src', 'web', 'appClient.js'), 'utf8');
-    return sendText(res, 200, js, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' }, { fixed: true });
+  // 3. The program and the texts of the page (src/web/pageFiles.js)
+  const file = method === 'GET' ? pageFile(pathname) : null;
+  if (file) {
+    const kept = c.urlObj.searchParams.get('v') === file.version;
+    return sendText(res, 200, file.content, 'application/javascript; charset=utf-8', { 'Cache-Control': kept ? 'public, max-age=31536000, immutable' : 'no-cache' }, { fixed: true });
   }
-
-  // The texts of both languages, before the program. Apart from the page: kept once by the browser for every address, and compressed once.
-  if (method === 'GET' && pathname === '/texts.js') return sendText(res, 200, PAGE_TEXTS, 'application/javascript; charset=utf-8', { 'Cache-Control': 'no-cache' }, { fixed: true });
 
   // 3 a. Noyau CSV isomorphe, chargé à la demande par l'export des tableaux (import dynamique, même origine)
   if (method === 'GET' && pathname === '/csv-core.js') {

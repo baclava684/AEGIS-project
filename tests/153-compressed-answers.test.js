@@ -50,7 +50,7 @@ test('an ETag is compared as the standard says', () => {
 });
 
 test('the page and its program are compressed, without changing a byte of the content', async () => {
-  for (const url of ['/app.js', '/texts.js', '/openapi.yaml', '/aegis.html', '/csv-core.js', '/api/v1/strategies']) {
+  for (const url of ['/app.js', '/texts.js', '/texts.en.js', '/texts.fr-FR.js', '/openapi.yaml', '/aegis.html', '/csv-core.js', '/api/v1/strategies']) {
     const identity = await get(url);
     assert.equal(identity.headers['content-encoding'], undefined, url);
     for (const encoding of ['br', 'gzip']) {
@@ -65,10 +65,23 @@ test('the page and its program are compressed, without changing a byte of the co
     assert.match(identity.headers.vary, /accept-encoding/i, `${url}: a cache in between must keep the versions apart`);
   }
   const page = await get('/', { 'Accept-Encoding': 'br' });
-  assert.ok(plain(page).includes(`<script nonce="${nonceOf(page)}" src="/app.js" defer>`));
+  assert.ok(plain(page).includes(`<script nonce="${nonceOf(page)}" src="/start.js?v=`));
   const app = await get('/app.js', { 'Accept-Encoding': 'br' });
-  const texts = await get('/texts.js', { 'Accept-Encoding': 'br' }); const visit = page.raw.length + texts.raw.length + app.raw.length;
-  assert.ok(visit < 200 * 1024, `first visit: ${visit} bytes`); assert.ok(page.raw.length < 16 * 1024, `each address opened afterwards: ${page.raw.length} bytes`);
+  const start = await get('/start.js', { 'Accept-Encoding': 'br' });
+  for (const language of ['en', 'fr-FR']) {
+    const texts = await get(`/texts.${language}.js`, { 'Accept-Encoding': 'br' }); const visit = page.raw.length + start.raw.length + texts.raw.length + app.raw.length;
+    assert.ok(visit < 200 * 1024, `first visit, ${language}: ${visit} bytes`);
+  }
+  assert.ok(page.raw.length < 16 * 1024, `each address opened afterwards: ${page.raw.length} bytes`);
+});
+
+test('The files of the page are kept by the browser as long as they do not change', async () => {
+  const page = plain(await get('/')); const named = [...page.matchAll(/(?:src|href|data-(?:app|en|fr))="(\/[^"]+\.js\?v=[0-9a-f]{16})"/g)].map(([, url]) => url); assert.deepEqual([...new Set(named.map((url) => url.split('?')[0]))].sort(), ['/app.js', '/start.js', '/texts.en.js', '/texts.fr-FR.js']);
+  for (const url of named) {
+    const asked = await get(url); assert.equal(asked.status, 200, url); assert.match(asked.headers['cache-control'], /immutable/, url); const [address] = url.split('?');
+    for (const other of [address, `${address}?v=0123456789abcdef`]) { const answer = await get(other); assert.equal(answer.headers['cache-control'], 'no-cache', `${other}: a version that is not this one is not kept`); assert.equal(plain(answer), plain(asked)); }
+  }
+  assert.equal((await get('/texts.js')).status, 200, 'asked for by the applications installed before');
 });
 
 test('what gains nothing is sent as it is: small answers, pictures, fonts, sessions', async () => {
@@ -81,7 +94,7 @@ test('what gains nothing is sent as it is: small answers, pictures, fonts, sessi
 });
 
 test('a page that did not change answers 304, whatever the encoding', async () => {
-  for (const url of ['/', '/app.js', '/texts.js', '/openapi.yaml', '/aegis.html', '/api/v1/strategies']) {
+  for (const url of ['/', '/app.js', '/texts.fr-FR.js', '/openapi.yaml', '/aegis.html', '/api/v1/strategies']) {
     const first = await get(url, { 'Accept-Encoding': 'br' });
     assert.match(first.headers.etag, /^W\/"[\w-]{20,}"$/, url);
     assert.equal((await get(url)).headers.etag, first.headers.etag, `${url}: the same content has the same ETag`);
