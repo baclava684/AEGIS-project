@@ -466,5 +466,5 @@
 - 14:41 Independent review of the 18 branches (30 pages opened, three kinds of database, both languages): nothing blocking, ten remarks, all checked and corrected (`frontend-review-remarks`).
 - 14:44 **The update tried as a person lives it**: the version of 23 December (`eebdd56`) used with real prices, a portfolio, three orders, a strategy, a post, forecasts, decisions, a report, a note by hand; then the most recent program on the same folder. 2,017 values compared, one different (the time of a summary); no row lost; note kept; migrations 040 → 044; ready in 595 ms; 0 warning.
 - 14:45 The way back: the old program opens the updated database without a word. Nothing damaged, but nobody would know: from now on an older AEGIS says it (`reliability-newer-database`).
-- 14:46 A comparison for the final report: on a first installation, the version of 23 December had no price for the followed stocks after three minutes (it read the whole market first, in the order of the alphabet); the one of today has them in 4 seconds.
+- 14:46 A comparison for the final report: on a first installation, the version of 23 December had no price for the followed stocks after two minutes and a half (it read the whole market first, in the order of the alphabet); the one of today has them in 4 seconds.
 - 14:47 Windows, macOS, Firefox and WebKit started on the most advanced branch.
