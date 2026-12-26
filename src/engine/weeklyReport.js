@@ -115,7 +115,7 @@ export function getIsoWeek(date = new Date(), timezone = 'Europe/Paris') {
 
 /** A title written by somebody else, as text in a note: `[[x]]` would be a broken link of the vault, and a tag would be read as HTML by Obsidian. */
 const QUOTED = { '[': '(', ']': ')', '<': '‹', '>': '›', '`': '’' };
-const quotedTitle = (title) => String(title ?? '').replace(/\s+/g, ' ').replace(/[[\]<>`]/g, (sign) => QUOTED[sign]).replace(/%{2,}/g, '%').trim();
+export const quotedTitle = (title) => String(title ?? '').replace(/\s+/g, ' ').replace(/[[\]<>`]/g, (sign) => QUOTED[sign]).replace(/%{2,}/g, '%').trim();
 
 /** What the followed companies published through the regulator during the week: at most four releases each, fifteen in all. */
 function releasesOfWeek(db, companies, { weekStart, today, knownAt }) {

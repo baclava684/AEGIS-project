@@ -193,13 +193,20 @@ const NEWS_CODES = ['001', '002', '003', '004', '005', '015'];
 const NOT_NEWS = /(?:nombre|number)\b.{0,60}(?:droits de vote|voting rights)|share capital and voting rights|transactions?\s+(?:sur|in|on)\s+(?:actions propres|own shares)/i;
 const MOST_FILINGS = 1000;
 
-/** Releases once each: a release in the language that was not asked for goes with the closest one, in time, of the same day and type in the wanted language. One that is left without a pair stays. */
-function onceEach(rows, wanted) {
+/** A release in the language that was not asked for goes with the closest one, in time, of the same company, day and type in the wanted language. One that is left without a pair stays. */
+function pairsOf(rows, wanted) {
   const at = (row) => Date.parse(String(row.published_at_raw).split(' ')[0]) || 0; const free = new Set(rows.filter(wanted)); const pairs = [];
-  for (const other of rows.filter((row) => !wanted(row))) for (const row of free) if (row.published_date === other.published_date && row.type_code === other.type_code) pairs.push({ other, row, gap: Math.abs(at(row) - at(other)) });
-  const translated = new Set();
-  for (const { other, row } of pairs.sort((a, b) => a.gap - b.gap)) if (free.has(row) && !translated.has(other)) { free.delete(row); translated.add(other); }
-  return rows.filter((row) => !translated.has(row));
+  for (const other of rows.filter((row) => !wanted(row))) for (const row of free) if (row.ticker === other.ticker && row.published_date === other.published_date && row.type_code === other.type_code) pairs.push({ other, row, gap: Math.abs(at(row) - at(other)) });
+  const translated = new Map();
+  for (const { other, row } of pairs.sort((a, b) => a.gap - b.gap)) if (free.has(row) && !translated.has(other)) { free.delete(row); translated.set(other, row); }
+  return translated;
+}
+const onceEach = (rows, wanted) => { const translated = pairsOf(rows, wanted); return rows.filter((row) => !translated.has(row)); };
+
+/** French title of each release filed in English too between two days. */
+export function frenchTitles(db, { from, to }) {
+  const rows = db.prepare(`SELECT ticker, published_date, published_at_raw, title, type_code, language FROM regulatory_publications WHERE source = ? AND ticker IS NOT NULL AND published_date BETWEEN ? AND ? LIMIT 5000`).all(AMF_SOURCE, from, to);
+  return new Map([...pairsOf(rows, (row) => /^(?:angl|engl)/i.test(row.language ?? ''))].map(([french, english]) => [english.title, french.title]));
 }
 
 /** The last releases of several companies together, for a page in each language: at most three for one company, so that a busy one does not hide the others. */
