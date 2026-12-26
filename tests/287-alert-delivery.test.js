@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
+import { downFrom, upFrom } from './helpers/migrations.js';
 import { migrateDown, migrateUp } from '../src/db/migrator.js';
 import { createAlertWebhook, deleteAlertWebhook, dispatchAlertWebhooks, formatWebhookPayload, guardedPost, listAlertWebhooks, setAlertWebhookEnabled } from '../src/engine/alertNotify.js';
 import { freshDb } from './helpers/market-fixture.js';
@@ -119,5 +120,5 @@ test('Messages: the limits of Discord, Slack, and one signed event for each requ
 });
 
 test('Migration: added and taken out without touching the webhooks', (t) => {
-  const s = setup(t); assert.deepEqual(migrateDown(s.db, 1), ['043_alert_deliveries']); assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM alert_webhooks').get().n, 1); assert.deepEqual(migrateUp(s.db), ['043_alert_deliveries']); assert.equal(s.hook().waiting, 0);
+  const s = setup(t); assert.deepEqual(migrateDown(s.db, downFrom('043').length), downFrom('043')); assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM alert_webhooks').get().n, 1); assert.deepEqual(migrateUp(s.db), upFrom('043')); assert.equal(s.hook().waiting, 0);
 });
