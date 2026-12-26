@@ -347,6 +347,9 @@ const ROWS = [
   ['sim.over.no_short_selling', '{value} titre(s) à vendre, {limit} disponible(s)', '{value} share(s) to sell, {limit} available'],
   ['sim.largest', '{n} titre(s) au plus seraient acceptés', 'At most {n} share(s) would be accepted'],
   ['sim.largestNone', 'Aucune quantité ne serait acceptée', 'No quantity would be accepted'],
+  ['sim.market', 'Panier de référence, même départ', 'Basket of reference, same start'],
+  ['sim.marketReturn', 'panier de référence : {change}', 'basket of reference: {change}'],
+  ['sim.marketNote', 'Le panier réunit les {n} titres les plus échangés aujourd’hui, à parts égales, sans frais ni dividendes : les choisir après coup le flatte un peu. Il est toujours investi en entier ; ce portefeuille l’est à {invested}.', 'The basket holds the {n} stocks most traded today, in equal parts, without costs or dividends: choosing them afterwards flatters it a little. It is always fully invested; this portfolio is at {invested}.'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 
