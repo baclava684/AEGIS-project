@@ -200,7 +200,10 @@ function frenchLine(line) {
   return `${tag ? `[${TAGS[tag]}] ` : ''}${text}`;
 }
 
-const withNames = (markdown) => markdown.replace(/(\bsource:? )([a-z][\w.:+/-]*[\w])/g, (whole, before, code) => `${before}${publisherOf(code) ?? code}`);
+const names = (codes) => [...new Set(codes.split(', ').map((code) => publisherOf(code) ?? code))].join(', ');
+const withNames = (markdown) => markdown.replace(/(\bsource:? )([a-z][\w.:+/-]*[\w])/g, (whole, before, code) => `${before}${names(code)}`)
+  .replace(/((?:Degraded sources|Unverified sources|Optional sources that are not configured): )([\w, ]+\w)/g, (whole, before, codes) => `${before}${names(codes)}`)
+  .replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):[\d.]+Z/g, '$1 $2 UTC');
 
 /** @param {string} markdown @param {{ language?: string, titles?: Map<string, string> }} [options] `titles`: French title of the releases that the report gives in English. */
 export function readableReport(markdown, { language = 'en', titles = new Map() } = {}) {
