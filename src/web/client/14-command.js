@@ -82,6 +82,9 @@
   }
 
   /** Synthèse AEGIS affichée en tête de la page d'accueil. */
+  /** "Bullish" in green reads as a promise: unless the study found that the trend says something about what follows, the first page tells it as the page of the market does. */
+  const trendCaveat = (models = []) => (models.some((m) => m.name === 'aegis-regime-trend' && m.status === 'validated') ? '' : t('regime.trendCaveat'));
+
   function commandSections(cc, regimePayload) {
     const s = cc.system;
     const src = s.sources;
@@ -103,7 +106,7 @@
       ])}
       <div class="c-desk">
         ${panel(t('cc.decisions'), cc.decisions.items.length ? decisionTable(cc.decisions.items) : emptyState(t('decisions.empty'), t('decisions.emptyHint')), { flush: true, tag: cc.decisions.as_of ? `<span class="t-micro">${t('cc.asOf', { date: dateFr(cc.decisions.as_of) })}</span>` : '', link: seeLink('/decisions') })}
-        ${panel(t('cc.regime'), r ? `${regimeSummary(r)}<div style="padding:12px 14px;">${regimeChart(r, 150)}</div>` : emptyState(t('regime.empty')), { flush: true, tag: r ? kindTag('estimated') : '', link: seeLink('/marche') })}
+        ${panel(t('cc.regime'), r ? `${regimeSummary(r)}<div style="padding:12px 14px;">${regimeChart(r, 150)}</div>` : emptyState(t('regime.empty')), { flush: true, tag: r ? kindTag('estimated') : '', link: seeLink('/marche'), foot: r ? trendCaveat(regimePayload.validation) : '' })}
         ${panel(t('cc.alerts'), alerts, { flush: true, link: `<a href="/status" data-link>${t('cc.see')}</a>` })}
         ${panel(t('cc.risk'), locked || cc.risk.limits ? locked || limitBars(cc.risk.limits) : `<p>${t('risk.limitsEmpty')}</p>`, { link: seeLink('/risque') })}
         ${panel(t('cc.portfolio'), locked || pf ? locked || `${strip([{ k: t('sim.equity'), v: `${fmt(pf.equity, 0)} ${esc(pf.currency)}` }, { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>` }])}${pf.curve.length > 1 ? `<div style="padding:12px 14px;">${viz({ label: t('sim.curve'), height: 190, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: pf.curve, area: true }] })}</div>` : ''}` : emptyState(t('sim.none'), '', `<a href="/simulation" data-link class="c-btn c-btn--sm">${t('sim.create')}</a>`), { flush: true, tag: kindTag('simulated'), link: seeLink('/portefeuille') })}

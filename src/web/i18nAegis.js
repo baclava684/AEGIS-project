@@ -362,6 +362,7 @@ const ROWS = [
   ['quota.minute', '{used}/{limit} par minute', '{used}/{limit} a minute'],
   ['quota.hour', '{used}/{limit} par heure', '{used}/{limit} an hour'],
   ['quota.day', '{used}/{limit} par jour', '{used}/{limit} a day'],
+  ['regime.trendCaveat', 'Décrit le marché d’aujourd’hui. Dans nos tests, cette tendance n’annonce pas la suite.', 'Describes the market of today. In our tests, this trend does not tell what comes next.'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 

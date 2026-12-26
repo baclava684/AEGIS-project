@@ -15,6 +15,7 @@ import { buildProposal } from '../engine/assistant.js';
 import { stockGiven } from '../engine/ideaStocks.js';
 import { isUntrustedSource } from '../engine/marketQuotes.js';
 import { snapshotNames } from '../db/backup.js';
+import { publisherOf } from '../sourceNames.js';
 
 export const CLI_VERSION = '1.1.0';
 
@@ -205,7 +206,7 @@ export function companyBriefing(db, ticker) {
 
 function briefingText(b) {
   const lines = [`${b.ticker} — ${b.name} (${displayValue(b.sector) ?? 'unknown sector'}, ${b.currency})`];
-  lines.push(`  Last attested close: ${b.last_attested_close ? `${num(b.last_attested_close.close)} ${b.currency} on ${b.last_attested_close.date} (${b.last_attested_close.source})` : 'missing data'}`);
+  lines.push(`  Last attested close: ${b.last_attested_close ? `${num(b.last_attested_close.close)} ${b.currency} on ${b.last_attested_close.date} (${publisherOf(b.last_attested_close.source) ?? b.last_attested_close.source})` : 'missing data'}`);
   if (b.open_forecasts.length) {
     for (const f of b.open_forecasts) lines.push(`  Forecast ${f.horizon} (due ${f.target_date}): P10 ${num(f.p10)} · P50 ${num(f.p50)} · P90 ${num(f.p90)}`);
   } else lines.push('  Open forecast: none');

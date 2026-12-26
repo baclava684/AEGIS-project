@@ -105,6 +105,9 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     await page.route(/\/api\/v1\/dividends\?/, one((data) => { data.data = []; })); await page.route('**/api/v1/calendar', one((data) => { data.a_year_later = [{ around: '2027-04-27', ticker: 'MC.PA', name: 'LVMH', last_amount: 7.5, currency: 'EUR', last_ex_date: '2026-04-28', years: 5 }]; }));
     await open('/dividendes'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /Apr 27, 2027\s+MC\.PA\s+LVMH\s+7\.50 EUR\s+Apr 28, 2026\s+5/); assert.doesNotMatch(shown, /record date/i); await page.unroute(/\/api\/v1\/dividends\?/); await page.unroute('**/api/v1/calendar');
     await open('/donnees'); shown = await page.locator('.c-table-wrap[aria-label="Data providers"]').innerText(); assert.match(shown, /\d+\/\d+ a minute · \d+\/\d+ a day/); assert.doesNotMatch(shown, /\d+m · /);
+    // "Bullish" is a description: said so on the first page until the study finds that it tells what follows.
+    let trend = 'rejected'; await page.route(/\/api\/v1\/regime$/, one((data) => { data.regime = { ...data.regime, regime: 'bull' }; data.validation = [{ name: 'aegis-regime-trend', status: trend }]; })); const caveat = page.getByText('this trend does not tell what comes next');
+    await open('/'); await caveat.waitFor({ timeout: 5000 }); trend = 'validated'; await page.reload(); await page.waitForSelector('#app-main h1'); await page.waitForLoadState('networkidle'); assert.equal(await caveat.count(), 0); await page.unroute(/\/api\/v1\/regime$/);
     console.log('ok - reasons and dates are in words');
 
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
