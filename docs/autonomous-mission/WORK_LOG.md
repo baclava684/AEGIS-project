@@ -455,3 +455,6 @@
 - 13:57 to 14:04 The first page, the market, one decision, the models and the register read on the copy of the real installation. Branches `frontend-home-words`, `frontend-decision-detail`.
 - 14:04 The complete run of `architecture-mcp-client` had been skipped: a result with the same name was left from an earlier branch. Seen by comparing each result with the commit of its branch; put back in the queue under a new name.
 - 14:05 The whole application, with every change that waits, runs for nearly two hours with its real collections on a copy: memory, processor, errors.
+- 14:05 to 14:13 Dividends, calendar, sources of data and command line read as a person would. Branches `frontend-dividends-first-view`, `frontend-regime-honesty` (the first page said "Bullish" in green without the result of its own study: rejected).
+- 14:10 Memory of the page after 143 pages: the same 2,599 nodes and 85 listeners, 3.7 → 6.7 MB, slower and slower; longer measure under way. A page asked eight times a second meets the limit of 600 reads a minute, and stays usable.
+- 14:11 `filings.xbrl.org` does not answer from here (connection cut after 10 s, twice, its first page too): outside failure. AEGIS goes on with the official French archive.

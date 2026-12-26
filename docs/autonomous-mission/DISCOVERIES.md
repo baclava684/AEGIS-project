@@ -251,4 +251,6 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 - **Inline XBRL (ESEF)**, read from its specification and from public reports. Adopted: a reader of our own, for ten tagged names. Rejected: Arelle and the libraries for Node, which load the whole taxonomy.
 - [daniel3303/Equibles](https://github.com/daniel3303/Equibles) (AGPL-3.0): nothing copied. Its list of mistakes made by companies in their own tags (earnings per share a thousand times too large, pence for pounds) confirmed the need of a check, and its public excerpts were read from a clone kept out of this repository.
 - **Model Context Protocol**: the official client (`@modelcontextprotocol/sdk` 1.32.3) is the right tool to check a server. A test of our own had accepted the refusal of `ping`.
+### 26 December, 14:00
 
+- **Model Context Protocol, official TypeScript client 1.32.3**: used as a real client, not added to the project. Adopted from its specification: refusals of a tool in the result (`isError`), the negotiation of the version. Not adopted: several requests in one message (version 2025-03-26), which no known client sends.
