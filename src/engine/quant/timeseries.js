@@ -482,10 +482,12 @@ function nelderMead(objective, start, { iterations = 600, tolerance = 1e-10 } = 
  * started again from where it stopped, as long as it gains something (the simplex collapses against the limit alpha + beta < 1).
  */
 const GARCH_STARTS = [[0.05, 0.9], [0.1, 0.8], [0.2, 0.5], [0.3, 0.1], [0.02, 0.97]];
-function bestGarchFit(objective, { center, sampleVar }) {
+function bestGarchFit(likelihood, { center, sampleVar }) {
+  // The mean is searched as a number of standard deviations from the one of the sample: searched as it is, a mean of zero had a step of nearly nothing and did not move.
+  const size = Math.sqrt(sampleVar) || 1; const real = ([shift, ...rest]) => [center + shift * size, ...rest]; const objective = (point) => likelihood(real(point));
   let best = null;
   for (const [alpha, beta] of GARCH_STARTS) {
-    let found = nelderMead(objective, [center, Math.log(Math.max(sampleVar * (1 - alpha - beta), 1e-12)), Math.log(alpha), Math.log(beta)]);
+    let found = nelderMead(objective, [0, Math.log(Math.max(sampleVar * (1 - alpha - beta), 1e-12)), Math.log(alpha), Math.log(beta)]);
     for (let round = 0; round < 8; round += 1) {
       const again = nelderMead(objective, found.point); const gain = found.value - again.value;
       if (gain > 0) found = again;
@@ -493,7 +495,7 @@ function bestGarchFit(objective, { center, sampleVar }) {
     }
     if (!best || found.value < best.value) best = found;
   }
-  return best;
+  return { ...best, point: real(best.point) };
 }
 
 /**
@@ -573,7 +575,7 @@ export function fitGarch(returns, horizon = 5) {
  */
 function regimeProbabilities(r, { means, vols, transition }) {
   const share = (row) => { const total = Math.max(row.reduce((a, b) => a + b, 0), 1e-300); return row.map((value) => value / total); };
-  // Only the ratio of the densities counts: a move of forty times the usual one was zero in every regime, and so was every day after it.
+  // Only the ratio of the densities counts: taken as they are, two of them can be zero together, and so would be every day after.
   const emissions = r.map((value) => { const logs = means.map((mu, regime) => -Math.log(vols[regime]) - 0.5 * ((value - mu) / vols[regime]) ** 2); const largest = Math.max(...logs); return logs.map((log) => Math.exp(log - largest)); });
   const filtered = []; let state = means.map(() => 1 / means.length);
   for (const [t, emission] of emissions.entries()) {
