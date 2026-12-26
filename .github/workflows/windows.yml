@@ -1,0 +1,36 @@
+name: Windows
+
+# The application is installed on Windows first, and the tests only ran on Linux: names of files, locks, folders that are followed and rights differ. Apart from "CI" and "Delivery": neither depends on it.
+on:
+  schedule:
+    - cron: '23 5 * * 1' # every Monday
+  workflow_dispatch:
+  push:
+    branches: [improvement/testing-windows]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+      - name: Install the tools of the tests
+        run: npm ci --ignore-scripts
+      - name: Run the tests
+        run: npm test
+      - name: Start the application
+        if: always()
+        run: npm run smoke
