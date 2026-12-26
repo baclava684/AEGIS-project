@@ -51,7 +51,7 @@ function stripDevelopmentSeries(result) {
 
 function stripLockedSeries(result) {
   if (!result) return null;
-  const { return_series, return_dates, timing_series, raw_records, ...summary } = result;
+  const { return_series, return_dates, timing_series, timing_periods, raw_records, ...summary } = result;
   return summary;
 }
 
@@ -107,9 +107,13 @@ function alignedReturnMatrix(states) {
 /** Chances of such a gain by luck. The test looks both ways: a proven loss is no proof of a gain, and helped the others through the correction for many tries. */
 const gainPValue = (twoSided, mean) => (Number.isFinite(twoSided) && Number.isFinite(mean) ? (mean > 0 ? twoSided / 2 : 1 - twoSided / 2) : null);
 
+/** Periods over which the choices of a signal must be spread for its timing to be judged. */
+const MIN_TIMING_PERIODS = 20;
+
 /** What the final test proves: a gain, and one that comes from the moments chosen, not from a stock that rises by itself. The harder of the two to prove counts. */
-function lockedProof({ metrics, timing_series: series = [] }) {
-  const { mean, p_value: twoSided } = hacMeanTest(series); const timing = { mean_return_bps: Number.isFinite(mean) ? mean * 10000 : null, p_value: gainPValue(twoSided, mean) };
+function lockedProof({ metrics, timing_series: series = [], timing_periods: periods = 0 }) {
+  const { mean, p_value: twoSided } = hacMeanTest(series); const enough = periods >= MIN_TIMING_PERIODS; // fully invested but once: one lucky period is no proof
+  const timing = { mean_return_bps: Number.isFinite(mean) ? mean * 10000 : null, periods: Math.round(periods), p_value: enough ? gainPValue(twoSided, mean) : null };
   const proofs = [gainPValue(metrics?.p_value_hac, metrics?.net_mean_return), timing.p_value];
   return { timing, p_value: proofs.every(Number.isFinite) ? Math.max(...proofs) : null };
 }

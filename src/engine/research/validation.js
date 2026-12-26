@@ -308,6 +308,12 @@ export function evaluateFactorWalkForward({
   };
 }
 
+/** Over how many periods the choices of a signal are really spread (inverse of their concentration): 1 when it differs from its mean position a single time. */
+function periodsThatCount(departures) {
+  const squares = departures.map((d) => d * d); const total = squares.reduce((sum, s) => sum + s, 0); const fourth = squares.reduce((sum, s) => sum + s * s, 0);
+  return total > 1e-12 * departures.length ? total * total / fourth : 0; // below: a constant position, but for its rounding
+}
+
 /** Évalue une seule fois le segment chronologique final, non utilisé au classement de découverte. */
 export function evaluateLockedOutOfSample({
   bars,
@@ -381,6 +387,7 @@ export function evaluateLockedOutOfSample({
     return_series: baseRecords.map((row) => row.net_return),
     // What the moments chosen add to holding the stock all along in the same mean proportion: a stock that rises by itself makes any signal that mostly buys look good.
     timing_series: baseRecords.map((row) => row.net_return - meanPosition * row.forward_return),
+    timing_periods: periodsThatCount(positions.map((row) => row.position - meanPosition)),
     return_dates: baseRecords.map((row) => row.date),
     raw_records: baseRecords,
   };
