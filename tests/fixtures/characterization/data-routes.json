@@ -5,7 +5,7 @@
  "GET /api/v1/macro/features?x=1": "400 No parameter expected. | d7b433e4213c3db54f71fda9",
  "GET /api/v1/data/providers/health": "200 generated_at total_providers zero_key_count free_key_count cache provi | cfae6fdf5cd30c112351e062",
  "GET /api/v1/data/providers/health?x=1": "400 No parameter expected. | d7b433e4213c3db54f71fda9",
- "GET /api/v1/data/quality": "200 generated_at datasets policy notes sources | a5dd9d1158c57a0e41349b68",
+ "GET /api/v1/data/quality": "200 generated_at datasets policy notes sources | 3fe2197c38919ac6aa6810aa",
  "GET /api/v1/data/quality?x=1": "400 No parameter expected. | d7b433e4213c3db54f71fda9",
  "GET /api/v1/ai/usage": "200 period since total count by_model by_provider by_status tokens avg_lat | 0fbceb27140995ffe224b85f",
  "GET /api/v1/ai/usage?period=7d": "200 period since total count by_model by_provider by_status tokens avg_lat | 84eed886c2ba2364c85bfd55",
@@ -52,11 +52,11 @@
  "GET /api/v1/data/diagnostics?ticker=air.pa": "200 generated_at thresholds summary tickers | 8e62bb415d1073162d81fcd4",
  "GET /api/v1/data/diagnostics?ticker=A%20B": "400 invalid ticker. | c5133243b488b288535b1f9d",
  "GET /api/v1/data/diagnostics?ticker=NONE": "200 generated_at thresholds summary tickers | f58f1a7f2ad9a916627cae6c",
- "GET /api/v1/data/capacity": "200 providers breakers database cache processing | 910e4ec50f8e0d4523282a5f",
+ "GET /api/v1/data/capacity": "200 providers breakers database cache processing | b9b246ac04ddfe59645b43e4",
  "limit per minute": "200 200 200 200 200 200 200 200 200 200 429 429 | f8484c1aef2ef9fc429de694",
  "POST /api/v1/data/breakers/reset as writer {}": "403 Scope admin:jobs required. | 7bae56b5427f7c8f6a32191e",
- "POST /api/v1/data/breakers/reset as admin {}": "200 reset sources | 94c20d37a8852972d3bbf849",
- "POST /api/v1/data/breakers/reset as admin {\"name\":\"quotes_primary\"}": "200 reset sources | f1f4777fb83a574fac60fc88",
+ "POST /api/v1/data/breakers/reset as admin {}": "200 reset sources | d1cdc1265d975caf42c584c4",
+ "POST /api/v1/data/breakers/reset as admin {\"name\":\"quotes_primary\"}": "200 reset sources | 451228f61740b51e28c68904",
  "POST /api/v1/data/breakers/reset as admin {\"name\":\"unknown\"}": "404 Unknown circuit breaker. | 4d5b65fff446b5082fb37435",
  "POST /api/v1/data/breakers/reset as admin {\"name\":\"A B\"}": "400 invalid name. | 58c1e2eee223172981ed9daa",
  "GET /api/v1/data/export?": "200 729 lines | fd87e0ac85c9a76c569acdf9",
@@ -90,5 +90,5 @@
  "GET /api/v1/data/export/": "404 API endpoint not found: /api/v1/data/export/ | 97d95840448857dac38a15ff",
  "GET /api/v1/data/constructor": "404 API endpoint not found: /api/v1/data/constructor | 2a336c02feb86dff03e37c02",
  "HEAD /api/v1/data/quality": "200 1 lines | f72e41bec7960ad9e74dbfcc",
- "audit trail": "21 entries | 74419677a77c5918d5d48455"
+ "audit trail": "21 entries | ff6da3027a8f5a24b0a52ecf"
 }
