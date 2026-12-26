@@ -57,7 +57,7 @@ The numbers `TD-…` are cited by the code: never reuse one.
 | TD-005 | The first real benchmark covers a single rising market (2013-2018). The [direction report](research/DIRECTION-REPORT-2026-12-21.md) covers ten years, with the bias of TD-004 | Licensed data over a falling market |
 | TD-006 | Too few independent periods at 90 and 180 days: no significant difference does not mean no difference | At least 20 independent blocks at 90 days |
 | TD-007 | The coverage of the ranges varies a lot from one period to the next, mostly when volatility changes suddenly | Between 60% and 90% in each period |
-| TD-008 | The advantage of the allocation over simple rules is not demonstrated. The Sweep button of the Strategies page measures it | Intervals that do not overlap, or the criterion is abandoned |
+| TD-008 | The advantage of the allocation over simple rules is not demonstrated. The "Test" button of the Strategies page (Robustness) measures it | Intervals that do not overlap, or the criterion is abandoned |
 | TD-009 | The risk-parity allocation lowers the largest risk contribution but spreads the others more | Accepted, to watch |
 | TD-010 | The earnings trend needs three publications per company; most have fewer | Three attested periods per company |
 | TD-012 | The current forecast beats the old rule on one generator only | A significant advantage on two |

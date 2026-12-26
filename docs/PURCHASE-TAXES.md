@@ -33,7 +33,7 @@ comes from the ISIN, or from the exchange when the ISIN is missing.
 - **Simulated portfolio:** taken from the cash at each purchase, part of the cost of the position, shown on the Portfolio page.
 - **Risk check:** part of the cash needed for the order and for pending purchases.
 - **Decisions:** counted once in the round-trip cost. Some opportunities no longer cover their costs.
-- **Strategies and their Sweep:** on the first purchase and on what each rebalancing buys, at the rate of the day, since `aegis-backtest-2.2.0` (25 December 2026). On 60 draws of four French shares of the list, over three years
+- **Strategies and their test of robustness:** on the first purchase and on what each rebalancing buys, at the rate of the day, since `aegis-backtest-2.2.0` (25 December 2026). On 60 draws of four French shares of the list, over three years
   with a rebalancing every quarter, they take 0.76 point of performance on average (0.19 a year). Strategies recorded before keep their figures and are marked "without the taxes on purchases".
 
 Purchases made before this change keep their amounts. The Portfolio page says how many there are.

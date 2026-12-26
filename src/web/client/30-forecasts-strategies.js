@@ -179,6 +179,8 @@
   async function renderStrategies() {
     const again = drawAgain(renderStrategies);
     const data = await api('/api/v1/strategies');
+    // Two measures ask for a rate or for dividends that AEGIS does not invent: their columns come with the first strategy that has them.
+    const [sharpe, dividends] = ['sharpe', 'dividend_yield'].map((k) => data.strategies.some((s) => num(s[k]) !== null));
     root.innerHTML = `
       <div style="display:grid;gap:22px;">
         ${pageHeader(t('strategies.kicker'), t('strategies.title'))}
@@ -186,19 +188,19 @@
         <p class="t-micro">${t('strategies.intro')}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
-            <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th><th class="is-num">${t('strategies.sharpe')}</th><th class="is-num">${t('strategies.maxDrawdown')}</th><th class="is-num">${t('strategies.dividendYield')}</th><th>${t('sweep.column')}</th></tr></thead>
+            <thead><tr><th>${t('strategies.column')}</th><th>${t('strategies.author')}</th><th>${t('strategies.status')}</th><th class="is-num">${t('strategies.cagr')}</th><th class="is-num">${t('strategies.volatility')}</th>${sharpe ? `<th class="is-num">${t('strategies.sharpe')}</th>` : ''}<th class="is-num">${t('strategies.maxDrawdown')}</th>${dividends ? `<th class="is-num">${t('strategies.dividendYield')}</th>` : ''}<th>${t('sweep.column')}</th></tr></thead>
             <tbody>
               ${data.strategies.map((s) => `<tr>
                 <td style="min-width:260px;"><strong>${esc(s.name)}</strong><br><span class="t-micro">${s.methodology?.label ? storedLabel(s.methodology.label) : t('common.missing')} · ${s.start_date && s.end_date ? `${dateFr(s.start_date)} → ${dateFr(s.end_date)}` : s.period ? storedLabel(s.period) : t('strategies.periodUnknown')}${s.methodology?.rebalancing && !s.methodology.rebalancing.purchase_taxes ? ` · ${t('strategies.withoutTaxes')}` : ''}${s.methodology?.demo_data ? ` · ${t('strategies.demoData')}` : ''}${s.methodology?.selection_unverified_data ? ` · ${t('strategies.provenance')}` : ''}${s.methodology?.selection_missing_volatility?.length ? ` · ${t('strategies.selectionRisk')}` : ''}</span><br><span class="t-micro">${strategySummary(s)}</span></td>
                 <td><span class="c-chip ${s.author === 'engine' ? 'c-chip--estimation' : 'c-chip--fait'}">${t(s.author === 'engine' ? 'strategies.byEngine' : 'strategies.byUser')}</span></td>
-                <td class="t-mono">${storedLabel(s.status)}</td>
+                <td>${storedLabel(s.status)}</td>
                 <td class="is-num ${signedClass(s.cagr)}">${s.cagr !== null ? `${fmt(s.cagr, 1)} %` : t('common.missing')}</td>
                 <td class="is-num">${s.volatility !== null ? `${fmt(s.volatility, 1)} %` : t('common.missing')}</td>
-                <td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.dash')}</td>
+                ${sharpe ? `<td class="is-num t-accent">${s.sharpe !== null ? fmt(s.sharpe, 2) : t('common.dash')}</td>` : ''}
                 <td class="is-num t-down">${s.max_drawdown !== null ? `${fmt(s.max_drawdown, 1)} %` : t('common.missing')}</td>
-                <td class="is-num">${s.dividend_yield !== null ? `${fmt(s.dividend_yield, 1)} %` : t('common.dash')}</td>
+                ${dividends ? `<td class="is-num">${s.dividend_yield !== null ? `${fmt(s.dividend_yield, 1)} %` : t('common.dash')}</td>` : ''}
                 <td><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-sweep="${esc(s.slug)}" aria-label="${esc(t('sweep.runAria', { name: s.name }))}">${t('sweep.run')}</button></td>
-              </tr>`).join('') || emptyRow(9, t('strategies.none'))}
+              </tr>`).join('') || emptyRow(7 + sharpe + dividends, t('strategies.none'))}
             </tbody>
           </table>
         </div>

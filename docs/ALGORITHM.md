@@ -201,7 +201,7 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
 - Optional rebalancing (`none`, `daily`, `monthly`, `quarterly`, `annually`)
   with a flat cost in basis points on every purchase and on every sale. Until 25 December
   2026 (`aegis-backtest-2.0.0`), a rebalancing only paid for what it bought. The turnover
-  shown is half of what is exchanged. The strategies and the Sweep add the taxes on purchases
+  shown is half of what is exchanged. The strategies and their test of robustness add the taxes on purchases
   ([rates and rules](PURCHASE-TAXES.md)).
 - Metrics: total return, CAGR (≥ 365 days), annualized volatility (≥ 20 regular
   returns), Sharpe and Sortino if a risk-free rate is provided (ADR-027), drawdown, Calmar,
