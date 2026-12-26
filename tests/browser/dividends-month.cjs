@@ -28,7 +28,7 @@ if (!base) throw new Error('DIV_MONTH_UI_BASE_URL required (isolated instance).'
     await page.locator('#div-month-prev').click(); await waitTitleChange(next);
     assert.equal(await page.locator('#div-panel-month h2').innerText(), title);
     // Filtre watchlist : appliqué à la vue mensuelle et conservé dans le formulaire.
-    await page.getByLabel(/Watchlist only/).check();
+    await page.getByLabel(/Followed stocks only/).check();
     await page.getByRole('button', { name: 'Apply' }).click();
     await page.waitForFunction(() => document.querySelector('input[name="watchlist"]')?.checked === true && !document.getElementById('div-panel-month').hidden);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
