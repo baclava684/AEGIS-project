@@ -11,7 +11,7 @@
     const s = v.details?.summary || {};
     return `<section class="c-card" aria-labelledby="wf-title">
       <h2 id="wf-title">${t('wf.title')}</h2>
-      <p class="t-micro">${t('wf.intro', { n: v.n, tickers: v.tickers, date: esc(dateTimeFr(v.created) || v.created), size: s.effective_sample_size ? t('wf.size', { neff: fmt(s.effective_sample_size, 0) }) : '' })}</p>
+      <p class="t-micro">${t('wf.intro', { n: fmt(v.n, 0), tickers: fmt(v.tickers, 0), date: esc(dateTimeFr(v.created) || v.created), size: s.effective_sample_size ? t('wf.size', { neff: fmt(s.effective_sample_size, 0) }) : '' })}</p>
       <div class="c-grid-4">
         <div><div class="c-card__label">${t('wf.coverage')}</div><div class="c-card__value">${pct(v.coverage_p10_p90)}</div><div class="t-micro">${t('wf.coverageTarget')}</div></div>
         <div><div class="c-card__label">${t('wf.bss')}</div><div class="c-card__value ${v.skill_demonstrated ? 't-up' : v.brier_skill_score < 0 ? 't-down' : ''}">${num(v.brier_skill_score)}</div><div class="t-micro">${v.skill_demonstrated ? t('wf.skill') : t('wf.noSkill')}</div></div>
@@ -105,9 +105,12 @@
   /** What a forecast was calibrated on, in words: `ticker_horizon+walk_forward_universe` is the name of the engine. */
   const calibrationText = (scope) => (scope ? String(scope).split('+').map((part) => (CALIBRATION_SCOPES.includes(part) ? t(`forecasts.scope.${part}`) : esc(part))).join(', ') : t('common.dash'));
 
+  /** The models of the forecasts shown and what each one was set on, said once: every line of the table repeated it. */
+  const modelsUsed = (forecasts) => [...new Set(forecasts.filter((f) => f.model?.version).map((f) => t('forecasts.modelUsed', { version: esc(String(f.model.version)), scope: calibrationText(f.model.calibration_scope) })))].map((text) => `${text}<br>`).join('');
+
   async function renderPrevisions() {
     const [data, validation] = await Promise.all([api('/api/v1/forecasts?limit=200&view=list'), api('/api/v1/model/validation').catch(() => ({ validation: null }))]);
-    const sc = data.scorecard;
+    const sc = data.scorecard; const severalModels = new Set(data.forecasts.map((f) => f.model?.version ?? null)).size > 1;
     root.innerHTML = `
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('nav.g.quant'), t('forecasts.title'), `<a href="/registre" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.trackRecord')}</a>`)}
@@ -124,7 +127,7 @@
         ${walkForwardCard(validation.validation)}
         ${data.forecasts.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}">
           <table class="c-table">
-            <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th>${t('forecasts.model')}</th><th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
+            <thead><tr><th>${t('forecasts.issued')}</th><th>${t('dashboard.ticker')}</th><th>${t('forecasts.horizon')}</th><th class="is-num">${t('forecasts.reference')}</th><th class="is-num">${t('analyses.p50')}</th><th class="is-num">${t('forecasts.range')}</th>${severalModels ? `<th>${t('forecasts.model')}</th>` : ''}<th class="is-num">${t('forecasts.realized')}</th><th class="is-num">${t('forecasts.errorPct')}</th><th class="is-num">${t('forecasts.brier')}</th><th>${t('common.status')}</th></tr></thead>
             <tbody>
               ${data.forecasts.map((f) => `<tr>
                 <td class="t-mono" style="white-space:nowrap;">${esc(String(f.issued_at).slice(0, 10))}</td>
@@ -132,7 +135,8 @@
                 <td class="t-mono">${esc(f.horizon)}</td>
                 <td class="is-num">${price(f.reference_price)}</td>
                 <td class="is-num t-accent">${price(f.p50)}</td>
-                <td class="t-micro">${f.model ? `${esc(String(f.model.version || t('common.dash')))} · ν ${fmt(f.model.degrees_of_freedom, 1)} · ${calibrationText(f.model.calibration_scope)}` : t('common.dash')}</td>
+                <td class="is-num" style="white-space:nowrap;">${num(f.p10) === null || num(f.p90) === null ? t('common.dash') : `${price(f.p10)} – ${price(f.p90)}`}</td>
+                ${severalModels ? `<td class="t-micro">${esc(String(f.model?.version || t('common.dash')))}</td>` : ''}
                 <td class="is-num">${f.outcome_price !== null ? `${price(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : f.status === 'open' ? `<span class="t-micro">${t('forecasts.due', { date: dateFr(f.target_date) })}</span>` : t('common.missing')}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : t('common.dash')}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : t('common.dash')}</td>
@@ -141,7 +145,7 @@
             </tbody>
           </table>
         </div>
-        <p class="t-micro">${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>` : `<section class="c-panel">${emptyState(t('forecasts.none'), t('forecasts.noneHint'))}</section>`}
+        <p class="t-micro">${modelsUsed(data.forecasts)}${t('forecasts.pagination', { total: data.pagination.total, shown: data.forecasts.length })}</p>` : `<section class="c-panel">${emptyState(t('forecasts.none'), t('forecasts.noneHint'))}</section>`}
       </div>`;
   }
 
@@ -286,13 +290,14 @@
     const upcoming = data.dividends.filter((d) => d.ex_date && d.ex_date >= today);
     const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
     const shown = all ? past : past.slice(0, 40);
-    const optional = [['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)], ['declared_fiscal_year', t('calendar.fiscalYearCol'), (d) => esc(d.declared_fiscal_year)]];
+    // The kind of a payment, when its source says one: Yahoo names every dividend the same way.
+    const optional = [['kind', t('calendar.kindCol'), (d) => storedLabel(d.kind)], ['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)], ['declared_fiscal_year', t('calendar.fiscalYearCol'), (d) => esc(d.declared_fiscal_year)]];
     const dividendPanel = (title, rows, foot = '', none = 'calendar.noUpcoming') => {
       const present = optional.filter(([k]) => rows.some((d) => d[k]));
       const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
       return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
-        <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.kindCol')}</th></tr></thead>
-        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${perShare(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
+        <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td>${esc(d.company_name)}</td><td class="is-num">${perShare(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
         : emptyState(t(none)), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
     };
     root.innerHTML = `
@@ -300,13 +305,13 @@
         ${pageHeader('', t('calendar.title'), `<a href="/dividendes" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dividends')}</a>`)}
         ${dividendPanel(t('calendar.upcoming'), upcoming)}
         ${data.a_year_later.length ? panel(t('calendar.yearLater'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('calendar.yearLater')}"><table class="c-table">
-          <thead><tr><th>${t('calendar.around')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.lastAmount')}</th><th>${t('calendar.lastExDate')}</th><th class="is-num">${t('calendar.yearsInARow')}</th></tr></thead>
-          <tbody>${data.a_year_later.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.around)}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono" title="${esc(d.name)}">${esc(d.ticker)}</a></td><td class="is-num">${d.last_amount === null ? missingTag() : `${perShare(d.last_amount)} ${esc(d.currency)}`}</td><td class="t-num" style="white-space:nowrap;">${dateFr(d.last_ex_date)}</td><td class="is-num">${d.years}</td></tr>`).join('')}</tbody></table></div>`, { flush: true, foot: t('calendar.yearLaterNote') }) : ''}
+          <thead><tr><th>${t('calendar.around')}</th><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th class="is-num">${t('calendar.lastAmount')}</th><th>${t('calendar.lastExDate')}</th><th class="is-num">${t('calendar.yearsInARow')}</th></tr></thead>
+          <tbody>${data.a_year_later.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.around)}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td>${esc(d.name)}</td><td class="is-num">${d.last_amount === null ? missingTag() : `${perShare(d.last_amount)} ${esc(d.currency)}`}</td><td class="t-num" style="white-space:nowrap;">${dateFr(d.last_ex_date)}</td><td class="is-num">${d.years}</td></tr>`).join('')}</tbody></table></div>`, { flush: true, foot: t('calendar.yearLaterNote') }) : ''}
         ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '', 'calendar.noPast')}
         <div class="c-grid-2">
           <div class="c-card">
             <div class="c-card__label">${t('calendar.earnings')}</div>
-            ${data.earnings.map((e) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span class="t-mono">${esc(e.ticker)} · ${esc(e.period)}</span><span class="t-mono t-accent">${esc(e.date_publication)}</span></div>`).join('') || t('common.missing')}
+            ${[...data.earnings].sort((a, b) => b.date_publication.localeCompare(a.date_publication)).slice(0, 20).map((e) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span><a href="/analyses/${encodeURIComponent(e.ticker)}" data-link class="t-mono">${esc(e.ticker)}</a> · ${accountsPeriod(e.period)}</span><span class="t-num">${dateFr(e.date_publication)}</span></div>`).join('') || t('common.missing')}
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('calendar.macro')}</div>

@@ -333,6 +333,8 @@ const ROWS = [
   ['settings.languageUnavailable', 'Les textes de cette langue n’ont pas pu être chargés. Réessayez.', 'The texts of this language could not be loaded. Try again.'],
   ['dashboard.dayChange', 'Séance', 'Session'],
   ['dashboard.weekChange', 'Semaine', 'Week'],
+  ['forecasts.range', 'P10 – P90', 'P10 – P90'],
+  ['forecasts.modelUsed', 'Modèle {version} : {scope}.', 'Model {version}: {scope}.'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 
