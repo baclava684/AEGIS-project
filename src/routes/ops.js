@@ -4,7 +4,7 @@ import { MCP_TOOL_DEFINITIONS, invokeMcpTool } from '../mcp/tools.js';
 
 /** Exploitation : jobs planifiés, vault, pont MCP HTTP et lancement manuel d’un job. */
 export async function handle(c) {
-  const { req, res, method, pathname, ctx, db, security, authorizeAdmin } = c;
+  const { req, res, method, pathname, ctx, db, security, authorizeAdmin, checkAgain } = c;
   if (method === 'GET' && pathname === '/api/v1/admin/jobs') {
     const principal = authorizeAdmin(req, res);
     if (!principal) return true;
@@ -48,6 +48,7 @@ export async function handle(c) {
     if (principal.via === 'session') return sendJson(res, 403, { error: 'The HTTP MCP bridge requires an API key (not a session cookie).' });
     const rl = security.checkRateLimit(`key:${principal.id}`, { maxRequests: 120, windowMs: 60_000 });
     if (!rl.allowed) return sendJson(res, 429, { error: 'API key rate limit exceeded.' });
+    checkAgain(req, principal); // each tool asks for its own right
     const body = await readJsonBody(req);
     const out = await invokeMcpTool({ toolName: body.tool, args: body.arguments || {}, principal, ctx });
     return sendJson(res, 200, { tool: body.tool, result: out });

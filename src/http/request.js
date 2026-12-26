@@ -6,6 +6,9 @@ import { httpError } from '../errors.js';
 // Lecture de la requête : corps JSON borné, IP cliente, pagination stricte.
 // ---------------------------------------------------------------------------
 
+/** Set on a request once it is allowed (`context.js`): asks again for the rights, and throws if they are gone. */
+export const RIGHTS = Symbol('rights');
+
 /**
  * Corps JSON d'une requête, `{}` s'il est vide. Le contenu vient du client : à vérifier avant tout usage.
  * @param {import('node:http').IncomingMessage} req
@@ -38,6 +41,8 @@ export async function readJsonBody(req, maxBytes = 256 * 1024) {
     });
     req.on('end', () => {
       if (tooLarge) return;
+      // The rights were checked on the headers. A body can take minutes to arrive: a key revoked in the meantime could still create another one, which nothing revoked.
+      try { /** @type {{ [RIGHTS]?: () => void }} */ (req)[RIGHTS]?.(); } catch (err) { return reject(err); }
       const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw.trim()) return resolve({});
       try {

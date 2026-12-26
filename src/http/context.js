@@ -1,6 +1,7 @@
 // @ts-check
 import { sendJson } from './responses.js';
-import { getClientIp } from './request.js';
+import { httpError } from '../errors.js';
+import { getClientIp, RIGHTS } from './request.js';
 
 /**
  * @typedef {import('node:http').IncomingMessage} Request
@@ -17,6 +18,20 @@ import { getClientIp } from './request.js';
  */
 export function createAuthorizers({ security, config }) {
   const requireAuth = () => config.requireAuthForWrites !== false;
+
+  /**
+   * Once the body has arrived, the key and the session are read again, and the principal takes the rights of that moment.
+   * @param {Request} req @param {Principal} principal @param {string | null} [scope] null: the route checks the rights itself, later
+   */
+  function checkAgain(req, principal, scope = null) {
+    /** @type {{ [RIGHTS]?: () => void }} */ (req)[RIGHTS] = () => {
+      const now = security.authenticateRequest(req);
+      if (!now) throw httpError(401, 'Authentication required (Authorization: Bearer <API key> or session).');
+      if (scope !== null && !security.hasScope(now, scope)) throw httpError(403, `Scope ${scope} required.`);
+      Object.assign(principal, now);
+    };
+    return principal;
+  }
 
   /**
    * Autorisation d'écriture. Trois issues :
@@ -45,7 +60,7 @@ export function createAuthorizers({ security, config }) {
         sendJson(res, 429, { error: 'Rate limit exceeded for this key.' }, { 'Retry-After': String(rl.retryAfterSec) });
         return null;
       }
-      return principal;
+      return checkAgain(req, principal, scope);
     }
     if (requireAuth()) {
       sendJson(res, 401, { error: 'Authentication required (Authorization: Bearer <API key> or session).' });
@@ -86,7 +101,7 @@ export function createAuthorizers({ security, config }) {
       sendJson(res, 429, { error: 'API key rate limit exceeded.' }, { 'Retry-After': String(rl.retryAfterSec) });
       return null;
     }
-    return principal;
+    return checkAgain(req, principal, scope);
   }
 
   /**
@@ -103,5 +118,5 @@ export function createAuthorizers({ security, config }) {
     return false;
   }
 
-  return { requireAuth, authorizeWrite, authorizeAdmin, canReadPrivate, authorizePrivateRead };
+  return { requireAuth, checkAgain, authorizeWrite, authorizeAdmin, canReadPrivate, authorizePrivateRead };
 }

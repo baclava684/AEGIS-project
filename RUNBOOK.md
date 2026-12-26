@@ -134,7 +134,7 @@ The calendar handles weekends and the normal hours of `.PA`, `.AS`, `.DE`, `.MI`
 
 - Declare only the authorized channels in `discord_sources`: `bot_official` with `DISCORD_BOT_TOKEN` and `channel_id`, or `authorized_export` with `DISCORD_EXPORT_PATH`. The job ingests within its configured window then attempts to resolve attested maturities. The integrations depend on the permissions and the real service; a simulated test does not validate them.
 - Ingestion requires an author, a text, a valid non-future publication date, a ticker and an explicit entry price. A target alone does not count as an entry price. Without an explicit maturity, the signal requires human review. Extraction confidence is not a probability of success; the Discord Brier score stays `null`.
-- In `/admin`, approving a request issues a least-privilege key only once; creating/revoking keys, replaying the queue and checking integrity are audited there. A session tied to a revoked key is invalidated immediately.
+- In `/admin`, approving a request issues a least-privilege key only once; creating/revoking keys, replaying the queue and checking integrity are audited there. A session tied to a revoked key is invalidated immediately. A request already being sent is checked again once it has arrived in full.
 
 ### Coverage, shutdown and retention
 
