@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
+import { addCalendarDays } from '../engine/marketQuotes.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
+import { readableReport } from '../engine/weeklyReportReading.js';
+import { frenchTitles } from '../ingestion/amf.js';
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
 import { sendJson, sendText } from '../http/responses.js';
 import { slugify } from '../vault/vaultClient.js';
@@ -25,6 +28,12 @@ function plainExcerpt(markdown, max = 220) {
 }
 
 /** Rapports hebdomadaires et journal d’analyse (publication + écriture idempotente dans le vault). */
+/** Without `language`, the report as it is kept. */
+function readReport(db, { markdown, published_at: at }, urlObj) {
+  const language = urlObj.searchParams.get('language'); if (!language) return markdown;
+  const to = String(at).slice(0, 10); return readableReport(markdown, { language, titles: /^fr/i.test(language) ? frenchTitles(db, { from: addCalendarDays(to, -10), to: addCalendarDays(to, 1) }) : undefined });
+}
+
 export async function handle(c) {
   const { req, res, method, pathname, urlObj, ctx, db, config, security, authorizeWrite, authorizePrivateRead } = c;
   // ---- Weekly reports ----
@@ -32,14 +41,14 @@ export async function handle(c) {
     const pg = parsePagination(urlObj, { defaultLimit: 52, maxLimit: 200 });
     const total = countRows(db, 'SELECT COUNT(*) AS c FROM weekly_reports');
     const reports = db.prepare('SELECT * FROM weekly_reports ORDER BY week_iso DESC LIMIT ? OFFSET ?').all(pg.limit, pg.offset);
-    return sendJson(res, 200, { reports, pagination: pageEnvelope(pg, total) });
+    return sendJson(res, 200, { reports: reports.map((report) => ({ ...report, markdown: readReport(db, report, urlObj) })), pagination: pageEnvelope(pg, total) });
   }
   const repMdMatch = pathname.match(/^\/api\/v1\/reports\/([^/]+)\/markdown$/);
   if (method === 'GET' && repMdMatch) {
     const weekIso = decodeURIComponent(repMdMatch[1]);
-    const row = db.prepare('SELECT markdown FROM weekly_reports WHERE week_iso = ?').get(weekIso);
+    const row = db.prepare('SELECT markdown, published_at FROM weekly_reports WHERE week_iso = ?').get(weekIso);
     if (!row) return sendJson(res, 404, { error: 'Report not found' });
-    return sendText(res, 200, row.markdown, 'text/markdown; charset=utf-8', {
+    return sendText(res, 200, readReport(db, row, urlObj), 'text/markdown; charset=utf-8', {
       'Content-Disposition': `attachment; filename="RAPPORT--${weekIso}.md"`,
     });
   }

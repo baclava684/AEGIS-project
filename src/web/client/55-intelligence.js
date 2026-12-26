@@ -124,12 +124,12 @@
 
   async function renderReports(week = null) {
     const again = drawAgain(renderReports);
-    const data = await api('/api/v1/reports');
+    const data = await api(`/api/v1/reports?language=${locale}`);
     const latest = data.reports.find((r) => r.week_iso === week) || data.reports[0] || null;
     const sections = latest ? [...latest.markdown.matchAll(/^## (.+)$/gm)].map((x) => x[1].trim()) : [];
     root.innerHTML = `
       <div class="l-stack">
-        ${pageHeader(t('reports.antiBanality'), t('reports.title'), `${latest ? `<a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>` : ''}<button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>`)}
+        ${pageHeader(t('reports.antiBanality'), t('reports.title'), `${latest ? `<a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown?language=${locale}" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>` : ''}<button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>`)}
         ${latest ? `<div class="c-doc">
           <article class="c-panel c-prose" id="report-body">${renderMarkdown(latest.markdown)}</article>
           <aside class="l-stack" style="gap:12px;">

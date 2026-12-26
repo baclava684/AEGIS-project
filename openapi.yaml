@@ -48,6 +48,11 @@ components:
       name: mrd_session
       description: "HMAC-SHA256 signed session (HttpOnly, SameSite=Strict cookie) — write with the X-Requested-With: aegis-spa header"
   parameters:
+    ReportLanguage:
+      name: language
+      in: query
+      description: "fr-FR: the report in French; en: in English. In both, the sources by their name. Without it, the report as it is kept"
+      schema: { type: string, enum: [fr-FR, en] }
     Limit:
       name: limit
       in: query
@@ -1493,6 +1498,7 @@ paths:
     get:
       summary: Weekly report archive
       parameters:
+        - $ref: "#/components/parameters/ReportLanguage"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -1506,6 +1512,7 @@ paths:
           in: path
           required: true
           schema: { type: string, example: 2026-W49 }
+        - $ref: "#/components/parameters/ReportLanguage"
       responses:
         "200": { description: "Fichier .md" }
         "404": { description: "Rapport introuvable" }
