@@ -254,6 +254,11 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `6832396` | reliability-decision-return, first run | 1813 | 1811 | 1 | 1 (corrected) |
 | `1e73648` | reliability-decision-return | 1813 | 1812 | 1 | 0 |
 | `91af85e` | quant-garch-fit | 1814 | 1813 | 1 | 0 |
+| `30ac1d5` | frontend-report-language | 1817 | 1816 | 1 | 0 |
+| `1ca0613` | performance-one-language | 1818 | 1817 | 1 | 0 |
+| `fc4848e` | data-week-of-prices | 1820 | 1819 | 1 | 0 |
+| `7dc329c` | documentation-readme-today | 1820 | 1819 | 1 | 0 |
+| `fd4e0e1` | frontend-home-changes | 1821 | 1820 | 1 | 0 |
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |

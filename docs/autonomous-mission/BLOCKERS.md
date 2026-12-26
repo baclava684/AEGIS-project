@@ -12,3 +12,4 @@
 - Before every commit in a folder of work: `git diff --cached --stat` (against the last commit, not `origin/main`, which can have moved on). A branch moved from elsewhere leaves old files behind, and the next commit undoes `main` (happened twice in this mission, caught both times before a merge).
 - After any change of `src/engine/`, run tests 147 to 149 (recorded answers) before pushing: they take twenty seconds, the full run that would find it takes five minutes.
 - After any change of a page (`src/web/client/`), run `tests/12-spa-pages.test.js` and `tests/78-repo-hygiene.test.js` (it forbids French text outside `t()`).
+- 26 December, 12:58: recording the answers of the US Treasury, the World Bank, the IMF, the BIS and the New York Fed for the tests (TD-A2). Their hosts are not allowed here, and going through the logs of GitHub was refused. One command from an ordinary computer.

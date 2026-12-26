@@ -221,4 +221,7 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [286](https://github.com/baclava684/AEGIS-project/pull/286) | The pages are checked in Firefox and in the engine of Safari, every week | Merged 11:32 (`963727f`) |
 | [287](https://github.com/baclava684/AEGIS-project/pull/287) | The home page gives what the followed companies announced | Merged 11:42 (`e0c1480`) |
 | [288](https://github.com/baclava684/AEGIS-project/pull/288) | A decision found again the same day is the current one (migration 044) | Merged 11:52 (`9863e32`), after an independent review |
-| [289](https://github.com/baclava684/AEGIS-project/pull/289) | The best GARCH fit, and regime probabilities that use the whole series | Merged 12:02 (`28ca45f`); **independent review asked after the merge, at 12:43**: it should have come before |
+| [289](https://github.com/baclava684/AEGIS-project/pull/289) | The best GARCH fit, and regime probabilities that use the whole series | Merged 12:02 (`28ca45f`); **reviewed after the merge** (right, two corrections to its description), which should have come before |
+| [290](https://github.com/baclava684/AEGIS-project/pull/290) | The weekly report in the language of the page | Merged 12:50 (`d986496`) |
+| [291](https://github.com/baclava684/AEGIS-project/pull/291) | One language of texts at the first visit, and nothing asked again at the next ones | Merged 13:14 |
+| [292](https://github.com/baclava684/AEGIS-project/pull/292) | The weekly report says what each followed stock did over the week | Open, merged as soon as its checks are green |

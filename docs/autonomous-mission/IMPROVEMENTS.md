@@ -187,3 +187,5 @@
 | Testing | The pages in Firefox and in the engine of Safari, every week | 37 checks of 37 in both; never run before | 286 |
 | Reliability | A decision found again the same day is the current one | Shown the decision in between before | 288 |
 | Research | The best GARCH fit; smoothed regime probabilities | 6 fits of 32 far from the best → 0; GARCH rejected again, with a wider margin | 289 |
+| Interface | The weekly report can be read in French, the past ones too | English for everybody before | 290 |
+| Performance | One language of texts, and files kept by the browser | Slow network: first visit 2,554 → 2,364 ms, next ones 1,178 → 1,016 ms | 291 |

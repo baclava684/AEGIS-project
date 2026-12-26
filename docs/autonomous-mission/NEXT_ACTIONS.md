@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. A queue runs by itself since 12:43: `queue18.tsv` (complete runs) and `queue19.tsv` (pull requests), until 14:43 UTC at the latest. In it: `frontend-report-language`. Financial or statistical code goes to the queue only **after** its independent review.
+1. A queue runs by itself since 12:43: `queue18.tsv` (complete runs) and `queue19.tsv` (pull requests), until 14:43 UTC at the latest. In it, in this order: `data-week-of-prices`, `documentation-readme-today`, `frontend-home-changes`, `quant-garch-zero-mean` (reviewed), `testing-webkit-patience`, `frontend-company-page-words`, `frontend-names-and-ranges`. Financial or statistical code goes to the queue only **after** its independent review.
 2. After them, start `systems.yml` on `main` and read Windows and macOS.
 3. Follow other paths to their end, as a person does: this is what found the most today (laboratory, assistant). Not followed yet: the MCP server with a real client, a weekly report to its note, a paper order to its dividend on a real installation.
 4. From 18:00 UTC: final measures against the first ones (`eebdd56`), last look at the open pull requests, final report (sections A to I) after 21:39 UTC.
