@@ -9,7 +9,7 @@
   } catch {
     config = {};
   }
-  const I18N = config.translations || {};
+  const I18N = globalThis.AEGIS_TEXTS || {}; // from /texts.js, loaded just before
   const normalizeLocale = (value) => {
     const raw = String(value || '').trim().toLowerCase().replace('_', '-');
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
