@@ -84,7 +84,8 @@ async function startApp(tmp, { configOverrides = {}, ...options } = {}) {
   return { ctx, call, admin, close };
 }
 
-async function waitFor(predicate, { timeoutMs = 5000, stepMs = 25 } = {}) {
+/** Waits as long as a busy computer needs: macOS announces a change late when all its processors work. */
+async function waitFor(predicate, { timeoutMs = 20_000, stepMs = 25 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return true;
@@ -136,14 +137,15 @@ test('Réglages vault : priorité réglage enregistré > configuration serveur, 
   }
 });
 
+const SYSTEM_FOLDERS = process.platform === 'win32' ? ['C:\\Windows\\aegis', 'C:\\Program Files', 'c:\\program files (x86)\\Notes'] : ['/etc/aegis', '/usr'];
+
 test('Réglages vault : chemins dangereux refusés (relatif, système, dépôt, sauvegardes, fichier, lien)', () => {
   const tmp = tmpDir('aegis-vpath-');
   const config = baseConfig(tmp);
   const errorsFor = (p) => validateVaultPath(p, { config }).errors;
   assert.match(errorsFor('relatif/vault').join(' '), /absolute/);
   assert.match(errorsFor('/').join(' '), /too broad/);
-  assert.match(errorsFor('/etc/aegis').join(' '), /[Ss]ystem/);
-  assert.match(errorsFor('/usr').join(' '), /[Ss]ystem/);
+  for (const folder of SYSTEM_FOLDERS) assert.match(errorsFor(folder).join(' '), /[Ss]ystem/, folder);
   assert.match(errorsFor(ROOT_DIR).join(' '), /repository/);
   assert.match(errorsFor(path.dirname(ROOT_DIR)).join(' '), /repository|too broad/);
   assert.match(errorsFor(path.join(ROOT_DIR, 'src', 'vault')).join(' '), /reserved/);
@@ -155,7 +157,7 @@ test('Réglages vault : chemins dangereux refusés (relatif, système, dépôt, 
   assert.match(errorsFor(file).join(' '), /not a folder/);
   const real = path.join(tmp, 'reel');
   fs.mkdirSync(real);
-  fs.symlinkSync(real, path.join(tmp, 'lien'));
+  fs.symlinkSync(real, path.join(tmp, 'lien'), 'junction');
   assert.match(errorsFor(path.join(tmp, 'lien')).join(' '), /symbolic link/);
   const ok = validateVaultPath(path.join(tmp, 'nouveau', 'vault'), { config });
   assert.deepEqual(ok.errors, []);
@@ -290,7 +292,7 @@ test('API vault : chemin invalide refusé, reconfiguration à chaud + synchronis
   try {
     const { ctx, call, admin } = app;
     const vaultBefore = ctx.vault;
-    for (const bad of ['relatif', '/etc/aegis', ROOT_DIR, path.join(tmp, 'backups')]) {
+    for (const bad of ['relatif', SYSTEM_FOLDERS[0], ROOT_DIR, path.join(tmp, 'backups')]) {
       const res = await call('/api/v1/admin/vault/settings', { method: 'PUT', headers: admin, body: { vault_path: bad } });
       assert.equal(res.status, 400, `${bad} doit être refusé`);
       assert.ok(Array.isArray(res.json.errors) && res.json.errors.length);

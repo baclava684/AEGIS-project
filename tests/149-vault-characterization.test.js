@@ -21,7 +21,7 @@ function openVault(t, db) {
   const log = (level) => (message, context) => { logs.push([level, message, context]); };
   const client = new ObsidianVaultClient({ vaultPath: real.rootPath, storage, db, logger: { info: log('info'), warn: log('warn'), error: log('error') } });
   const file = (rel) => path.join(real.rootPath, rel);
-  const files = () => Object.fromEntries(fs.readdirSync(real.rootPath, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(real.rootPath, path.join(e.parentPath, e.name))).sort().map((rel) => [rel, fs.readFileSync(file(rel), 'utf8')]));
+  const files = () => Object.fromEntries(fs.readdirSync(real.rootPath, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(real.rootPath, path.join(e.parentPath, e.name)).split(path.sep).join('/')).sort().map((rel) => [rel, fs.readFileSync(file(rel), 'utf8')]));
   return { client, calls, logs, files, read: (rel) => fs.readFileSync(file(rel), 'utf8'), put: (rel, text) => { fs.mkdirSync(path.dirname(file(rel)), { recursive: true }); fs.writeFileSync(file(rel), text); }, edit: (rel, from, to) => { const text = fs.readFileSync(file(rel), 'utf8'); if (!text.includes(from)) throw new Error(`${from} is not in ${rel}`); fs.writeFileSync(file(rel), text.replace(from, to)); } };
 }
 

@@ -89,7 +89,7 @@ test('Demo server: pages are filled, recomputing is refused, and real prices end
     configOverrides: { dbPath: path.join(dir, 'demo.db'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'bk'), enableLiveFetch: false, seedDemoData: true, demoShowcase: true } });
   const server = createHttpServer(ctx);
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
-  t.after(async () => { await new Promise((r) => { server.close(r); }); await ctx.shutdown?.(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { await new Promise((r) => { server.close(r); }); await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;
   ctx.db.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, active, created, role) VALUES ('k', 'k', ?, ?, 1, 'x', 'custom')").run(hashApiKey('analyst'), JSON.stringify(['write:analyses']));
   const post = (url) => fetch(base + url, { method: 'POST', headers: { Authorization: 'Bearer analyst', 'Content-Type': 'application/json' }, body: '{}' });

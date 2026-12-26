@@ -16,7 +16,8 @@ import { freshDb } from './helpers/market-fixture.js';
  * state of the service stayed as it was, since the failure itself could not be written.
  */
 const MB = 1_000_000;
-const folder = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-full-drive-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
+/** Removed with the folder of the run (tests/helpers/test-env.js), once every database is closed: Windows removes no file that is still open. */
+const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-full-drive-'));
 /** The drive announces this room; `refuses`: and writes nothing more. */
 function drive(t, freeMb, { refuses = false, blocks = 1e6 } = {}) {
   const real = fs.writeFileSync;

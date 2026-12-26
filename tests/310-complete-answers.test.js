@@ -17,7 +17,7 @@ import { addBar, addCompany, freshDb, sessions } from './helpers/market-fixture.
 const NO_MODEL = { refresh: async () => [], can: () => false };
 
 test('One note that cannot be read does not stop the index: the others are up to date, its own text stays', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-index-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); const db = freshDb(); t.after(() => db.close()); const root = path.join(dir, 'vault'); const vault = new ObsidianVaultClient({ vaultPath: root, db }); await vault.ensureStructure();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-index-')); const db = freshDb(); t.after(() => db.close()); const root = path.join(dir, 'vault'); const vault = new ObsidianVaultClient({ vaultPath: root, db }); await vault.ensureStructure();
   const store = new KnowledgeStore(path.join(dir, 'k.sqlite')); t.after(() => store.close()); const indexer = new KnowledgeIndexer({ db, vault, store }); const write = (name, text) => fs.writeFileSync(path.join(root, name), `# ${name}\n${text}`); const found = async (word) => (await new Retriever({ store, runtime: NO_MODEL }).search(word, { includePrivate: true })).results.map((r) => r.title);
   write('a.md', 'turbines'); write('b.md', 'reactors'); write('c.md', 'gliders'); await indexer.run();
   const { storage } = vault; const [read, signature] = [storage.read.bind(storage), storage.signature.bind(storage)]; const refuse = (method) => async (rel) => { if (rel === 'b.md') throw Object.assign(new Error('refused'), { code: 'VAULT_PATH_ESCAPE' }); return method(rel); }; storage.read = refuse(read); storage.signature = refuse(signature);

@@ -133,7 +133,7 @@ test('Registre Obsidian : dossiers cloud reconnus (Windows et POSIX), comparaiso
   // Emplacements standard par plateforme ; override et désactivation.
   assert.deepEqual(registryLocations({ env: { APPDATA: 'C:\\Users\\x\\AppData\\Roaming' }, platform: 'win32', homedir: 'C:\\Users\\x' }),
     [path.join('C:\\Users\\x\\AppData\\Roaming', 'obsidian', 'obsidian.json')]);
-  assert.match(registryLocations({ env: {}, platform: 'darwin', homedir: '/Users/x' })[0], /Library\/Application Support\/obsidian\/obsidian\.json$/);
+  assert.match(registryLocations({ env: {}, platform: 'darwin', homedir: '/Users/x' })[0].split(path.sep).join('/'), /Library\/Application Support\/obsidian\/obsidian\.json$/);
   const linux = registryLocations({ env: {}, platform: 'linux', homedir: '/home/x' });
   assert.equal(linux.length, 3);
   assert.ok(linux.some((p) => p.includes('md.obsidian.Obsidian')) && linux.some((p) => p.includes(`snap${path.sep}obsidian`)));
