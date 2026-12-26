@@ -3952,6 +3952,11 @@
     await navigate(window.location.pathname, false); // the page on the screen may show what only the session could read
   }
 
+  const auditDetails = (json) => {
+    const say = (v) => (v === null ? t('common.dash') : typeof v === 'boolean' ? t(v ? 'cc.yes' : 'cc.no') : Array.isArray(v) ? v.map(say).join(', ') : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k} ${say(x)}`).join(', ') : String(v));
+    const details = parseJson(json, null); return details && typeof details === 'object' ? esc(Object.entries(details).map(([k, v]) => `${k}${t('common.colon')}${say(v)}`).join(' · ')) || t('common.dash') : esc(json);
+  };
+
   let issuedKeys = [];
   function showIssuedKeys(me) {
     const host = document.getElementById('adm-issued-key'); if (!host) return;
@@ -4202,7 +4207,7 @@
                   <td class="t-mono">${esc(a.actor)}</td>
                   <td class="t-mono">${esc(a.action)}</td>
                   <td class="t-mono">${esc(a.resource || t('common.dash'))}</td>
-                  <td style="font-size:12px;color:var(--text-low);">${esc(a.details_json)}</td>
+                  <td style="font-size:12px;color:var(--text-low);overflow-wrap:anywhere;">${auditDetails(a.details_json)}</td>
                 </tr>`).join('')}
               </tbody>
             </table>
@@ -4299,11 +4304,18 @@
       }
     });
 
+    const notesWith = (res) => ['missing_frontmatter', 'malformed_human_blocks', 'duplicate_ids', 'hash_mismatches', 'missing_index_entries', 'orphaned_index_entries', 'broken_links', 'ambiguous_links']
+      .map((kind) => [kind, res[`${kind}_count`] ?? res[kind]?.length ?? 0]).filter(([, n]) => n > 0).map(([kind, n]) => `${fmt(n, 0)} ${t(`admin.notes.${kind}`)}`);
+    const vaultWords = {
+      integrity: (res) => { const found = notesWith(res); return `${t('admin.notes.checked', { n: fmt(res.total_files ?? 0, 0) })} ${found.length ? `${found.join(' · ')}.` : t('admin.notes.allGood')}`; },
+      replay: (res) => t('admin.notes.replayed', { n: fmt(res.replayed ?? 0, 0), left: fmt(res.remaining ?? 0, 0) }),
+      snapshot: (res) => (res.created ? `${t('admin.notes.copied')} <code class="t-mono" style="word-break:break-all;">${esc(res.path)}</code>. ${t('admin.notes.kept', { kept: fmt(res.retention?.kept ?? 1, 0), removed: fmt(res.retention?.removed ?? 0, 0) })}` : t('admin.notes.notCopied')),
+    };
     const vaultOp = async (id, url, label) => {
       const out = document.getElementById('adm-vault-result');
       try {
         const res = await api(url, { method: 'POST', body: '{}' });
-        out.innerHTML = `<strong>${label}</strong> — <code>${esc(JSON.stringify(res).slice(0, 400))}</code>`;
+        out.innerHTML = `<strong>${label}</strong> — ${vaultWords[id](res)}`;
       } catch (err) {
         out.innerHTML = `<span class="t-down">${label} : ${esc(err.message)}</span>`;
       }
