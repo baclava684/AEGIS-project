@@ -56,7 +56,7 @@ export function countWords(text) {
  * Rejette tout rapport < 1200 mots, sans les 9 sections, sans étiquettes épistémiques,
  * sans niveaux d'invalidation, ou contenant des banalités interdites.
  */
-export function validateWeeklyReport(markdown) {
+export function validateWeeklyReport(markdown, { quoted = [] } = {}) {
   const text = String(markdown || '');
   const lower = text.toLowerCase();
   const words = countWords(text);
@@ -79,8 +79,10 @@ export function validateWeeklyReport(markdown) {
     errors.push(`Not enough epistemic tags ([FACT]=${faitsCount}, [ESTIMATE]=${estCount}, [HYPOTHESIS]=${hypCount}; min 3 of each).`);
   }
 
+  // The words of others are quoted, not said: the title of a release about a "risk-free rate" refused the whole report.
+  const said = quoted.reduce((rest, title) => rest.replaceAll(title.toLowerCase(), ' '), lower);
   for (const phrase of BANNED_PLATITUDES) {
-    if (lower.includes(phrase)) {
+    if (said.includes(phrase)) {
       errors.push(`Platitude or banned wording detected: “${phrase}”.`);
     }
   }
@@ -111,17 +113,23 @@ export function getIsoWeek(date = new Date(), timezone = 'Europe/Paris') {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+/** A title written by somebody else, as text in a note: `[[x]]` would be a broken link of the vault, and a tag would be read as HTML by Obsidian. */
+const QUOTED = { '[': '(', ']': ')', '<': '‹', '>': '›', '`': '’' };
+const quotedTitle = (title) => String(title ?? '').replace(/\s+/g, ' ').replace(/[[\]<>`]/g, (sign) => QUOTED[sign]).replace(/%{2,}/g, '%').trim();
+
 /** What the followed companies published through the regulator during the week: at most four releases each, fifteen in all. */
-function releasesOfWeek(db, companies, { weekStart, today }) {
-  const found = new Map(companies.map(({ ticker }) => [ticker, officialReleases(db, ticker, { from: weekStart, to: today, english: true, limit: 4 })]));
+function releasesOfWeek(db, companies, { weekStart, today, knownAt }) {
+  const found = new Map(companies.map(({ ticker }) => [ticker, officialReleases(db, ticker, { from: weekStart, to: today, english: true, knownAt, limit: 4 }).map((release) => ({ ...release, title: quotedTitle(release.title) }))]));
   const lines = [...found].flatMap(([ticker, list]) => list.map((release) => ({ ticker, ...release }))).sort((a, b) => b.date.localeCompare(a.date) || a.ticker.localeCompare(b.ticker)).slice(0, 15)
-    .map(({ date, ticker, title }) => `- ${date} — **${ticker}**: ${title.replace(/\s+/g, ' ')}`);
-  return { of: (ticker) => found.get(ticker) ?? [], text: lines.length ? `[FACT] Official releases of the followed companies, filed with the AMF between ${weekStart} and ${today}:\n${lines.join('\n')}\n\n` : '' };
+    .map(({ date, ticker, title }) => `- ${date} — **${ticker}**: ${title}`);
+  return { of: (ticker) => found.get(ticker) ?? [], titles: [...found.values()].flat().map(({ title }) => title), text: lines.length ? `[FACT] Official releases of the followed companies, filed with the AMF between ${weekStart} and ${today}:\n${lines.join('\n')}\n\n` : '' };
 }
+
+const pressLines = (news, releases) => news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || `- No ${releases.titles.length ? 'other ' : ''}news collected for the period.`;
 
 /** The news of one stock, its own releases first. */
 function newsOf(releases, press) {
-  const said = releases.length ? `Official releases of the week: ${releases.map(({ title, date }) => `“${title.replace(/\s+/g, ' ')}”, on ${date}`).join('; ')} (source: AMF).` : '';
+  const said = releases.length ? `Official releases of the week: ${releases.map(({ title, date }) => `“${title}”, on ${date}`).join('; ')} (source: AMF).` : '';
   const written = press ? `Related recent news: “${press.title}”, on ${press.date}, source ${press.source}.` : '';
   return [said, written].filter(Boolean).join(' ') || 'No news related to this stock has been recorded over the last seven days.';
 }
@@ -142,8 +150,8 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   const openFcs = db.prepare("SELECT * FROM forecasts WHERE status = 'open' AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC").all(nowIso);
   const recos = db.prepare("SELECT * FROM recommendations WHERE status = 'en_cours' AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC").all(nowIso);
   const strategies = listStrategies(db);
-  const news = db.prepare('SELECT * FROM news WHERE date BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 10').all(weekStart, today, nowIso);
-  const releases = releasesOfWeek(db, companies, { weekStart, today });
+  const news = db.prepare('SELECT * FROM news WHERE date BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 10').all(weekStart, today, nowIso).map((n) => ({ ...n, title: quotedTitle(n.title) }));
+  const releases = releasesOfWeek(db, companies, { weekStart, today, knownAt: nowIso });
   // An old figure judged severe would otherwise stay "the latest" for ever.
   const macros = latestMacros(db, nowIso).sort(bySeverity).slice(0, 5);
   const lessons = db.prepare('SELECT * FROM lessons WHERE date BETWEEN ? AND ? ORDER BY date DESC LIMIT 10').all(weekStart, today);
@@ -162,7 +170,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     : unverifiedLegacy ? 'unverified:legacy-derived / weekly-report-engine' : 'weekly-report-engine';
   if (demo) issues.push('Demo dataset present: the data does not necessarily represent the real market');
   if (unverifiedLegacy) issues.push('Uncertain historical provenance: human review required before production use');
-  if (!news.length) issues.push('No news recorded over the last seven days');
+  if (![...news, ...releases.titles].length) issues.push('No news recorded over the last seven days');
   if (scorecard.n_unverified) issues.push(`${scorecard.n_unverified} historical, manual or demo resolution(s) excluded from calibration for lack of reliable provenance`);
 
   const latestQuote = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1');
@@ -248,7 +256,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     return `- **${s.name}**: ${kind}${isDemo ? ' — demo data' : ''}${s.methodology?.selection_unverified_data ? ' — selection provenance to be checked' : ''}; period ${s.period || 'not provided'}; CAGR ${display(s.cagr, ' %')}; volatility ${display(s.volatility, ' %')}; drawdown ${display(s.max_drawdown, ' %')}.`;
   }).join('\n') || '- No strategy recorded.';
   const macroLines = macros.map((m) => `- ${m.indicator}: ${display(Number.isFinite(m.value) ? Number(m.value.toFixed(4)) : m.value, ` ${m.unit || ''}`)}; period ${m.period}; source ${m.source}; internal severity ${m.severity}.`).join('\n') || '- No macro indicator recorded.';
-  const newsLines = news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || '- No news collected for the period.';
+  const newsLines = pressLines(news, releases);
   const decisionTable = decisionRows.map((r) => `| ${table(r.ticker)} | ${table(r.name)} | ${table(displayValue(r.action))} | ${table(r.conviction)} | ${r.p50 === null ? table(null) : `${table(r.p50)} ${table(r.currency)}`} | ${table(r.target_date)} | ${table(r.invalidation)} |`).join('\n') || '| Missing data | No company | — | — | — | — | — |';
   const riskLines = risks.map((r) => `- **${r.ticker}**: ${r.description}; model probability ${r.probability === null ? 'not provided' : `${Number((r.probability * 100).toFixed(1))} %`}; impact ${displayValue(r.impact) || 'not provided'}; invalidation: ${r.invalidation || 'not provided'}.`).join('\n') || '- No structured risk from an active recommendation is recorded.';
   const annex = [
@@ -335,7 +343,7 @@ ${annex}
 The links above use the note identifiers, exposed as Obsidian aliases. They point to the vault records when the vault is synchronized. The transactional database remains the reference for figures; in case of a discrepancy or a broken link, the integrity check must be consulted before any use.
 `;
 
-  const validation = validateWeeklyReport(markdown);
+  const validation = validateWeeklyReport(markdown, { quoted: [...releases.titles, ...news.map((n) => n.title)].filter(Boolean) });
   const status = validation.valid ? (issues.length ? 'incomplet' : 'published') : 'rejected';
   const id = `weekly_report_${iso.replace('-', '_')}`;
   const summary = `Week ${iso}: ${decisionRows.length} companies, Brier ${scorecard.brier_mean ?? 'missing data'}, status ${status}.`;
