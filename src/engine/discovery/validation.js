@@ -127,8 +127,12 @@ export function panelWalkForwardSplits(dataset, {
     if (testStartIndex >= testEndIndex) continue;
     const testDates = (testStartDate ? testPool : dates).slice(testStartIndex, testEndIndex);
     const test = [];
-    const candidates = testDates.flatMap((date) => rowsByDate.get(date) || []);
-    for (const index of candidates) if (!readsBeyond(index)) test.push(index);
+    let candidates = 0;
+    for (const date of testDates) {
+      const rows = rowsByDate.get(date) || []; candidates += rows.length; const kept = rows.filter((index) => !readsBeyond(index));
+      // On the last days, only the stocks that stop soon have no return beyond: they must not be left alone.
+      if (kept.length * 2 > rows.length) test.push(...kept);
+    }
     const testStartGlobal = dateToIndex.get(testDates[0]);
     const gapStart = Math.max(0, testStartGlobal - Math.max(0, embargo));
     const train = [];
@@ -159,7 +163,7 @@ export function panelWalkForwardSplits(dataset, {
       test_start: testDates[0],
       test_end: testDates.at(-1),
       purged,
-      test_purged: candidates.length - test.length,
+      test_purged: candidates - test.length,
       embargoed,
       horizon,
       embargo,
@@ -275,6 +279,8 @@ export function evaluatePredictions(predictions, {
     p_value: icTest.p_value,
     ic_test: icTest.method ?? 'newey_west',
     ic_degrees_of_freedom: icTest.degrees_of_freedom ?? null,
+    // Fewer than four independent returns: nothing can be told, and no candidate can pass.
+    window_too_short: horizon > 1 && !icTest.degrees_of_freedom,
     positive_ic_rate: icValues.length ? icValues.filter((value) => value > 0).length / icValues.length : null,
     regression,
     directional: direction,

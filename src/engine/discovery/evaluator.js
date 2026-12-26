@@ -260,8 +260,9 @@ export class DiscoveryEvaluator {
     const plan = this.resourcePlan(resource);
     if (plan.trainRowCap && trainIndices.length > plan.trainRowCap) trainIndices = trainIndices.slice(-plan.trainRowCap);
     const fitIndices = trainIndices.filter((index) => Number.isFinite(targets[index]));
-    const testIndices = fold.test.filter((index) => Number.isFinite(targets[index]));
-    if (fitIndices.length < 10 || !testIndices.length) throw new RangeError(`Insufficient fold ${foldIndex} (train=${fitIndices.length}, test=${testIndices.length}).`);
+    // A forecast for every row, also when its result will never be known: without one, the portfolio sold a stock some days before its last quote, as if it knew that it would stop.
+    const testIndices = fold.test; const known = testIndices.filter((index) => Number.isFinite(targets[index])).length;
+    if (fitIndices.length < 10 || !known) throw new RangeError(`Insufficient fold ${foldIndex} (train=${fitIndices.length}, test=${known}).`);
     const XTrain = fitIndices.map((index) => X[index]);
     const yTrain = fitIndices.map((index) => targets[index]);
     const XTest = testIndices.map((index) => X[index]);
@@ -281,7 +282,7 @@ export class DiscoveryEvaluator {
       date: this.dataset.rows[index].date,
       date_index: this.dataset.rows[index].date_index,
       symbol: this.dataset.rows[index].symbol,
-      actual: targets[index],
+      actual: targets[index] ?? null,
       predicted: predicted[position],
       fold: fold.fold,
     }));
@@ -295,7 +296,7 @@ export class DiscoveryEvaluator {
       rejected_features: selected.rejected,
       fdr: selected.fdr,
       train_rows: fitIndices.length,
-      test_rows: testIndices.length,
+      test_rows: known,
       train_dates: fold.train_dates,
       test_dates: fold.test_dates,
       purged: fold.purged,
@@ -337,7 +338,9 @@ export class DiscoveryEvaluator {
     }
     const portfolio = { ...this.portfolioConfig, ...candidate.portfolio };
     const longOnly = isLongOnly(portfolio);
+    const bars = this.barsOn(symbols, dates);
     const targetWeights = scoresToTargetWeights(scores, dates, {
+      isAbsent: (symbol, index) => bars.get(symbol)[index].stale === true,
       mode: portfolio.mode || 'top_k',
       topK: portfolio.topK || 5,
       topFraction: portfolio.topFraction || 0.2,
@@ -349,7 +352,7 @@ export class DiscoveryEvaluator {
     });
     const costs = { ...this.costConfig };
     const result = runBacktest({
-      barsBySymbol: this.barsOn(symbols, dates),
+      barsBySymbol: bars,
       targetWeights,
       initialCapital: costs.initialCapital ?? 100000,
       executionLag: costs.executionLag ?? 1,

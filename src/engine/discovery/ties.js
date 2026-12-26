@@ -29,7 +29,10 @@ export function sharedPlaces(scores, places) {
  * @returns {{ best: number, worst: number, chosen: T[] }} `chosen`: rows that count among the best
  */
 export function extremes(rows, count, score, value) {
-  const ranked = rows.slice().sort((a, b) => score(b) - score(a)); const reversed = ranked.slice().reverse();
+  const ranked = rows.slice().sort((a, b) => score(b) - score(a));
+  // Worked out twice, the same mean differs in its last digit, and a ratio made of rounding came out of it.
+  if (ranked.length && score(ranked[0]) === score(ranked[ranked.length - 1])) { const mean = ranked.reduce((sum, row) => sum + value(row), 0) / ranked.length; return { best: mean, worst: mean, chosen: ranked }; }
+  const reversed = ranked.slice().reverse();
   const top = sharedPlaces(ranked.map(score), count); const bottom = sharedPlaces(reversed.map(score), count);
   const average = (/** @type {T[]} */ list, /** @type {number[]} */ parts) => list.reduce((sum, row, i) => sum + parts[i] * value(row), 0) / parts.reduce((sum, part) => sum + part, 0);
   return { best: average(ranked, top), worst: average(reversed, bottom), chosen: ranked.filter((_, i) => top[i] > 0) };

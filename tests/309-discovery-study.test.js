@@ -103,3 +103,33 @@ test('The days that an expression needs: windows inside one another add up, two 
   const x = (name) => ({ type: 'feature', name }); const definitions = { a: { lookback_observations: 20 }, b: { lookback_observations: 5 } }; const z = { op: 'rolling_zscore', arg: x('a'), window: 63 }; const l = { op: 'lag', arg: x('b'), window: 10 };
   const needs = (expression) => describeExpression(expression, definitions).lookback_observations; assert.deepEqual([needs(z), needs(l), needs({ op: 'mul', left: z, right: l }), needs({ op: 'lag', arg: z, window: 10 }), needs(x('a')), needs(x('unknown'))], [82, 15, 82, 92, 20, 0]);
 });
+
+/** Found by the review of the corrections above: the days shared by all the stocks were hiding these. */
+test('Nothing announces that a stock will stop: it is held until its last quote, and its fall is counted', () => {
+  const dates = days(120); const dataset = { dates, featureIds: [], rows: [] }; const bars = new Map();
+  for (const [symbol, n] of [['A', 120], ['B', 120], ['X', 90]]) { bars.set(symbol, []); let close = 100; for (let i = 0; i < n; i += 1) { if (symbol === 'X' && i >= 84) close *= 0.8; bars.get(symbol).push(bar(dates[i], close)); dataset.rows.push({ date: dates[i], date_index: i, symbol, features: {}, labels: { h10: i + 11 < n ? { end_date: dates[i + 11], value: 0 } : null } }); } }
+  const evaluator = new DiscoveryEvaluator({ dataset, barsBySymbol: bars, registry: null, costConfig: NO_COST }); const at = (from, to) => dataset.rows.map((row, i) => (row.date_index >= from && row.date_index < to ? i : -1)).filter((i) => i >= 0);
+  const { predictions, test_rows: known } = evaluator.fitPredict({ candidate: { model: { type: 'mean' }, featureSelection: { enabled: false }, seed: 1 }, fold: { fold: 0, train: at(0, 40), test: at(50, 120), train_dates: [], test_dates: [] }, foldIndex: 0, featureIds: [], horizon: 10, field: 'value', resource: 1 });
+  assert.equal(predictions.filter((row) => row.symbol === 'X').at(-1).date, dates[89]); assert.ok(known < predictions.length); assert.equal(evaluatePredictions(predictions, { horizon: 10 }).n, known, 'the measures only take the known results');
+  const { result } = evaluator.portfolioFromPredictions(predictions, { portfolio: { mode: 'top_k', topK: 3, maxWeight: 1 } }); assert.ok(result.daily.at(-1).positions.X > 0); near(result.metrics.total_return_pct, ((1 - 0.2 / 3) ** 6 - 1) * 100, 1e-6); // a third of it, put back to a third every day
+});
+
+test('On the last days kept away from the holdout, the stocks that stop soon are not left alone', () => {
+  const dates = days(200); const rows = dates.flatMap((date, i) => ['A', 'B', 'C', 'STOP'].map((symbol) => { const end = symbol === 'STOP' ? 158 : 200; return i < end ? { date, date_index: i, symbol, labels: { h5: i + 6 < end ? { end_date: dates[i + 6], value: 0 } : null } } : null; })).filter(Boolean);
+  const last = panelWalkForwardSplits({ dates, rows }, { folds: 3, horizon: 5, minTrainDates: 10, holdoutStart: dates[160] }).at(-1); const byDay = Map.groupBy(last.test, (i) => rows[i].date); assert.ok([...byDay.values()].every((list) => list.length === 4)); assert.equal([...byDay.keys()].at(-1), dates[153]);
+});
+
+test('A stock held and not quoted for one day is neither sold nor bought back', () => {
+  const dates = days(40); const symbols = ['A', 'B', 'C']; const bars = new Map(symbols.map((s) => [s, dates.map((d) => bar(d, 10)).filter((_, i) => s !== 'C' || i % 10 !== 5)]));
+  const evaluator = new DiscoveryEvaluator({ dataset: { dates, rows: [], featureIds: [] }, barsBySymbol: bars, registry: null, costConfig: NO_COST }); const forecasts = [...bars].flatMap(([symbol, list]) => list.map(({ date }) => ({ date, symbol, predicted: symbol === 'A' ? 0 : 1 })));
+  const { result } = evaluator.portfolioFromPredictions(forecasts, { portfolio: { mode: 'top_k', topK: 2, maxWeight: 0.5 } }); assert.deepEqual(result.trades.map((t) => [t.symbol, t.side, t.date]), [['B', 'buy', dates[1]], ['C', 'buy', dates[1]]]); near(result.metrics.turnover, 0.5);
+});
+
+test('A window too short says so; ratios of the trials are all on the same scale; a lost file is worked out again', async (t) => {
+  const rows = (n) => Array.from({ length: n }, (_, d) => [0, 1, 2, 3, 4].map((k) => ({ date: day(d), date_index: d, symbol: `S${k}`, fold: 0, predicted: k, actual: k + ((d * 7 + k * 3) % 5) }))).flat();
+  assert.equal(evaluatePredictions(rows(30), { horizon: 10 }).window_too_short, true); assert.equal(evaluatePredictions(rows(41), { horizon: 10 }).window_too_short, false); assert.equal(evaluatePredictions(rows(5), { horizon: 1 }).window_too_short, false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-lost-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); const bars = makeBars({ symbols: ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'], days: 320, seed: 31, predictive: true });
+  const config = { datasetName: 'lost', seed: 1031, holdout: { fraction: 0.2, minDates: 40 }, search: { budget: 6, folds: 2, minTrainDates: 60, minResource: 1, maxResource: 2, reductionFactor: 2, modelTypes: ['mean', 'ridge'] }, validation: { folds: 2, minTrainDates: 60, maxCandidates: 2 }, artifactsDir: path.join(dir, 'a') };
+  const study = async () => { const engine = new DiscoveryEngine({ dbPath: path.join(dir, 'r.db'), config }); const { summary } = await engine.run({ bars }); const { dailyTrialSharpes } = engine.searchTrialStatistics(summary.dataset_id); engine.close?.(); return [summary.independent_validation.evaluations.map((e) => e.decision), dailyTrialSharpes]; };
+  const [first, ratios] = await study(); assert.ok(first.includes('validated')); assert.ok(ratios.length && ratios.every((ratio) => Math.abs(ratio) < 2), 'one day at a time, not one year'); fs.rmSync(config.artifactsDir, { recursive: true }); const [again] = await study(); assert.deepEqual(again, first);
+});
