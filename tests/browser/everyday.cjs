@@ -75,6 +75,12 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     await page.unroute(/\/api\/v1\/paper$/); await page.unroute(/\/api\/v1\/regime$/);
     console.log('ok - the portfolio is compared with the market over the same days');
 
+    // Names and money on the risk page, and the import of political transactions for the administrator who is signed in here.
+    await open('/risque'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /1-day loss[^≈]*≈ [\d,]+ EUR/i); assert.match(shown, /Gross exposure\s+[\d.]+ \/ \d+ %/);
+    const riskNames = Object.values((await (await context.request.get(`${base}/api/v1/risk`)).json()).names).filter(Boolean); assert.ok(riskNames.length && riskNames.every((name) => shown.includes(name)), riskNames.join());
+    await open('/politique'); await page.locator('summary', { hasText: 'Import American transactions' }).click(); assert.ok(await page.locator('#political-json').isVisible());
+    console.log('ok - the risk page names its stocks and says the loss in money');
+
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
     const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).';
     const reader2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce' }); await reader2.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); const stockPage = await reader2.newPage(); await stockPage.route(/\/api\/v1\/companies\/AIR\.PA$/, one((data) => { Object.assign(data, { day_change_pct: 1.25, week_change_pct: -3 }); data.recommendations[0].arguments_json = JSON.stringify([{ tag: 'HYPOTHÈSE', text: state }]); }));

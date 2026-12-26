@@ -350,6 +350,7 @@ const ROWS = [
   ['sim.market', 'Panier de référence, même départ', 'Basket of reference, same start'],
   ['sim.marketReturn', 'panier de référence : {change}', 'basket of reference: {change}'],
   ['sim.marketNote', 'Le panier réunit les {n} titres les plus échangés aujourd’hui, à parts égales, sans frais ni dividendes : les choisir après coup le flatte un peu. Il est toujours investi en entier ; ce portefeuille l’est à {invested}.', 'The basket holds the {n} stocks most traded today, in equal parts, without costs or dividends: choosing them afterwards flatters it a little. It is always fully invested; this portfolio is at {invested}.'],
+  ['political.off', 'Aucune déclaration : la collecte est coupée au départ. Pour l’activer, écrivez ENABLE_POLITICAL_FETCH=true dans le fichier .env, puis relancez AEGIS.', 'No disclosure: collection is off to begin with. To turn it on, write ENABLE_POLITICAL_FETCH=true in the .env file, then restart AEGIS.'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 

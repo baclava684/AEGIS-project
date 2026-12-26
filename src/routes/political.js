@@ -14,7 +14,8 @@ export async function handle(c) {
     const country = urlObj.searchParams.get('country');
     const kind = urlObj.searchParams.get('kind');
     if ((country && !['FR', 'US'].includes(country)) || (kind && !['document','transaction'].includes(kind))) return sendJson(res, 400, { error: 'Invalid country or kind.' });
-    return sendJson(res, 200, listPolitical(db, { limit, offset, country, kind, ticker: urlObj.searchParams.get('ticker'), personId: urlObj.searchParams.get('person_id'), search: (urlObj.searchParams.get('search') || '').slice(0,150) }));
+    const list = listPolitical(db, { limit, offset, country, kind, ticker: urlObj.searchParams.get('ticker'), personId: urlObj.searchParams.get('person_id'), search: (urlObj.searchParams.get('search') || '').slice(0,150) });
+    return sendJson(res, 200, { ...list, meta: { ...list.meta, collected: Boolean(config.enablePoliticalFetch) } });
   }
   const politicalTicker = pathname.match(/^\/api\/v1\/political\/ticker\/([^/]+)$/);
   const politicalPerson = pathname.match(/^\/api\/v1\/political\/person\/([^/]+)$/);

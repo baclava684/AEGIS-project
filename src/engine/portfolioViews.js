@@ -35,6 +35,7 @@ export function riskReport(db, { now = new Date() } = {}) {
     mode: 'simulation', as_of: asOf,
     policy: { version, values: policy, reason, created, fallback, bounds: Object.fromEntries(Object.entries(POLICY_FIELDS).map(([k, [def, min, max]]) => [k, { default: def, min, max }])) },
     protection: report?.protection ?? null, drawdown_pct: report?.drawdown_pct ?? null, exposure: report?.exposure ?? null,
+    equity: report?.equity ?? null, currency: report?.currency ?? null, names: Object.fromEntries((report?.positions ?? []).map((p) => [p.ticker, p.name])),
     stress: pf ? stressPortfolio(db, portfolioView(db, pf, { now }), { asOf, policy }) : null,
     correlation: { scope: held.length >= 2 ? 'portfolio' : 'watchlist', ...correlationMatrix(db, held.length >= 2 ? held : defaultTickers(db), { asOf }) },
     events: db.prepare('SELECT seq, kind, detail, at FROM risk_events ORDER BY seq DESC LIMIT 50').all(),
