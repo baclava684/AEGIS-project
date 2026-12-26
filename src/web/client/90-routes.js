@@ -23,6 +23,7 @@
     [/^\/strategies$/, renderStrategies],
     [/^\/calendrier$/, renderCalendar],
     [/^\/recherche$/, () => renderResearch()],
+    [/^\/recherche\/([^/]+)$/, (m) => renderResearch(0, decodeURIComponent(m[1]))],
     [/^\/politique$/, () => renderPolitical()],
     [/^\/politique\/person\/(.+)$/, (m) => renderPolitical({ person_id: decodeURIComponent(m[1]) })],
     [/^\/insider\/([^/]+)$/, (m) => renderInsider({ ticker: decodeURIComponent(m[1]) })],

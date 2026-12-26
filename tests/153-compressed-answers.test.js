@@ -50,7 +50,7 @@ test('an ETag is compared as the standard says', () => {
 });
 
 test('the page and its program are compressed, without changing a byte of the content', async () => {
-  for (const url of ['/app.js', '/openapi.yaml', '/aegis.html', '/csv-core.js', '/api/v1/strategies']) {
+  for (const url of ['/app.js', '/texts.js', '/openapi.yaml', '/aegis.html', '/csv-core.js', '/api/v1/strategies']) {
     const identity = await get(url);
     assert.equal(identity.headers['content-encoding'], undefined, url);
     for (const encoding of ['br', 'gzip']) {
@@ -67,7 +67,8 @@ test('the page and its program are compressed, without changing a byte of the co
   const page = await get('/', { 'Accept-Encoding': 'br' });
   assert.ok(plain(page).includes(`<script nonce="${nonceOf(page)}" src="/app.js" defer>`));
   const app = await get('/app.js', { 'Accept-Encoding': 'br' });
-  assert.ok(page.raw.length + app.raw.length < 200 * 1024, `first visit: ${page.raw.length + app.raw.length} bytes`);
+  const texts = await get('/texts.js', { 'Accept-Encoding': 'br' }); const visit = page.raw.length + texts.raw.length + app.raw.length;
+  assert.ok(visit < 200 * 1024, `first visit: ${visit} bytes`); assert.ok(page.raw.length < 16 * 1024, `each address opened afterwards: ${page.raw.length} bytes`);
 });
 
 test('what gains nothing is sent as it is: small answers, pictures, fonts, sessions', async () => {
@@ -80,7 +81,7 @@ test('what gains nothing is sent as it is: small answers, pictures, fonts, sessi
 });
 
 test('a page that did not change answers 304, whatever the encoding', async () => {
-  for (const url of ['/', '/app.js', '/openapi.yaml', '/aegis.html', '/api/v1/strategies']) {
+  for (const url of ['/', '/app.js', '/texts.js', '/openapi.yaml', '/aegis.html', '/api/v1/strategies']) {
     const first = await get(url, { 'Accept-Encoding': 'br' });
     assert.match(first.headers.etag, /^W\/"[\w-]{20,}"$/, url);
     assert.equal((await get(url)).headers.etag, first.headers.etag, `${url}: the same content has the same ETag`);

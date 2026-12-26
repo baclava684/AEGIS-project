@@ -15,7 +15,7 @@
   } catch {
     config = {};
   }
-  const I18N = config.translations || {};
+  const I18N = globalThis.AEGIS_TEXTS || {}; // from /texts.js, loaded just before
   const normalizeLocale = (value) => {
     const raw = String(value || '').trim().toLowerCase().replace('_', '-');
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
@@ -2167,52 +2167,94 @@
     document.getElementById('calendar-all')?.addEventListener('click', () => renderCalendar({ all: true }));
   }
 
-  // ===== src/web/client/35-research-data.js =====
-  async function renderResearch(offset = 0) {
-    let result;
-    try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
-    catch (err) {
-      if (![401,403].includes(err.status)) throw err;
-      root.innerHTML = authGate(t('research.lockedTitle'), t('research.lockedBody'));
-      return;
-    }
-    root.innerHTML = `<section style="display:grid;gap:20px;">
-      <h1>${t('research.title')}</h1><p>${t('research.intro')}</p>
-      <form id="research-run" class="c-card"><h2>${t('research.hypothesisTitle')}</h2>
-        <label class="c-field">${t('research.symbol')} <input name="ticker" required maxlength="32"></label>
-        <label class="c-field">${t('research.hypothesis')} <textarea name="hypothesis" maxlength="500" rows="3" required></textarea></label>
-        <label class="c-field">${t('research.horizon')} <input name="horizon" type="number" min="1" max="252" value="5" required></label>
-        <label class="c-field">${t('research.candidateBudget')} <input name="candidate_limit" type="number" min="1" max="250" value="32" required></label>
-        <label class="c-field">${t('research.costsBps')} <input name="costs_bps" type="number" min="0" max="500" value="10" required></label>
-        <p>${t('research.guardrails')}</p>
-        <button type="submit" class="c-btn">${t('research.launch')}</button><p id="research-run-status" role="status"></p>
-      </form>
-      <h2>${t('research.registry', { n: result.pagination.total })}</h2>
-      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('research.colTitle')}</th><th>${t('research.colHypothesis')}</th><th>${t('research.colState')}</th><th>${t('research.colCreated')}</th><th>${t('research.colDetails')}</th></tr></thead><tbody>${result.experiments.map((r) => `<tr><td>${esc(r.ticker)}</td><td>${esc(storedSentence(r.hypothesis))}</td><td>${storedLabel(r.status)}<br>${storedLabel(r.final_decision)}</td><td>${dateTimeFr(r.created_at) || t('common.missing')}</td><td><button class="c-btn" type="button" data-research-detail="${esc(r.id)}">${t('research.inspect')}</button></td></tr>`).join('') || `<tr><td colspan="5">${t('research.empty')}</td></tr>`}</tbody></table></div>
-      <div style="display:flex;gap:12px;"><button class="c-btn" id="research-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="research-next" ${!result.pagination.has_more ? 'disabled' : ''}>${t('common.next')}</button></div>
-      <section class="c-card" id="research-detail" aria-live="polite"><h2>${t('research.protocol')}</h2><p>${t('research.selectHint')}</p></section>
-    </section>`;
-    const detail = async (id) => {
-      const data = await api(`/api/v1/admin/research/experiments/${encodeURIComponent(id)}?limit=100`);
-      document.getElementById('research-detail').innerHTML = `<h2>${t('research.protocol')}</h2><p>${t('research.candidates', { n: data.candidate_pagination.total })}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;">${esc(JSON.stringify(data,null,2))}</pre>`;
-    };
-    document.querySelectorAll('[data-research-detail]').forEach((button) => button.addEventListener('click', () => detail(button.dataset.researchDetail).catch((err) => notify(err.message))));
-    document.getElementById('research-prev').addEventListener('click', () => renderResearch(Math.max(0,offset-25)).catch((err) => notify(err.message)));
-    document.getElementById('research-next').addEventListener('click', () => renderResearch(offset+25).catch((err) => notify(err.message)));
-    document.getElementById('research-run').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget), status = document.getElementById('research-run-status');
-      const button = event.currentTarget.querySelector('button[type="submit"]');
-      button.disabled = true; status.textContent = t('research.running');
-      try {
-        const result = await api('/api/v1/admin/research/run', { method:'POST', body: JSON.stringify({ ticker:String(form.get('ticker')).trim().toUpperCase(), hypothesis:String(form.get('hypothesis')), horizon:Number(form.get('horizon')), candidate_limit:Number(form.get('candidate_limit')), costs_bps:Number(form.get('costs_bps')), allow_unverified:false }) });
-        status.textContent = t('research.saved');
-        if (result.experiment?.id) await detail(result.experiment.id);
-      } catch (err) { status.textContent = err.message; }
-      finally { button.disabled = false; }
-    });
+  // ===== src/web/client/34-laboratory.js =====
+  const LAB_PAGE = 25;
+  let labTyped = null; // what was typed stays in the form after a run
+  const signalName = (expression) => {
+    const indicator = (id) => { const [, name, days] = /^([a-z_]+?)_(\d+)d$/.exec(id) || [null, id, '']; const label = t(`lab.signal.${name}`, { n: days }); return label.startsWith('lab.signal.') ? esc(id) : label; };
+    const alone = /^f\("([a-z0-9_]+)"\)$/.exec(expression || ''); return alone ? indicator(alone[1]) : `<code class="t-mono">${esc(String(expression || '').replace(/f\("([a-z0-9_]+)"\)/g, '$1'))}</code>`;
+  };
+  const labPct = (v, d = 2) => signed(num(v) === null ? null : v * 100, d, ' %');
+  const labTone = { human_review_required: 'up', no_candidate_passed: 'missing', rejected_data_quality: 'warn', failed: 'down' };
+  const labDecision = (decision) => (labTone[decision] ? t(`lab.decision.${decision}`) : storedLabel(decision));
+  const labState = (e) => `<span class="c-chip c-chip--${labTone[e.final_decision] || 'missing'}">${labDecision(e.final_decision ?? e.status)}</span>`;
+
+  function labVerdict(e, finalists, kept, tried) {
+    if (e.final_decision === 'failed') return `${t('lab.verdict.failed')} ${esc(storedSentence(e.error_message || ''))}`;
+    if (e.final_decision === 'rejected_data_quality') return t('lab.verdict.data', { n: fmt(e.hyperparameters?.prices_needed ?? 60 * (e.hyperparameters?.horizon ?? 5) + 1, 0) });
+    return kept.length ? t('lab.verdict.kept', { tried: fmt(tried, 0), finalists: fmt(finalists.length, 0), n: fmt(kept.length, 0) }) : t('lab.verdict.none', { tried: fmt(tried, 0), finalists: fmt(finalists.length, 0) });
   }
 
+  function labFinalists(finalists, reference) {
+    const row = (name, dev, test, missing) => `<tr><th scope="row">${name}</th><td class="is-num">${dev ? labPct(dev.net_mean_return) : t('common.dash')}</td><td class="is-num">${labPct(test?.net_mean_return)}</td><td class="is-num">${val(num(test?.hit_rate) === null ? null : test.hit_rate * 100, 0, ' %')}</td><td class="is-num">${val(test?.annualized_net_sharpe)}</td><td>${missing}</td></tr>`;
+    const reasons = (c) => { const list = c.statistical_results?.rejection_reasons; if (c.decision === 'candidate_for_human_review') return `<span class="c-chip c-chip--up">${t('lab.keptChip')}</span>`; return list?.length ? `<ul style="margin:0;padding-left:16px;font-size:12.5px;">${list.map((r) => `<li>${t(`lab.reason.${r}`)}</li>`).join('')}</ul>` : `<span class="t-micro">${t('lab.reason.unknown')}</span>`; };
+    const known = [['buyAndHold', null, reference.buy_and_hold], ['momentum', reference.simple_momentum?.development?.metrics, reference.simple_momentum?.locked_out_of_sample?.metrics]].filter(([, , test]) => num(test?.net_mean_return) !== null);
+    return `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('lab.finalists')}"><table class="c-table"><thead><tr><th scope="col">${t('lab.colSignal')}</th><th scope="col" class="is-num">${t('lab.colDev')}</th><th scope="col" class="is-num">${t('lab.colTest')}</th><th scope="col" class="is-num">${t('lab.colHit')}</th><th scope="col" class="is-num">${t('lab.colSharpe')}</th><th scope="col">${t('lab.colMissing')}</th></tr></thead><tbody>
+      ${finalists.map((c) => row(signalName(c.definition?.canonical_expression), c.development?.development?.metrics, c.out_of_sample?.metrics, reasons(c))).join('')}
+      ${known.map(([key, dev, test]) => row(t(`lab.reference.${key}`), dev, test, `<span class="t-micro">${t('lab.referenceNote')}</span>`)).join('')}</tbody></table></div>`;
+  }
+
+  function labBest(best) {
+    const regimes = Object.entries(best.out_of_sample?.regime_metrics || {}).filter(([name]) => /^tendance_(positive|negative)\+volatilite_(haute|basse)$/.test(name)); const costs = Object.values(best.out_of_sample?.cost_sensitivity || {}).filter((c) => num(c.net_mean_return) !== null);
+    const line = (name, m) => `<tr><th scope="row">${name}</th><td class="is-num">${fmt(m.n, 0)}</td><td class="is-num">${labPct(m.net_mean_return)}</td></tr>`; const table = (label, first, rows) => `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${label}"><table class="c-table"><thead><tr><th scope="col">${first}</th><th scope="col" class="is-num">${t('lab.colPeriods')}</th><th scope="col" class="is-num">${t('lab.colTest')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div class="c-grid-2">${regimes.length ? `<div class="l-stack" style="gap:8px;"><h3>${t('lab.byRegime')}</h3>${table(t('lab.byRegime'), t('lab.colRegime'), regimes.map(([name, m]) => { const [trend, volatility] = name.split('+'); return line(`${t(`lab.regime.${trend}`)}, ${t(`lab.regime.${volatility}`)}`, m); }).join(''))}</div>` : ''}
+      ${costs.length ? `<div class="l-stack" style="gap:8px;"><h3>${t('lab.byCosts')}</h3>${table(t('lab.byCosts'), t('lab.colCosts'), costs.map((c) => line(t('lab.costs', { n: fmt(c.costs_bps, 0) }), c)).join(''))}</div>` : ''}</div>`;
+  }
+
+  const labRank = (a, b) => (a.statistical_results?.rejection_reasons?.length ?? 99) - (b.statistical_results?.rejection_reasons?.length ?? 99) || (num(b.out_of_sample.metrics.annualized_net_sharpe) ?? -99) - (num(a.out_of_sample.metrics.annualized_net_sharpe) ?? -99);
+
+  function labResult(data) {
+    const e = data.experiment; const finalists = data.candidates.filter((c) => c.out_of_sample?.metrics).sort(labRank); const kept = finalists.filter((c) => c.decision === 'candidate_for_human_review'); const [best] = finalists; const stats = e.statistical_results || {}; const setup = e.hyperparameters || {};
+    const left = {}; for (const c of data.candidates) if (!finalists.includes(c)) left[c.decision] = (left[c.decision] || 0) + 1; const pbo = num(stats.pbo?.pbo); const period = (p) => (p?.date_start ? `${dateFr(p.date_start)} – ${dateFr(p.date_end)}` : missingTag());
+    return panel(`${esc(e.ticker)} — ${t('lab.result')}`, `<div class="l-stack" style="gap:16px;">
+      <blockquote style="margin:0;padding-left:12px;border-left:2px solid var(--line-base);">${esc(storedSentence(e.hypothesis || ''))}</blockquote>
+      <p><strong>${labVerdict(e, finalists, kept, data.candidate_pagination.total)}</strong></p>
+      ${best ? `${strip([
+        { k: t('lab.dev'), v: period(best.development?.development), n: t('lab.devNote'), text: true }, { k: t('lab.test'), v: period(best.out_of_sample), n: t('lab.testNote'), text: true },
+        { k: t('lab.horizon'), v: t('lab.sessions', { n: fmt(setup.horizon ?? 0, 0) }), n: t('lab.costs', { n: fmt(setup.costs_bps ?? 0, 0) }), text: true }, { k: t('lab.pbo'), v: pbo === null ? missingTag() : `${fmt(pbo * 100, 0)} %`, n: t('lab.pboNote') }])}
+      <h3>${t('lab.finalists')}</h3>${labFinalists(finalists, e.benchmark_results || {})}
+      ${Object.keys(left).length ? `<p class="t-micro">${t('lab.left')} ${Object.entries(left).map(([code, n]) => `${fmt(n, 0)} ${t(`lab.leftAt.${code}`)}`).join(' · ')}.</p>` : ''}
+      <h3>${t('lab.best')}${t('common.colon')}${signalName(best.definition?.canonical_expression)}</h3>${labBest(best)}` : ''}
+      <p class="t-micro">${t('lab.warning')}</p>
+      <details class="c-details"><summary>${t('lab.technical')}</summary><div class="c-details__body"><dl class="c-kv"><dt>${t('lab.dataUntil')}</dt><dd>${dateFr(e.data_cutoff) || missingTag()}</dd><dt>${t('lab.engine')}</dt><dd class="t-mono">${esc(e.reproducibility?.code_version || t('common.dash'))}</dd><dt>${t('lab.seed')}</dt><dd class="t-mono">${esc(e.reproducibility?.seed ?? t('common.dash'))}</dd><dt>${t('lab.fingerprint')}</dt><dd class="t-mono" style="word-break:break-all;">${esc(e.dataset_version || t('common.dash'))}</dd></dl></div></details>
+      <div><a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/admin/research/experiments/${encodeURIComponent(e.id)}?limit=100" download="aegis-${esc(e.ticker)}-${esc(e.id)}.json">${t('lab.download')}</a></div></div>`, { tag: labState(e), attrs: 'id="research-detail" tabindex="-1"' });
+  }
+
+  async function renderResearch(offset = 0, opened = null) {
+    let list; let data;
+    try { [list, data] = await Promise.all([api(`/api/v1/admin/research/experiments?limit=${LAB_PAGE}&offset=${offset}`), opened && api(`/api/v1/admin/research/experiments/${encodeURIComponent(opened)}?limit=100`)]); }
+    catch (err) {
+      if (![401, 403].includes(err.status)) throw err;
+      root.innerHTML = authGate(t('research.lockedTitle'), t('research.lockedBody')); return;
+    }
+    const again = drawAgain(renderResearch); const field = (name, label, attrs, note = '') => `<div class="c-field"><label for="lab-${name}">${label}</label><input id="lab-${name}" name="${name}" ${attrs} required>${note ? `<span class="t-micro">${note}</span>` : ''}</div>`;
+    root.innerHTML = `<div class="l-stack">
+      ${pageHeader(t('lab.kicker'), t('research.title'), `<a href="/modeles" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.models')}</a>`)}
+      <p>${t('research.intro')}</p>
+      <form id="research-run" class="c-card"><h2>${t('research.hypothesisTitle')}</h2>
+        <div class="c-grid-2">${field('ticker', t('research.symbol'), 'maxlength="32" placeholder="AIR.PA"')}${field('horizon', t('research.horizon'), 'type="number" min="1" max="252" value="5"', t('lab.horizonHelp'))}</div>
+        <div class="c-field"><label for="lab-hypothesis">${t('research.hypothesis')}</label><textarea id="lab-hypothesis" name="hypothesis" maxlength="500" rows="2" required placeholder="${t('lab.hypothesisExample')}"></textarea></div>
+        <div class="c-grid-2">${field('candidate_limit', t('research.candidateBudget'), 'type="number" min="10" max="250" value="32"', t('lab.budgetHelp'))}${field('costs_bps', t('research.costsBps'), 'type="number" min="0" max="500" value="10"', t('lab.costsHelp'))}</div>
+        <p class="t-micro">${t('research.guardrails')}</p>
+        <div><button type="submit" class="c-btn c-btn--primary">${t('research.launch')}</button></div><p id="research-run-status" role="status"></p>
+      </form>
+      ${data ? labResult(data) : ''}
+      ${panel(t('research.registry', { n: fmt(list.pagination.total, 0) }), list.experiments.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('research.registry', { n: fmt(list.pagination.total, 0) })}"><table class="c-table"><thead><tr><th scope="col">${t('research.colTitle')}</th><th scope="col">${t('research.colHypothesis')}</th><th scope="col">${t('research.colState')}</th><th scope="col">${t('research.colCreated')}</th><th scope="col">${t('research.colDetails')}</th></tr></thead><tbody>${list.experiments.map((e) => `<tr><td class="t-mono">${esc(e.ticker)}</td><td>${esc(storedSentence(e.hypothesis))}</td><td>${labState(e)}</td><td class="t-num">${dateTimeFr(e.created_at)}</td><td><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-research-detail="${esc(e.id)}" aria-label="${t('research.inspect')} — ${esc(e.ticker)}, ${esc(dateTimeFr(e.created_at))}"${e.id === opened ? ' aria-current="true"' : ''}>${t('research.inspect')}</button></td></tr>`).join('')}</tbody></table></div>
+        ${list.pagination.total > LAB_PAGE ? `<div style="display:flex;gap:12px;padding:12px;"><button type="button" class="c-btn" id="research-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button type="button" class="c-btn" id="research-next" ${list.pagination.has_more ? '' : 'disabled'}>${t('common.next')}</button></div>` : ''}` : emptyState(t('research.empty'), t('lab.emptyHint')), { flush: list.experiments.length > 0 })}
+    </div>`;
+    const go = (to, id = null) => again(to, id).then(() => { const shown = id && document.getElementById('research-detail'); shown?.scrollIntoView({ block: 'start' }); shown?.focus({ preventScroll: true }); }).catch((err) => notify(err.message, 'error'));
+    root.querySelectorAll('[data-research-detail]').forEach((button) => button.addEventListener('click', () => go(offset, button.dataset.researchDetail)));
+    document.getElementById('research-prev')?.addEventListener('click', () => go(Math.max(0, offset - LAB_PAGE))); document.getElementById('research-next')?.addEventListener('click', () => go(offset + LAB_PAGE));
+    const form = document.getElementById('research-run'); for (const [name, value] of Object.entries(labTyped ?? {})) form.elements[name].value = value;
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault(); const typed = Object.fromEntries(new FormData(form)); labTyped = typed; const status = document.getElementById('research-run-status'); const button = form.querySelector('button[type="submit"]'); button.disabled = true; status.className = ''; status.textContent = t('research.running');
+      try {
+        const result = await api('/api/v1/admin/research/run', { method: 'POST', body: JSON.stringify({ ticker: typed.ticker.trim().toUpperCase(), hypothesis: typed.hypothesis, horizon: Number(typed.horizon), candidate_limit: Number(typed.candidate_limit), costs_bps: Number(typed.costs_bps) }) });
+        notify(t('research.saved'), 'ok'); await go(0, result.experiment?.id ?? null);
+      } catch (err) { status.className = 't-down'; status.textContent = err.message; button.disabled = false; }
+    });
+  }
+  // ===== src/web/client/35-research-data.js =====
   const intelligenceSource = (url) => externalLink(url, t('common.sourceLink'), { http: true, otherwise: t('common.missing') });
 
   async function renderPolitical(filters = {}, offset = 0) {
@@ -2544,14 +2586,20 @@
     const conv = currentId ? (await api(`/api/v1/assistant/conversations/${encodeURIComponent(currentId)}`)).conversation : null;
     if (view !== assistantView) return;
     const actionLabel = (a) => (a.kind === 'save_strategy'
-      ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: esc(a.payload.horizon), dd: fmt(a.payload.max_drawdown_pct, 0) })
+      ? t('assistant.action.save', { risk: storedLabel(a.payload.risk_level), horizon: t(`assistant.years.${a.payload.horizon}`), dd: fmt(a.payload.max_drawdown_pct, 0) })
       : t('assistant.action.run', { ticker: esc(a.payload.ticker), windows: esc(a.payload.windows.join('/')) }));
     const statusChip = (st) => `<span class="c-chip ${st === 'executed' ? 'c-chip--up' : st === 'failed' ? 'c-chip--down' : st === 'rejected' ? 'c-chip--missing' : 'c-chip--warn'}">${t(`assistant.status.${st}`)}</span>`;
     const resultText = (a) => {
       if (!a.result) return '';
       if (a.result.error) return `<br><span class="t-micro">${esc(storedSentence(a.result.error))}</span>`;
       if (a.kind === 'save_strategy') return `<br><a href="/strategies" data-link>${t('assistant.savedAs', { slug: esc(a.result.strategy_slug) })}</a>`;
-      return `<br><span class="t-micro">${t('assistant.experimentResult', { id: esc(a.result.experiment_id), decision: esc(a.result.decision), n: a.result.candidates_generated })}</span> <a href="/recherche" data-link>${t('assistant.openLab')}</a>`;
+      return `<br><span class="t-micro">${t('assistant.experimentResult', { id: esc(a.result.experiment_id), decision: labDecision(a.result.decision), n: a.result.candidates_generated })}</span> <a href="/recherche/${encodeURIComponent(a.result.experiment_id)}" data-link>${t('assistant.openLab')}</a>`;
+    };
+    const assistantSays = (m) => {
+      const p = m.structured; if (!p) return m.content; if (p.refusal) return storedSentence(p.refusal);
+      const { tickers, sectors, hypothesis_families: families } = p.understanding; const found = [...tickers, ...sectors.map((sector) => storedText(sector))].join(', '); const conflicts = p.discord_import?.contradictions?.length;
+      return [p.discord_import && t('assistant.said.imported'), found ? t('assistant.said.understood', { found }) : t('assistant.said.nothing'), families.length && t('assistant.said.families', { families: families.map((name) => storedText(name)).join(', ') }),
+        p.actions.length && t('assistant.said.actions', { n: p.actions.length }), p.missing.length && t('assistant.said.missing', { n: p.missing.length }), conflicts && t('assistant.said.conflicts', { n: conflicts })].filter(Boolean).join(' ');
     };
     const structuredCard = (m) => {
       const p = m.structured;
@@ -2559,10 +2607,10 @@
       const actions = conv.actions.filter((a) => a.message_id === m.id);
       return `<div style="display:grid;gap:8px;margin-top:8px;">
         ${p.data_requirements.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('assistant.dataTable')}"><table class="c-table"><thead><tr><th>${t('assistant.colTicker')}</th><th class="is-num">${t('assistant.colQuotes')}</th><th>${t('assistant.colPeriod')}</th><th class="is-num">${t('assistant.colDividends')}</th><th>${t('assistant.colReady')}</th></tr></thead><tbody>
-          ${p.data_requirements.map((d) => `<tr><td>${esc(d.ticker)}</td><td class="is-num">${d.eligible_quotes}${d.excluded_quotes ? `<br><span class="t-micro">${t('assistant.excluded', { n: d.excluded_quotes })}</span>` : ''}</td><td>${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.missing')}</td><td class="is-num">${d.eligible_dividends}</td><td>${d.research_ready ? t('assistant.ready') : t('assistant.notReady')}</td></tr>`).join('')}
+          ${p.data_requirements.map((d) => `<tr><td>${esc(d.ticker)}</td><td class="is-num">${fmt(d.eligible_quotes, 0)}${d.excluded_quotes ? `<br><span class="t-micro">${t('assistant.excluded', { n: fmt(d.excluded_quotes, 0) })}</span>` : ''}</td><td>${d.first_date ? `${dateFr(d.first_date)} → ${dateFr(d.last_date)}` : t('common.missing')}</td><td class="is-num">${d.eligible_dividends}</td><td>${d.research_ready ? t('assistant.ready') : t('assistant.notReady')}</td></tr>`).join('')}
         </tbody></table></div>` : ''}
-        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: storedLabel(p.proposed_configuration.risk_level), horizon: esc(p.proposed_configuration.horizon), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
-        ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${storedLabel(x)}</li>`).join('')}</ul></div>` : ''}
+        <p style="margin:0;font-size:13px;"><strong>${t('assistant.config')}</strong> ${t('assistant.configLine', { risk: storedLabel(p.proposed_configuration.risk_level), horizon: t(`assistant.years.${p.proposed_configuration.horizon}`), dd: fmt(p.proposed_configuration.max_drawdown_pct, 0), sectors: esc(p.proposed_configuration.sectors.join(', ') || '—'), excl: esc(p.proposed_configuration.exclusions.join(', ') || '—') })}</p>
+        ${p.missing.length ? `<div><strong style="font-size:13px;">${t('assistant.missing')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.missing.map((x) => `<li>${esc(storedSentence(x))}</li>`).join('')}</ul></div>` : ''}
         <div><strong style="font-size:13px;">${t('assistant.assumptions')}</strong><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;">${p.assumptions.map((x) => `<li>${storedLabel(x)}</li>`).join('')}</ul></div>
         ${actions.length ? `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:6px;">${actions.map((a) => `<li style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;border:1px solid var(--line-base);border-radius:6px;padding:8px;">
           <span style="font-size:13px;">${actionLabel(a)} ${statusChip(a.status)}${resultText(a)}</span>
@@ -2636,7 +2684,7 @@
           ${conv?.origin ? originCard(conv.origin) : ''}
           <ol style="list-style:none;margin:0;padding:0;display:grid;gap:10px;" aria-live="polite">${conv ? conv.messages.map((m) => `<li style="border-left:3px solid ${m.role === 'user' ? 'var(--line-strong)' : 'var(--accent-line)'};padding:4px 10px;">
             <span class="t-micro">${m.role === 'user' ? t('assistant.you') : t('assistant.assistant')} · ${esc(dateTimeFr(m.created_at) || m.created_at)}</span>
-            <p style="margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;">${conv.origin && m.role === 'user' && m.content === conv.origin.original_text ? `<em>${t('assistant.import.seeAbove')}</em>` : esc(m.content)}</p>${m.role === 'assistant' ? structuredCard(m) : ''}
+            <p style="margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;">${conv.origin && m.role === 'user' && m.content === conv.origin.original_text ? `<em>${t('assistant.import.seeAbove')}</em>` : esc(m.role === 'assistant' ? assistantSays(m) : m.content)}</p>${m.role === 'assistant' ? structuredCard(m) : ''}
           </li>`).join('') : ''}</ol>
           ${conv ? `<form id="assistant-form" style="display:grid;gap:8px;"><label class="c-field"><span>${t('assistant.yourIdea')}</span><textarea name="text" rows="3" maxlength="2000" required placeholder="${t('assistant.placeholder')}"></textarea></label><div><button class="c-btn c-btn--primary" type="submit">${t('assistant.send')}</button></div></form>` : ''}
           <p class="t-micro" style="margin:0;">${t('assistant.boundary')}</p>
@@ -3911,6 +3959,11 @@
     await navigate(window.location.pathname, false); // the page on the screen may show what only the session could read
   }
 
+  const auditDetails = (json) => {
+    const say = (v) => (v === null ? t('common.dash') : typeof v === 'boolean' ? t(v ? 'cc.yes' : 'cc.no') : Array.isArray(v) ? v.map(say).join(', ') : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k} ${say(x)}`).join(', ') : String(v));
+    const details = parseJson(json, null); return details && typeof details === 'object' ? esc(Object.entries(details).map(([k, v]) => `${k}${t('common.colon')}${say(v)}`).join(' · ')) || t('common.dash') : esc(json);
+  };
+
   let issuedKeys = [];
   function showIssuedKeys(me) {
     const host = document.getElementById('adm-issued-key'); if (!host) return;
@@ -4161,7 +4214,7 @@
                   <td class="t-mono">${esc(a.actor)}</td>
                   <td class="t-mono">${esc(a.action)}</td>
                   <td class="t-mono">${esc(a.resource || t('common.dash'))}</td>
-                  <td style="font-size:12px;color:var(--text-low);">${esc(a.details_json)}</td>
+                  <td style="font-size:12px;color:var(--text-low);overflow-wrap:anywhere;">${auditDetails(a.details_json)}</td>
                 </tr>`).join('')}
               </tbody>
             </table>
@@ -4258,11 +4311,18 @@
       }
     });
 
+    const notesWith = (res) => ['missing_frontmatter', 'malformed_human_blocks', 'duplicate_ids', 'hash_mismatches', 'missing_index_entries', 'orphaned_index_entries', 'broken_links', 'ambiguous_links']
+      .map((kind) => [kind, res[`${kind}_count`] ?? res[kind]?.length ?? 0]).filter(([, n]) => n > 0).map(([kind, n]) => `${fmt(n, 0)} ${t(`admin.notes.${kind}`)}`);
+    const vaultWords = {
+      integrity: (res) => { const found = notesWith(res); return `${t('admin.notes.checked', { n: fmt(res.total_files ?? 0, 0) })} ${found.length ? `${found.join(' · ')}.` : t('admin.notes.allGood')}`; },
+      replay: (res) => t('admin.notes.replayed', { n: fmt(res.replayed ?? 0, 0), left: fmt(res.remaining ?? 0, 0) }),
+      snapshot: (res) => (res.created ? `${t('admin.notes.copied')} <code class="t-mono" style="word-break:break-all;">${esc(res.path)}</code>. ${t('admin.notes.kept', { kept: fmt(res.retention?.kept ?? 1, 0), removed: fmt(res.retention?.removed ?? 0, 0) })}` : t('admin.notes.notCopied')),
+    };
     const vaultOp = async (id, url, label) => {
       const out = document.getElementById('adm-vault-result');
       try {
         const res = await api(url, { method: 'POST', body: '{}' });
-        out.innerHTML = `<strong>${label}</strong> — <code>${esc(JSON.stringify(res).slice(0, 400))}</code>`;
+        out.innerHTML = `<strong>${label}</strong> — ${vaultWords[id](res)}`;
       } catch (err) {
         out.innerHTML = `<span class="t-down">${label} : ${esc(err.message)}</span>`;
       }
@@ -5248,6 +5308,7 @@
     [/^\/strategies$/, renderStrategies],
     [/^\/calendrier$/, renderCalendar],
     [/^\/recherche$/, () => renderResearch()],
+    [/^\/recherche\/([^/]+)$/, (m) => renderResearch(0, decodeURIComponent(m[1]))],
     [/^\/politique$/, () => renderPolitical()],
     [/^\/politique\/person\/(.+)$/, (m) => renderPolitical({ person_id: decodeURIComponent(m[1]) })],
     [/^\/insider\/([^/]+)$/, (m) => renderInsider({ ticker: decodeURIComponent(m[1]) })],

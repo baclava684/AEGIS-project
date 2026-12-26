@@ -142,11 +142,11 @@ The Yahoo dividend fallback queries each followed stock over five years; partial
 
 The server accepts reads during bootstrap; writes receive 503 until recovery ends. `/health` exposes `bootstrap`; a failure prevents the scheduler from starting and requires intervention. On SIGTERM/SIGINT, connections, bootstrap and running jobs are drained before closing SQLite, with a maximum delay of 30 seconds; if this delay is exceeded the process ends in error and recovery may be necessary.
 
-SQLite and vault snapshots are not purged automatically. Define a suitable external retention (for example keep daily, weekly and off-site copies), monitor disk space and backup failures, test restores before any purge, and never delete the only verified copy.
+The snapshots of SQLite and of the vault are thinned out by the `vault_backup` job (§ 4), on the same disk as the data. Keep copies elsewhere too, monitor disk space and backup failures, and never delete the only verified copy.
 
 ## 7. Quantitative research lab
 
-The ledger can be consulted with an administration key (`admin:jobs` scope). The command is synchronous and bounded; the result remains experimental, even if the response contains `candidate_for_human_review`:
+The page “Quantitative laboratory” runs an experiment and explains its result. The ledger can also be consulted with a key that holds the `research:run` scope. The command is synchronous and bounded; the result remains experimental, even if the response contains `candidate_for_human_review`:
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/v1/admin/research/run \
@@ -157,7 +157,7 @@ curl -X POST http://127.0.0.1:3000/api/v1/admin/research/run \
 
 List experiments, including failures, via `GET /api/v1/admin/research/experiments`; consult a paginated detail via `GET /api/v1/admin/research/experiments/{id}` and the definitions via `/api/v1/admin/research/features`. The service requires attested closes by default. `allow_unverified=true` is reserved for exploratory mode outside production and seed/demo sources remain excluded. A historical final test reused across several experiments is no longer independent; keep all attempts and reserve new periods for confirmations.
 
-To automate the weekly cycle, deliberately enable `ENABLE_RESEARCH_AUTORUN=true` with `ENABLE_SCHEDULER=true`. An additional `research_discovery` job is then added, on Sunday at 22:00 (`TIMEZONE` time zone); it processes a single followed ticker per pass and requires at least 301 closes declared attested. Otherwise it is skipped, and it does no data backfill. Research decisions never update production forecasts, weights, strategies or models.
+To automate the weekly cycle, deliberately enable `ENABLE_RESEARCH_AUTORUN=true` with `ENABLE_SCHEDULER=true`. An additional `research_discovery` job is then added, on Sunday at 22:00 (`TIMEZONE` time zone); it processes a single followed ticker per pass and requires at least 301 attested closes (60 returns of 5 sessions that do not overlap). Otherwise it is skipped, and it does no data backfill. Research decisions never update production forecasts, weights, strategies or models.
 
 See [`docs/QUANTITATIVE-RESEARCH.md`](./docs/QUANTITATIVE-RESEARCH.md) for the formulas, thresholds, statistical limitations and Ray/Dask/Polars/DuckDB/PyTorch/JAX decisions. The current base has no distributed computing, no GPU and no trained Transformer/TCN/RNN models; the number of generatable configurations says nothing about performance.
 

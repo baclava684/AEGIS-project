@@ -2428,7 +2428,7 @@ paths:
         "200": { description: "Recorded experiments + pagination" }
         "400": { description: "Invalid filter or pagination" }
         "401": { description: "API key required" }
-        "403": { description: "admin:jobs scope required" }
+        "403": { description: "research:run scope required" }
   /api/v1/admin/research/experiments/{id}:
     get:
       summary: View an experiment and its paginated candidate results (research:run scope)
@@ -2447,7 +2447,7 @@ paths:
         "200": { description: "Experiment, results and pagination" }
         "400": { description: "Invalid filter or pagination" }
         "401": { description: "API key required" }
-        "403": { description: "admin:jobs scope required" }
+        "403": { description: "research:run scope required" }
         "404": { description: "Experiment not found" }
   /api/v1/admin/research/features:
     get:
@@ -2463,7 +2463,7 @@ paths:
         "200": { description: "Paginated feature catalog" }
         "400": { description: "Invalid filter or pagination" }
         "401": { description: "API key required" }
-        "403": { description: "admin:jobs scope required" }
+        "403": { description: "research:run scope required" }
   /api/v1/admin/research/run:
     post:
       summary: Run a bounded local alpha search and record it (research:run scope)
@@ -2494,7 +2494,7 @@ paths:
         "201": { description: "Experiment completed or rejected on quality, persisted in the registry" }
         "400": { description: "Invalid parameters" }
         "401": { description: "API key required" }
-        "403": { description: "admin:jobs scope required" }
+        "403": { description: "research:run scope required" }
         "429": { description: "Limite de lancements atteinte" }
   /api/v1/admin/jobs:
     get:
