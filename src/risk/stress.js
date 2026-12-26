@@ -6,10 +6,12 @@
  *  - historique : la composition actuelle rejouée sur des crises passées (cours réels) ;
  *  - hypothétique : chocs de marché transmis par le bêta estimé, corrélations portées à 1 ;
  *  - mesuré : VaR/CVaR empiriques, pire écart d'ouverture, délai de liquidation.
- * Une position sans historique suffisant est comptée dans `uncovered`, jamais supposée sans risque.
+ * Une position sans historique suffisant est comptée dans `uncovered`, jamais supposée sans risque. So is a stock that has stopped: the loss is measured on the days that all the positions
+ * share, and one stopped stock, even of 1 %, ended those days for the whole portfolio. The last year of a market that had become six times more agitated was then left out of its risk.
  */
 import { historicalCvar, historicalVar } from '../engine/quant/risk.js';
 import { arithmeticMean, median } from '../engine/statistics.js';
+import { hasStopped } from '../engine/stoppedStocks.js';
 import { conditionalDrawdownAtRisk, ledoitWolfConstantCorrelation, minimumVariance } from '../engine/quant/allocation.js';
 import { annualVolatilityPct, correlation, loadBars, returnsOf } from './marketFacts.js';
 import { isNumber, round } from './numbers.js';
@@ -20,7 +22,7 @@ import { isNumber, round } from './numbers.js';
  * @typedef {import('./policy.js').RiskPolicy} RiskPolicy
  * @typedef {import('../db/rows.js').Database} Database
  * @typedef {{ ticker: string, value: number, quantity: number }} StressPosition
- * @typedef {StressPosition & { bars: Bar[], returns: DatedReturn[], beta: number | null, gap: DatedReturn | null, vol: number | null, days_to_liquidate: number | null }} MeasuredPosition
+ * @typedef {StressPosition & { bars: Bar[], returns: DatedReturn[], beta: number | null, gap: DatedReturn | null, vol: number | null, days_to_liquidate: number | null, stopped: boolean }} MeasuredPosition
  */
 
 export const HISTORICAL_SCENARIOS = Object.freeze([
@@ -65,6 +67,9 @@ function marketProxy(db, asOf) {
   return [...byDate].filter(([, v]) => v.length >= Math.max(3, tickers.length / 2)).map(([date, v]) => ({ date, value: arithmeticMean(v) })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** @param {MeasuredPosition} row */
+const isCovered = (row) => !row.stopped && row.returns.length >= MIN_OBSERVATIONS;
+
 /**
  * Rendements du portefeuille à composition actuelle, sur les dates où toutes les positions couvertes cotent.
  * @param {MeasuredPosition[]} rows
@@ -85,7 +90,7 @@ function portfolioReturns(rows, equity) {
  * @param {RiskPolicy} policy
  */
 function riskShares(rows, equity, policy) {
-  const covered = rows.filter((r) => r.returns.length >= MIN_OBSERVATIONS);
+  const covered = rows.filter(isCovered);
   if (covered.length < 2) return null;
   const maps = covered.map((r) => new Map(r.returns.map((x) => [x.date, x.value])));
   const dates = [...maps[0].keys()].filter((d) => maps.every((m) => m.has(d))).sort();
@@ -117,15 +122,18 @@ export function stressPortfolio(db, portfolio, { asOf, policy }) {
   const positions = portfolio.positions.filter((p) => p.value > 0);
   if (!positions.length || !(equity > 0)) return null;
   const market = marketProxy(db, asOf);
-  const rows = positions.map((p) => {
+  const held = positions.map((p) => ({ ...p, bars: loadBars(db, p.ticker, { asOf, limit: 2600 }) }));
+  const newest = [market.at(-1)?.date ?? '', ...held.map((p) => p.bars.at(-1)?.date ?? '')].reduce((a, b) => (a > b ? a : b));
+  const rows = held.map((p) => {
     /** @type {DatedReturn | null} */
     let gap = null;
-    const bars = loadBars(db, p.ticker, { asOf, limit: 2600 });
+    const { bars } = p; const last = bars.at(-1);
+    const stopped = last !== undefined && hasStopped(last.date, newest);
     const returns = returnsOf(bars).slice(-LOOKBACK);
     for (let i = 1; i < bars.length; i += 1) { const { open, date } = bars[i]; if (open && open > 0) { const g = open / bars[i - 1].close - 1; if (gap === null || g < gap.value) gap = { value: g, date }; } }
     const volume = median(bars.slice(-20).map((b) => b.volume || 0));
-    const daily = volume !== null && volume > 0 ? volume * policy.max_volume_share_pct / 100 : null;
-    return { ...p, bars, returns, beta: beta(returns, market), gap, vol: annualVolatilityPct(returns, 250), days_to_liquidate: daily ? p.quantity / daily : null };
+    const daily = !stopped && volume !== null && volume > 0 ? volume * policy.max_volume_share_pct / 100 : null;
+    return { ...p, stopped, returns, beta: beta(returns, market), gap, vol: annualVolatilityPct(returns, 250), days_to_liquidate: daily ? p.quantity / daily : null };
   });
   /** @param {(row: MeasuredPosition) => number} fn */
   const lossOf = (fn) => {
@@ -142,7 +150,7 @@ export function stressPortfolio(db, portfolio, { asOf, policy }) {
     { id: 'worst_gap', kind: 'historical', ...lossOf((r) => r.gap?.value ?? NaN) },
   ];
 
-  const covered = rows.filter((r) => r.returns.length >= MIN_OBSERVATIONS);
+  const covered = rows.filter(isCovered);
   const pr = portfolioReturns(covered, equity);
   const values = pr.map((r) => r.value);
   const enough = values.length >= MIN_OBSERVATIONS;
@@ -153,7 +161,7 @@ export function stressPortfolio(db, portfolio, { asOf, policy }) {
   return {
     as_of: asOf,
     observations: values.length,
-    uncovered: rows.filter((r) => r.returns.length < MIN_OBSERVATIONS).map((r) => r.ticker),
+    uncovered: rows.filter((r) => !isCovered(r)).map((r) => r.ticker),
     var_95_1d_pct: enough ? round(historicalVar(values, 0.95) * 100, 2) : null,
     cvar_95_1d_pct: enough ? round(historicalCvar(values, 0.95) * 100, 2) : null,
     cdar_95_pct: cdar === null ? null : round(cdar * 100, 2),

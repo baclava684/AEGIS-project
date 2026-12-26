@@ -6,6 +6,8 @@ const followed = (db) => /** @type {Array<{ ticker: string }>} */ (db.prepare('S
 
 /** Sessions behind the other stocks. Suspensions of a few days are common; a takeover, a delisting or a change of symbol lasts. */
 const SESSIONS_BEHIND = 10;
+/** @param {string} last day of the last price of a stock @param {string} newest day of the last price of the others */
+export const hasStopped = (last, newest) => tradingDaysBetween('PA', last, newest) > SESSIONS_BEHIND;
 
 /**
  * Stocks that no longer have a price while the others do. Compared with the others and not with the clock: after holidays with AEGIS off, or when the provider is
@@ -20,7 +22,7 @@ export function stoppedStocks(db, tickers) {
   // Stock by stock, through the index: the newest date of the whole table would read every price.
   const newest = [...new Set([...tickers, ...followed(db)])].reduce((max, ticker) => { const last = lastOf(ticker); return last !== null && last > max ? last : max; }, '');
   return tickers.map((ticker) => ({ ticker, last: lastOf(ticker) }))
-    .filter(/** @returns {stock is { ticker: string, last: string }} */ (stock) => stock.last !== null && tradingDaysBetween('PA', stock.last, newest) > SESSIONS_BEHIND);
+    .filter(/** @returns {stock is { ticker: string, last: string }} */ (stock) => stock.last !== null && hasStopped(stock.last, newest));
 }
 
 /** The followed stocks that have stopped. @param {import('../db/rows.js').Database} db */
