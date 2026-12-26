@@ -240,16 +240,19 @@ test('fitGarch: the best likelihood, where one search stopped 18 points away', (
   assert.ok(Math.abs(fit.alpha - 0.39498) < 1e-3 && Math.abs(fit.beta - 0.02358) < 1e-3 && Math.abs(fit.omega - 4.32541e-4) < 1e-6);
 });
 
-test('fitGarch: a series whose mean is exactly zero is fitted as well as another', () => {
-  // The mean of the model is not the mean of the sample: held at zero, the fit lost up to one point of likelihood. Shifting a series shifts its mean and changes nothing else.
+test('fitGarch: neither the level nor the scale of a series changes its fit', () => {
+  // Searched in the units of the series, a mean of zero did not move (up to one point of likelihood lost), and very small or very large returns were fitted otherwise.
   for (const seed of [3, 11, 27]) {
     const rand = mulberry32(seed); const returns = []; let variance = 2e-4;
     for (let t = 0; t < 400; t += 1) {
       const z = Array.from({ length: 6 }, rand).reduce((a, b) => a + b, -3) / Math.sqrt(0.5);
       variance = 1e-5 + 0.1 * (t ? returns[t - 1] ** 2 : variance) + 0.85 * variance; returns.push(Math.sqrt(variance) * z);
     }
-    const center = returns.reduce((a, b) => a + b, 0) / returns.length; const [still, moved] = [0, 0.05].map((shift) => fitGarch(returns.map((r) => r - center + shift)));
-    assert.ok(Math.abs(still.aic - moved.aic) < 1e-4, `${seed}: ${still.aic} and ${moved.aic}`);
+    const center = returns.reduce((a, b) => a + b, 0) / returns.length; const still = fitGarch(returns.map((r) => r - center));
+    for (const [shift, scale] of [[0.05, 1], [0, 1e-3], [3, 250]]) {
+      const moved = fitGarch(returns.map((r) => (r - center) * scale + shift)); const close = (a, b, limit) => assert.ok(Math.abs(a - b) < limit, `${seed}, ${shift}, ${scale}: ${a} and ${b}`);
+      close(moved.aic - 2 * 400 * Math.log(scale), still.aic, 1e-4); close(moved.alpha, still.alpha, 1e-3); close(moved.beta, still.beta, 1e-3); close(moved.current_vol / scale / still.current_vol, 1, 1e-3); close(moved.omega / scale ** 2 / still.omega, 1, 1e-2);
+    }
   }
 });
 
