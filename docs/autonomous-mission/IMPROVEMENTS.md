@@ -199,3 +199,5 @@
 | Performance | A chart is forgotten with its page | Memory of the page after 231 pages: 7.7 MB and rising → 5.1 MB, steady | in the queue |
 | Research | A study of the accounts of companies cannot answer yet | Would see 0.038 to 0.049; usual effect 0.009 to 0.033; 30 GB not downloaded | in the queue |
 | Research | Calm stocks rise a little more often | Registered first: AUC 0.561, holds; probability worse than the average, not used | in the queue |
+| Reliability | The update from 23 December, compared value by value | 2,017 values, 1 different (a time), 0 row lost, 0.6 s | - |
+| Reliability | An older AEGIS says that a newer one has used its database | Opened without a word before | in the queue |
