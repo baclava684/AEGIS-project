@@ -7,7 +7,8 @@
 
 The project has a single name, **AEGIS** (Autonomous Financial Intelligence & Risk Management System), in public texts and in
 technical identifiers alike. English is the default language of the interface, the CLI, API messages, reports, notes and
-documentation. French remains selectable in the interface settings.
+documentation. French remains selectable in the interface settings. Since 26 December 2026, that includes the weekly report: it is
+written and kept in English, and the page gives it in French when the interface is in French (`src/engine/weeklyReportReading.js`).
 
 | Item | Identifier |
 |---|---|
