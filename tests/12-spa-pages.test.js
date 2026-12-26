@@ -100,7 +100,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
   harness.dataEls = [];
   const root = new El('app-main');
   const configEl = new El('app-config');
-  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale, brandName: 'AEGIS', translations: PAGE_CATALOG });
+  configEl.textContent = JSON.stringify({ initialRoute, themeDefault: 'dark', locale, brandName: 'AEGIS' });
   harness.elements.set('app-main', root);
   harness.elements.set('app-config', configEl);
   const navLinks = ['/', '/analyses', '/previsions', '/recommandations', '/strategies', '/calendrier', '/insider', '/politique', '/movers', '/cross-ref', '/recherche', '/discord', '/rapports', '/journal', '/methode', '/acces', '/status', '/admin', '/settings', '/parametres']
@@ -135,6 +135,7 @@ async function bootClient(base, initialRoute, locale = 'fr-FR') {
   };
   const confirmations = [];
   const context = vm.createContext({
+    AEGIS_TEXTS: PAGE_CATALOG,
     document,
     // confirm() instrumenté : les actions sensibles (révocation) doivent demander une confirmation.
     window: { location: { pathname: initialRoute, protocol: 'http:' }, addEventListener() {}, history: { pushState() {} },
@@ -460,13 +461,12 @@ test('SPA : le shell SSR suit la locale du serveur et embarque les deux dictionn
     const frHtml = await (await fetch(`${fr.base}/`)).text();
     assert.ok(frHtml.includes('<html lang="fr"'), 'langue fr-FR dans le shell');
     assert.ok(frHtml.includes('Centre de commande'), 'navigation française rendue côté serveur');
-    assert.ok(frHtml.includes('"translations"'), 'dictionnaires injectés dans le shell');
-    assert.ok(frHtml.includes('"en"'), 'locale anglaise disponible dans le shell');
+    assert.ok(frHtml.indexOf('src="/texts.js" defer') > 0 && frHtml.indexOf('src="/texts.js"') < frHtml.indexOf('src="/app.js"'), 'les textes, puis le programme');
+    const box = {}; vm.runInNewContext(await (await fetch(`${fr.base}/texts.js`)).text(), box); assert.deepEqual(JSON.parse(JSON.stringify(box.AEGIS_TEXTS)), JSON.parse(JSON.stringify(PAGE_CATALOG)), 'les deux langues');
 
     const enHtml = await (await fetch(`${en.base}/`)).text();
     assert.ok(enHtml.includes('<html lang="en"'), 'langue anglaise dans le shell');
     assert.ok(enHtml.includes('Command center'), 'navigation anglaise rendue côté serveur');
-    assert.ok(enHtml.includes('"fr-FR"'), 'dictionnaire français toujours disponible');
     assert.ok(enHtml.includes('Settings'), 'page paramètres annoncée');
   } finally {
     await Promise.all([fr, en].map(async (s) => {

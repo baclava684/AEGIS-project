@@ -240,7 +240,7 @@ async function tryOut(folder) {
       if (m.type === 'failed') verdict = new Error(m.message);
       if (m.type !== 'step' || m.id !== 'server') return;
       const get = async (route) => { const r = await fetch(`http://127.0.0.1:${m.detail.port}${route}`, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`${route}: ${r.status}`); return r.text(); };
-      Promise.all(['/health', '/', '/app.js'].map(get)).then(() => finish(null), finish);
+      Promise.all(['/health', '/', '/texts.js', '/app.js'].map(get)).then(() => finish(null), finish);
     });
     child.on('exit', (code) => {
       if (verdict?.message === 'no answer') verdict = new Error(`no answer (exit code ${code})`);
