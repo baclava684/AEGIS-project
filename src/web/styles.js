@@ -442,6 +442,7 @@ const RULES = `
     [data-density="compact"] .c-nav a { min-height:26px; } [data-density="compact"] .c-nav__toggle { min-height:32px; }
     [data-density="spacious"] .c-card { padding:24px; gap:14px; }
     [data-density="spacious"] .c-table th, [data-density="spacious"] .c-table td { padding:12px 16px; }
+    :root .c-table--snug th, :root .c-table--snug td { padding-left:7px; padding-right:7px; } .c-table.c-table--snug thead th { white-space:normal; vertical-align:bottom; }
     [data-density="spacious"] main { padding-block:32px 72px; }
     [data-font="system"] { --font-ui:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-display:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
     [data-font="readable"] { --font-ui:"Atkinson Hyperlegible", Verdana, "DejaVu Sans", sans-serif; --font-display:"Atkinson Hyperlegible", Verdana, "DejaVu Sans", sans-serif; }

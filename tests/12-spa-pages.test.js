@@ -249,9 +249,9 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/dividendes', 'Rendement 12 mois');
     assert.ok(ui.root.innerHTML.includes('Aucun événement éligible'), 'dividendes de démonstration exclus, jamais présentés comme réels');
     assert.ok(ui.root.innerHTML.includes('role="tablist"') && ui.root.innerHTML.includes('aria-selected="true"'));
-    await ui.navigate('/cross-ref', 'Info Trading');
-    assert.ok(ui.root.innerHTML.includes('Saisissez un symbole'));
-    await ui.navigate('/cross-ref/AIR.PA', 'Info Trading');
+    await ui.navigate('/cross-ref', 'Croisement des sources');
+    assert.ok(ui.root.innerHTML.includes('Entrez le code d’un titre'));
+    await ui.navigate('/cross-ref/AIR.PA', 'Croisement des sources');
     assert.ok(ui.root.innerHTML.includes('Aucun document correspondant'));
     await ui.navigate('/recherche', 'Laboratoire quantitatif');
     assert.ok(ui.root.innerHTML.includes('Droit research:run requis'), 'le laboratoire n’exige plus l’administration');
@@ -412,8 +412,8 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
     assert.ok(!ui.root.innerHTML.includes('Aucune déclaration disponible'), 'page insider en anglais');
     await ui.navigate('/politique', 'Political disclosures — documents and transactions');
     await ui.navigate('/movers', 'Market movers — local universe');
-    await ui.navigate('/cross-ref', 'Info Trading — source cross-reference');
-    await ui.navigate('/cross-ref/AIR.PA', 'Info Trading — source cross-reference');
+    await ui.navigate('/cross-ref', 'Sources side by side');
+    await ui.navigate('/cross-ref/AIR.PA', 'Sources side by side');
     await ui.navigate('/recherche', 'Quantitative lab');
     assert.ok(ui.root.innerHTML.includes('Scope research:run required'), 'laboratoire verrouillé en anglais');
     await ui.navigate('/admin', 'Terminal sign-in');

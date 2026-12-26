@@ -1265,11 +1265,11 @@
       ${all.length ? `<div class="c-seg" role="group" aria-label="${t('decisions.state')}">${['', ...data.states].map((s) => `<button type="button" class="c-seg__btn" data-state="${s}" aria-pressed="${s === state}">${s ? t(`state.${s}`) : t('decisions.all')} (${s ? count(s) : all.length})</button>`).join('')}</div>
         ${state ? `<p>${t(`stateHelp.${state}`)}</p>` : ''}
         <section class="c-panel"><div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('decisions.title')}"><table class="c-table">
-          <thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('decisions.state')}</th><th scope="col">${t('decisions.score')}</th><th scope="col" class="is-num">${t('decisions.uncertainty')}</th><th scope="col" class="is-num">${t('decisions.coverage')}</th><th scope="col" class="is-num">${t('decisions.contradiction')}</th><th scope="col" class="is-num">${t('decisions.netEdge')}</th><th scope="col">${t('cc.reason')}</th></tr></thead>
+          <thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('decisions.state')}</th><th scope="col">${t('cc.reason')}</th><th scope="col">${t('decisions.score')}</th><th scope="col" class="is-num">${t('decisions.uncertainty')}</th><th scope="col" class="is-num">${t('decisions.coverage')}</th><th scope="col" class="is-num">${t('decisions.contradiction')}</th><th scope="col" class="is-num">${t('decisions.netEdge')}</th></tr></thead>
           <tbody>${shown.map((d) => `<tr><td><a href="/decisions/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a><br><span class="t-micro">${esc(d.name || '')}</span></td><td>${stateChip(d.state)}</td>
-            <td data-value="${d.score ?? ''}" style="white-space:nowrap;">${divergingBar(d.score, 1, { width: 90 })} <span class="t-num">${signed(d.score)}</span></td>
-            <td class="is-num">${val(d.uncertainty * 100, 0, ' %')}</td><td class="is-num">${val(d.coverage * 100, 0, ' %')}</td><td class="is-num">${val(d.contradiction * 100, 0, ' %')}</td><td class="is-num ${signedClass(d.net_edge_pct)}">${signed(d.net_edge_pct, 1, ' %')}</td>
-            <td style="min-width:260px;">${d.reasons.map((x) => `<div>${reasonText(x)}</div>`).join('')}</td></tr>`).join('') || `<tr><td colspan="8">${t('decisions.empty')}</td></tr>`}</tbody></table></div>
+            <td style="min-width:220px;">${d.reasons.map((x) => `<div>${reasonText(x)}</div>`).join('')}</td>
+            <td data-value="${d.score ?? ''}" style="white-space:nowrap;">${divergingBar(d.score, 1, { width: 50 })} <span class="t-num">${signed(d.score)}</span></td>
+            <td class="is-num">${val(d.uncertainty * 100, 0, ' %')}</td><td class="is-num">${val(d.coverage * 100, 0, ' %')}</td><td class="is-num">${val(d.contradiction * 100, 0, ' %')}</td><td class="is-num ${signedClass(d.net_edge_pct)}">${signed(d.net_edge_pct, 1, ' %')}</td></tr>`).join('') || `<tr><td colspan="8">${t('decisions.empty')}</td></tr>`}</tbody></table></div>
           <div class="c-panel__foot">${t('decisions.signalNote')}</div></section>` : `<section class="c-panel">${emptyState(t('decisions.empty'), t('decisions.emptyHint'))}</section>`}
     </div>`;
     root.querySelectorAll('[data-state]').forEach((b) => b.addEventListener('click', () => renderDecisions(b.dataset.state)));
@@ -1351,7 +1351,7 @@
     const said = breaches.map((k) => {
       if (k.missing || num(k.observed) === null || num(k.limit) === null) return t(`rule.${k.rule}`);
       const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const observed = Math.abs(k.observed);
-      let digits = k.rule === 'correlation' ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
+      let digits = k.rule === 'correlation' || (unit && !Number.isInteger(k.limit * 10)) ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
       return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
     });
     return `${said.join('<br>')}${num(largest) === null ? '' : `<br><strong>${largest > 0 ? t('sim.largest', { n: fmt(largest, 0) }) : t('sim.largestNone')}</strong>`}`;
@@ -3225,7 +3225,7 @@
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('crossref.title')}</h1>
       <p>${t('crossref.intro')}</p>
-      <form id="crossref-filters" class="c-card c-filters"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="AAPL"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
+      <form id="crossref-filters" class="c-card c-filters"><label class="c-field">${t('crossref.exactTicker')} <input name="ticker" required maxlength="24" value="${esc(ticker)}" placeholder="MC.PA"></label><label class="c-field">${t('crossref.windowDays')} <input type="number" name="days" min="1" max="366" value="${esc(filters.days || '90')}"></label><button type="submit" class="c-btn">${t('crossref.run')}</button></form>
       ${result ? `<h2>${esc(result.ticker)} · ${esc(result.from_date)} → ${esc(result.as_of)}</h2>
         <div class="c-grid-3"><div class="c-card">${t('crossref.insiders', { n: result.coverage.insider })}</div><div class="c-card">${t('crossref.politics', { n: result.coverage.political })}</div><div class="c-card">${t('crossref.news', { n: result.coverage.news })}</div></div>
         <p>${result.coverage.truncated ? t('crossref.truncated') : t('crossref.maxRows')} ${t('crossref.disclaimer')}</p>
@@ -5529,6 +5529,12 @@
     });
   }
 
+  function tightenTables(scope) {
+    if (smallScreen?.matches) return;
+    const cut = [...scope.querySelectorAll('.c-table-wrap > table.c-table:not(.c-table--snug)')].filter(({ parentElement: wrap }) => wrap.clientWidth > 0 && wrap.scrollWidth > wrap.clientWidth + 1);
+    cut.forEach((table) => table.classList.add('c-table--snug'));
+  }
+
   const FIRST_ROWS = 10; const MORE_ROWS = 50;
   const rowsShown = new Map(); // by list: a page that refreshes itself keeps what was unfolded
   const shortened = new WeakMap(); // table -> its last row and its button, to see that the content was replaced
@@ -5555,16 +5561,17 @@
   }
 
   let enhanceScheduled = false;
-  const fitSmallScreen = () => { stackTables(root); shortenTables(root); };
+  const fitTables = () => { stackTables(root); shortenTables(root); tightenTables(root); };
   const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
   if (root && typeof MutationObserver === 'function') {
     new MutationObserver(() => {
       if (enhanceScheduled) return;
       enhanceScheduled = true;
-      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); fitSmallScreen(); });
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); fitTables(); });
     }).observe(root, { childList: true, subtree: true });
-    smallScreen?.addEventListener?.('change', fitSmallScreen); // a phone that is turned, a window made narrower
-    root.addEventListener('toggle', fitSmallScreen, true); // a closed section has no width: its table is measured when it opens
+    smallScreen?.addEventListener?.('change', fitTables); // a phone that is turned, a window made narrower
+    let resizing = false; addEventListener('resize', () => { if (resizing) return; resizing = true; scheduleFrame(() => { resizing = false; tightenTables(root); }); });
+    root.addEventListener('toggle', fitTables, true); // a closed section has no width: its table is measured when it opens
   }
 
   // ===== src/web/client/94-keep-focus.js =====

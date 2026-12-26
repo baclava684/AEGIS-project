@@ -133,6 +133,13 @@
     });
   }
 
+  /** Wider screens: a table that is cut by a few pixels gets closer columns before it needs a sideways scroll. The others keep their air. */
+  function tightenTables(scope) {
+    if (smallScreen?.matches) return;
+    const cut = [...scope.querySelectorAll('.c-table-wrap > table.c-table:not(.c-table--snug)')].filter(({ parentElement: wrap }) => wrap.clientWidth > 0 && wrap.scrollWidth > wrap.clientWidth + 1);
+    cut.forEach((table) => table.classList.add('c-table--snug'));
+  }
+
   // ---- Small screens: a list longer than two screens shows its first rows, and the rest on request ----
   const FIRST_ROWS = 10; const MORE_ROWS = 50;
   const rowsShown = new Map(); // by list: a page that refreshes itself keeps what was unfolded
@@ -162,15 +169,16 @@
 
   // Environnements sans MutationObserver (DOM minimal de test) : pas d'export, rendu inchangé.
   let enhanceScheduled = false;
-  const fitSmallScreen = () => { stackTables(root); shortenTables(root); };
+  const fitTables = () => { stackTables(root); shortenTables(root); tightenTables(root); };
   const scheduleFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
   if (root && typeof MutationObserver === 'function') {
     new MutationObserver(() => {
       if (enhanceScheduled) return;
       enhanceScheduled = true;
-      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); fitSmallScreen(); });
+      scheduleFrame(() => { enhanceScheduled = false; enhanceTables(root); fitTables(); });
     }).observe(root, { childList: true, subtree: true });
-    smallScreen?.addEventListener?.('change', fitSmallScreen); // a phone that is turned, a window made narrower
-    root.addEventListener('toggle', fitSmallScreen, true); // a closed section has no width: its table is measured when it opens
+    smallScreen?.addEventListener?.('change', fitTables); // a phone that is turned, a window made narrower
+    let resizing = false; addEventListener('resize', () => { if (resizing) return; resizing = true; scheduleFrame(() => { resizing = false; tightenTables(root); }); });
+    root.addEventListener('toggle', fitTables, true); // a closed section has no width: its table is measured when it opens
   }
 

@@ -1,4 +1,4 @@
-# Info Trading — timeline and co-occurrences
+# Sources side by side — timeline and co-occurrences
 
 `src/engine/crossref.js`, `/cross-ref` and `/cross-ref/:ticker`, dedicated section in
 the company brief. `GET /api/v1/cross-ref/:ticker?days=90&as_of=YYYY-MM-DD`; MCP tool
