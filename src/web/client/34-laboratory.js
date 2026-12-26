@@ -9,12 +9,13 @@
   };
   const labPct = (v, d = 2) => signed(num(v) === null ? null : v * 100, d, ' %');
   const labTone = { human_review_required: 'up', no_candidate_passed: 'missing', rejected_data_quality: 'warn', failed: 'down' };
-  const labState = (e) => `<span class="c-chip c-chip--${labTone[e.final_decision] || 'missing'}">${e.final_decision ? t(`lab.decision.${e.final_decision}`) : storedLabel(e.status)}</span>`;
+  const labDecision = (decision) => (labTone[decision] ? t(`lab.decision.${decision}`) : storedLabel(decision));
+  const labState = (e) => `<span class="c-chip c-chip--${labTone[e.final_decision] || 'missing'}">${labDecision(e.final_decision ?? e.status)}</span>`;
 
   /** What the experiment concludes, in one or two sentences. */
   function labVerdict(e, finalists, kept, tried) {
     if (e.final_decision === 'failed') return `${t('lab.verdict.failed')} ${esc(storedSentence(e.error_message || ''))}`;
-    if (e.final_decision === 'rejected_data_quality') return t('lab.verdict.data');
+    if (e.final_decision === 'rejected_data_quality') return t('lab.verdict.data', { n: fmt(e.hyperparameters?.prices_needed ?? 60 * (e.hyperparameters?.horizon ?? 5) + 1, 0) });
     return kept.length ? t('lab.verdict.kept', { tried: fmt(tried, 0), finalists: fmt(finalists.length, 0), n: fmt(kept.length, 0) }) : t('lab.verdict.none', { tried: fmt(tried, 0), finalists: fmt(finalists.length, 0) });
   }
 

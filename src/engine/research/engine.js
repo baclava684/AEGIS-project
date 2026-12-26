@@ -13,6 +13,9 @@ import { isCivilDate } from '../../civilDate.js';
 import { rollBack } from '../../db/transaction.js';
 
 export const RESEARCH_ENGINE_VERSION = 'aegis-research-engine-1.1.0';
+const MIN_SAMPLES = 60;
+/** Verified closes that an experiment needs: sixty returns that do not overlap. */
+export const pricesNeeded = (horizon) => MIN_SAMPLES * horizon + 1;
 const DEFAULT_CANDIDATE_LIMIT = 384;
 const MAX_DIRECT_CANDIDATES = 10_000;
 const MAX_DATABASE_CANDIDATES = 1_000;
@@ -189,7 +192,7 @@ export function runAlphaDiscovery({
   windows = [5, 10, 20, 63, 126, 252],
   costsBps = 10,
   seed = 20261203,
-  minSamples = 60,
+  minSamples = MIN_SAMPLES,
   finalCandidateLimit = 20,
   requireVerified = false,
   additionalFeatureSet = null,
@@ -709,7 +712,7 @@ export class QuantResearchEngine {
     const config = {
       featureConfiguration: { engine: FEATURE_CONFIGURATION_VERSION, windows, grammar: EXPRESSION_GRAMMAR_VERSION, candidate_limit: candidateLimit, include_point_in_time_events: includePointInTimeEvents },
       modelConfiguration: { model: 'univariate_directional_factor_v1', family: 'standardized_signal_with_train_only_direction' },
-      hyperparameters: { horizon, costs_bps: costsBps, seed, max_candidates: candidateLimit },
+      hyperparameters: { horizon, costs_bps: costsBps, seed, max_candidates: candidateLimit, prices_needed: pricesNeeded(horizon) },
       trainingMethodology: { type: 'causal_expanding_walk_forward', label_stride: horizon, minimum_training_samples: 20, train_only_direction: true },
       validationMethodology: { type: 'development_then_locked_out_of_sample', development_folds: 4, holdout_fraction: 0.2, fdr: 'Benjamini–Yekutieli', deflated_sharpe: true, pbo: 'CSCV_if_enough_data' },
       seed,

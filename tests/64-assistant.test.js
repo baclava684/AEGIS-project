@@ -99,7 +99,11 @@ test('API assistant : 401, isolation, propositions vérifiées, confirmation obl
   assert.equal((await app.call('POST', `/api/v1/assistant/actions/${save.id}/confirm`, analyst)).status, 409, 'pas de double exécution');
 
   // Données éligibles et attestées → expérience proposée ; exécution réservée à research:run.
-  seedResearchQuotes(app.ctx.db, 'AIR.PA');
+  // Too few for the laboratory: said with the number that it needs. An experiment was proposed from 120 prices on, and then refused by the laboratory.
+  seedResearchQuotes(app.ctx.db, 'AIR.PA', 260); const early = (await app.call('POST', '/api/v1/assistant/conversations', analyst, { title: 'A1' })).body.conversation.id;
+  reply = await app.call('POST', `/api/v1/assistant/conversations/${early}/messages`, analyst, { text: 'momentum sur AIR.PA' }); last = reply.body.conversation.messages.at(-1); assert.ok(last.structured.data_requirements[0].eligible_quotes >= 260 && last.structured.data_requirements[0].verified_closes < 260, 'days off are not verified closes');
+  assert.ok(last.structured.missing.some((m) => /^AIR\.PA: 2\d\d verified closes, 301 needed: experiment not proposed\.$/.test(m)), last.structured.missing.join()); assert.ok(!reply.body.conversation.actions.some((a) => a.kind === 'run_experiment'));
+  seedResearchQuotes(app.ctx.db, 'AIR.PA', 400);
   const conv2 = (await app.call('POST', '/api/v1/assistant/conversations', researcher, { title: 'R' })).body.conversation.id;
   const analystConv = (await app.call('POST', '/api/v1/assistant/conversations', analyst, { title: 'A2' })).body.conversation.id;
   reply = await app.call('POST', `/api/v1/assistant/conversations/${analystConv}/messages`, analyst, { text: 'momentum sur AIR.PA' });
@@ -120,7 +124,7 @@ test('API assistant : 401, isolation, propositions vérifiées, confirmation obl
   assert.equal(outcome.status, 'executed');
   const stored = app.ctx.db.prepare('SELECT ticker FROM research_experiments WHERE id = ?').get(outcome.result.experiment_id);
   assert.equal(stored?.ticker, 'AIR.PA', 'expérience réellement enregistrée');
-  assert.equal(typeof outcome.result.decision, 'string');
+  assert.ok(['no_candidate_passed', 'human_review_required'].includes(outcome.result.decision), `${outcome.result.decision}: an experiment that is proposed can be run`);
   assert.ok(app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE 'assistant_%'").get().n >= 6);
 });
 
