@@ -226,6 +226,17 @@ function normalizeOrder(body) {
 }
 
 /**
+ * What to say after a refusal: the largest quantity that would pass if it were asked for now. None in another currency, which the portfolio cannot hold; nothing to say when this
+ * request was the last purchase of the day, since the next one is refused whatever its size.
+ * @param {Parameters<typeof largestQuantity>[0]} asked @param {boolean} sameCurrency @returns {number | undefined}
+ */
+function quantityToAskNext(asked, sameCurrency) {
+  if (!sameCurrency) return 0;
+  if (asked.order.side === 'buy' && (asked.portfolio.buys_today ?? 0) + 1 >= asked.policy.max_orders_per_day) return undefined;
+  return largestQuantity(asked);
+}
+
+/**
  * Crée un ordre simulé. Rejouer la même requête avec le même `client_order_id` renvoie l'ordre existant ;
  * la même clé avec un contenu différent est refusée (409). Un refus du risque est enregistré, pas masqué.
  * @param {Database} db
@@ -251,7 +262,7 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
     // Le contrôle porte sur le prix le plus défavorable connu : un achat limite/stop au-dessus du cours compte à ce prix.
     const riskFacts = { ...facts, price: facts.price === null ? null : Math.max(facts.price, spec.limit_price || 0, spec.stop_price || 0) };
     const asked = { policy, portfolio: view, order: { ...spec, session: nextSession(spec.ticker, marketDate(now, TIMEZONE)) }, market: riskFacts };
-    const verdict = evaluateOrder(asked); const risk = verdict.allowed ? verdict : { ...verdict, largest_quantity: largestQuantity(asked) };
+    const verdict = evaluateOrder(asked); const risk = verdict.allowed ? verdict : { ...verdict, largest_quantity: quantityToAskNext(asked, facts.currency === pf.currency) };
     /** @type {OrderState} */
     let order = {
       id: newId('pord'), status: 'created', filled_quantity: 0, last_session: null, reason: null,
