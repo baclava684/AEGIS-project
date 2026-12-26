@@ -186,7 +186,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   };
   const table = (value) => String(value ?? 'Missing data').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
   const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC, ex_date DESC LIMIT 1');
-  const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1');
+  const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC, period DESC LIMIT 1');
   const detailed = dossiers.slice(0, 3);
   const deepTargets = detailed.map(({ co }) => co);
   const deepDives = detailed.map(({ co, fc, rec, quote }, i) => {

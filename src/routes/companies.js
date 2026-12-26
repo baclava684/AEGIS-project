@@ -78,7 +78,7 @@ async function analyze({ req, res, ctx, security, authorizeWrite }, ticker) {
 /** Published accounts of a company, the latest first: earnings per share in the shares of today, revenue against the same period a year before, and what the price makes of them. */
 function accountsOf(db, company, { today, quotes }) {
   const price = quotes.find((q) => q.close > 0 && !isUntrustedSource(q.source))?.close ?? null;
-  const rows = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC').all(company.ticker, today);
+  const rows = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC, period DESC').all(company.ticker, today);
   const earnings = rows.map((row) => {
     const before = sameYearBefore(row, rows, company.currency);
     return { ...row, currency: filingCurrency(row.source) || company.currency, eps_today: Number.isFinite(row.eps) ? inSharesOf(db, company.ticker, { value: row.eps, from: row.date_publication }) : null,

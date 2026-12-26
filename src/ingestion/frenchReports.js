@@ -1,6 +1,5 @@
 import { addCalendarDays, isValidCivilDate } from '../engine/marketQuotes.js';
 import { AMF_DATASET, normalizeAmfRecord } from './amf.js';
-import { readIngestionCheckpoint, startingAt, writeIngestionCheckpoint } from './checkpoints.js';
 import { FAILURES_IN_A_ROW } from './gdelt.js';
 import { readHttpCacheEntry, writeHttpCacheEntry } from './httpCache.js';
 import { readInlineReport } from './inlineXbrl.js';
@@ -18,14 +17,19 @@ const HEADERS = { 'User-Agent': 'AEGIS/1.0 (personal research; ESEF)' };
 const ANNUAL_REPORT = '003000';
 /** A report package (ZIP, whose official name is now `.xbri`), or its page alone. A PDF holds no tagged figure. */
 const TAGGED = /\.(?:zip|xbri|x?html?)$/i;
-const YEARS = 3;
+/** What was published in the last three years and a half: three years of accounts, late ones included. */
+const LOOK_BACK_DAYS = 1_280;
+const MOST_REPORTS = 10; // of one company
 const MAX_DOWNLOADS = 6; // a pass; the others the next days
 const MAX_FILE_BYTES = 150 * 1024 * 1024;
-const MAX_PAGE_BYTES = 250 * 1024 * 1024;
-const UNREADABLE_DAYS = 90;
-/** Filings of the same year follow each other: the report, its registration document, its translation, a correction. */
-const SAME_YEAR_DAYS = 120;
-const readBefore = (filing) => `no-figures-1:${filing.id}`;
+const MAX_PAGE_BYTES = 200 * 1024 * 1024;
+const MAX_TEXT_LENGTH = 80_000_000; // without the pictures; the largest report seen has 35 million
+/** A document does not change once it is filed: read once, it is not downloaded again. One that did not come is asked for again, after the others. */
+const READ_DAYS = 3_650; const NOT_RECEIVED_DAYS = 3;
+/** A translation follows its original within days. */
+const TRANSLATION_DAYS = 45;
+const daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+const memoryOf = (filing) => `report-2:${filing.id}`;
 
 export function frenchReportsUrl(baseUrl, lei) {
   if (!/^[A-Z0-9]{20}$/.test(lei)) throw new Error('Invalid LEI.');
@@ -36,20 +40,19 @@ export function frenchReportsUrl(baseUrl, lei) {
   return url.toString();
 }
 
-/** Annual reports of a company, grouped by year of publication, the latest year first. In each: what to read first (the latest version, French before its translation), and since when the figures are public. */
-export function reportsByYear(payload, lei) {
+/** Annual reports of a company that hold tagged figures, the latest first. */
+export function annualReports(payload, lei) {
   const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
   if (!Array.isArray(data?.results)) throw new Error('Unexpected Info-financière response (results missing).');
-  const filings = data.results.map((raw) => normalizeAmfRecord(raw)).filter((filing) => filing?.lei === lei && TAGGED.test(filing.document_url ?? '') && [filing.type_code, ...filing.subtype_codes].includes(ANNUAL_REPORT))
-    .sort((a, b) => b.published_date.localeCompare(a.published_date));
-  const years = [];
-  for (const filing of filings) {
-    const year = years.at(-1);
-    if (year && filing.published_date >= addCalendarDays(year.since, -SAME_YEAR_DAYS)) { year.filings.push(filing); year.since = filing.published_date; } else years.push({ since: filing.published_date, filings: [filing] });
-  }
-  const translation = ({ language }) => (/^fran/i.test(language ?? '') ? 0 : 1);
-  for (const year of years) year.filings.sort((a, b) => translation(a) - translation(b) || b.published_date.localeCompare(a.published_date));
-  return years;
+  return data.results.map((raw) => normalizeAmfRecord(raw)).filter((filing) => filing?.lei === lei && TAGGED.test(filing.document_url ?? '') && [filing.type_code, ...filing.subtype_codes].includes(ANNUAL_REPORT))
+    .sort((a, b) => b.published_date.localeCompare(a.published_date) || a.id.localeCompare(b.id));
+}
+
+const isFrench = ({ language }) => /^fran/i.test(language ?? '');
+/** Reports still to read, the latest first. A translation waits for its original: it is read only when that one holds nothing. `stateOf`: what is remembered of a document. */
+export function reportsToRead(reports, stateOf) {
+  const originals = reports.filter((report) => isFrench(report) && stateOf(report) !== 'empty');
+  return reports.slice(0, MOST_REPORTS).filter((report) => stateOf(report) === null && (isFrench(report) || !originals.some((original) => Math.abs(daysBetween(original.published_date, report.published_date)) <= TRANSLATION_DAYS)));
 }
 
 const BASE64 = Array.from({ length: 256 }, (_, code) => /[A-Za-z0-9+/=\s]/.test(String.fromCharCode(code)));
@@ -61,11 +64,13 @@ export function pageText(buffer) {
   kept.push(buffer.subarray(from)); return kept.map((part) => part.toString('utf8')).join('');
 }
 
-/** Pages of a report, packed or alone. */
-function pagesOf(file) {
+/** Pages of a report: alone, in a package, or in a package inside the file that was sent. */
+function pagesOf(file, inner = false) {
   if (file.subarray(0, 2).toString('latin1') !== 'PK') return [pageText(file)];
-  const pages = zipEntries(file, { label: 'Annual report', maxEntries: 5_000 }).filter(({ name }) => /\.x?html?$/i.test(name)); let left = MAX_PAGE_BYTES;
-  return pages.map((entry) => { const page = entry.read(left); left -= page.length; return pageText(page); });
+  const entries = zipEntries(file, { label: 'Annual report', maxEntries: 5_000 }); let left = MAX_PAGE_BYTES;
+  const read = (entry) => { const content = entry.read(left); left -= content.length; return content; };
+  const pages = entries.filter(({ name }) => /\.x?html?$/i.test(name)); if (pages.length) return pages.map((entry) => pageText(read(entry)));
+  return inner ? [] : entries.filter(({ name }) => /\.(?:zip|xbri)$/i.test(name)).slice(0, 3).flatMap((entry) => pagesOf(read(entry), true));
 }
 
 /**
@@ -78,49 +83,69 @@ export function reportYearEnd({ facts }) {
   return last.length && last.every(({ days }) => days >= 350 && days <= 380) ? end : null;
 }
 
-/** The accounts of a report, or null when it holds none that can be read. */
-export function accountsOfReport(file, { ticker, lei, since, id, closeBefore = null }) {
-  const report = readInlineReport(pagesOf(file), [...Object.values(ESEF_CONCEPTS), ...Object.values(REPORT_CHECKS)].flat()); const periodEnd = reportYearEnd(report);
-  if (!periodEnd || !isValidCivilDate(periodEnd)) return null;
-  return extractEsefFundamentals(report, { ticker, periodEnd, publishedDate: since, lei, filingId: `DILA-${id}`, closeBefore });
+/** End of the year before, as the report recalls it: 52 or 53 weeks move it by a few days. */
+function yearEndBefore({ facts }, periodEnd) {
+  const [from, to] = [-375, -355].map((days) => addCalendarDays(periodEnd, days));
+  return Object.values(facts).map(({ dimensions }) => parseXbrlJsonPeriod(dimensions.period)).find((period) => period?.type === 'duration' && period.days >= 350 && period.days <= 380 && period.end >= from && period.end <= to)?.end ?? null;
 }
 
-const lastClose = (db) => { const read = db.prepare("SELECT close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 AND source NOT LIKE 'seed:%' ORDER BY date DESC LIMIT 1"); return (ticker, date) => read.get(ticker, date)?.close ?? null; };
+/**
+ * The accounts of a report: its year, then the year before as the report recalls it (`:recalled` at the end of its source). None when it holds no figure that can be read. Both are
+ * dated by this report: the figures of a recalled year may have been restated, and were not known before.
+ */
+export function accountsOfReport(file, { ticker, lei, since, id, closeBefore = null }) {
+  const pages = pagesOf(file); if (pages.reduce((sum, page) => sum + page.length, 0) > MAX_TEXT_LENGTH) throw new Error('Annual report too long to be read.');
+  const report = readInlineReport(pages, [...Object.values(ESEF_CONCEPTS), ...Object.values(REPORT_CHECKS)].flat()); const periodEnd = reportYearEnd(report);
+  if (!periodEnd || !isValidCivilDate(periodEnd)) return [];
+  const accounts = (end, filingId) => extractEsefFundamentals(report, { ticker, periodEnd: end, publishedDate: since, lei, filingId, closeBefore });
+  const [year, before] = [accounts(periodEnd, `DILA-${id}`), yearEndBefore(report, periodEnd)]; if (!year) return [];
+  return [year, before && accounts(before, `DILA-${id}:recalled`)].filter(Boolean);
+}
+
+/** Last price of a stock known on a day, demo prices apart: what its earnings per share are compared with. */
+export function lastCloses(db) {
+  const read = db.prepare("SELECT close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 AND source NOT LIKE 'seed:%' ORDER BY date DESC LIMIT 1");
+  return (ticker, date) => read.get(ticker, date)?.close ?? null;
+}
 
 /**
- * Annual accounts of the followed stocks, three years each. Same rules as the other source (`esefFollowed.js`): only what is not stored yet, a few downloads a day, a failure stays
- * with its stock unless the archive answers for nobody, and a pass that ends early says where the next one starts.
+ * Does this version of a year take the place of the one that is there? The later report does, with its own date; an earlier one never, or the two would take each other's place every
+ * day. A year recalled by the report of the next one fills a gap, and leaves its place to the report of its own.
  */
-export async function fetchFollowedFrenchReports({ db, baseUrl, fetchImpl, timeoutMs, pause = () => new Promise((resolve) => { setTimeout(resolve, 3_000); }) }) {
-  const leis = new Map(db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND length(lei) = 20 ORDER BY ticker").all().map((c) => [c.ticker, c.lei]));
-  const stored = db.prepare("SELECT date_publication FROM earnings WHERE ticker = ? AND source LIKE 'live:esef:%'"); const closeBefore = lastClose(db);
-  const tickers = startingAt([...leis.keys()], readIngestionCheckpoint(db, SOURCE)?.nextTicker ?? null); const result = { rows: [], failed: [], skipped: 0, downloads: 0, postponed: 0 };
-  /** The first version of a year that holds figures; `false` when the downloads of the pass ran out before. */
-  const readYear = async (ticker, { since, filings }) => {
-    for (const filing of filings.slice(0, 3)) {
-      if (readHttpCacheEntry(db, SOURCE, readBefore(filing))?.fresh) continue;
-      if (result.downloads >= MAX_DOWNLOADS) return false;
-      if (result.downloads > 0) await pause(); result.downloads += 1;
-      try {
-        const file = await fetchBytesCapped(filing.document_url, { fetchImpl, timeoutMs: 180_000, headers: HEADERS, maxBytes: MAX_FILE_BYTES });
-        const row = accountsOfReport(file, { ticker, lei: leis.get(ticker), since, id: filing.id, closeBefore: closeBefore(ticker, since) });
-        if (row) { result.rows.push(row); return true; }
-        writeHttpCacheEntry(db, SOURCE, readBefore(filing), { bodyText: 'read, no figures', ttlMs: UNREADABLE_DAYS * 86_400_000 });
-      } catch { result.failed.push(`${ticker}:${filing.published_date}`); return true; } // tried again at the next pass
-    }
-    return true;
-  };
-  let answered = 0; let inARow = 0; let firstOfRow = 0; let next = tickers.length;
-  for (const [index, ticker] of tickers.entries()) {
-    if (inARow >= FAILURES_IN_A_ROW) { next = firstOfRow; break; }
-    let years;
-    try { years = reportsByYear(await fetchTextCapped(frenchReportsUrl(baseUrl, leis.get(ticker)), { fetchImpl, timeoutMs, headers: { ...HEADERS, Accept: 'application/json' } }), leis.get(ticker)); answered += 1; inARow = 0; } catch { result.failed.push(`${ticker}:index`); if (!inARow) firstOfRow = index; inARow += 1; continue; }
-    const known = stored.all(ticker).map((row) => row.date_publication); const near = (since) => known.some((date) => date >= addCalendarDays(since, -SAME_YEAR_DAYS) && date <= addCalendarDays(since, SAME_YEAR_DAYS));
-    const recent = years.slice(0, YEARS); const missing = recent.filter(({ since }) => !near(since)); result.skipped += recent.length - missing.length; let complete = true;
-    for (const year of missing) { complete = await readYear(ticker, year); if (!complete) break; }
-    if (!complete) { next = index; break; }
+export function takesThePlace(there, version) {
+  const recalled = ({ source }) => source.endsWith(':recalled'); if (!there) return true;
+  if (recalled(version) !== recalled(there)) return recalled(there);
+  return version.date_publication >= there.date_publication;
+}
+
+/**
+ * Annual accounts of the followed stocks. The latest report of each stock first, then the earlier ones, a few a day: after one pass, six stocks have their last two years. Each
+ * document is read once. A failure stays with its stock, unless the archive answers for nobody.
+ */
+export async function fetchFollowedFrenchReports({ db, baseUrl, fetchImpl, timeoutMs, today = new Date().toISOString().slice(0, 10), pause = () => new Promise((resolve) => { setTimeout(resolve, 3_000); }) }) {
+  const followed = db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND length(lei) = 20 ORDER BY ticker").all(); const closeBefore = lastCloses(db); const result = { rows: [], failed: [], skipped: 0, downloads: 0, postponed: 0 };
+  const stateOf = (filing) => { const known = readHttpCacheEntry(db, SOURCE, memoryOf(filing)); return known?.fresh ? known.bodyText : null; };
+  const remember = (filing, state, days = READ_DAYS) => writeHttpCacheEntry(db, SOURCE, memoryOf(filing), { bodyText: state, ttlMs: days * 86_400_000 });
+  const stored = db.prepare('SELECT source, date_publication FROM earnings WHERE ticker = ? AND period = ?');
+  const keep = (row) => { const known = result.rows.findIndex((other) => other.id === row.id); const there = known >= 0 ? result.rows[known] : stored.get(row.ticker, row.period); if (!takesThePlace(there, row)) return; if (known >= 0) result.rows.splice(known, 1); result.rows.push(row); };
+
+  const waiting = []; const read = []; let answered = 0; let inARow = 0;
+  for (const { ticker, lei } of followed) {
+    if (inARow >= FAILURES_IN_A_ROW) { result.failed.push(`${ticker}:index`); continue; }
+    try {
+      const reports = annualReports(await fetchTextCapped(frenchReportsUrl(baseUrl, lei), { fetchImpl, timeoutMs, headers: { ...HEADERS, Accept: 'application/json' } }), lei).filter((report) => daysBetween(report.published_date, today) <= LOOK_BACK_DAYS); answered += 1; inARow = 0;
+      const unread = reportsToRead(reports, stateOf); result.skipped += reports.length - unread.length; unread.forEach((filing, rank) => waiting.push({ ticker, lei, filing, rank }));
+    } catch { result.failed.push(`${ticker}:index`); inARow += 1; }
   }
-  if (tickers.length && !answered) throw new Error('info-financiere.gouv.fr answered for no company.');
-  writeIngestionCheckpoint(db, SOURCE, tickers[next] ?? null);
-  return { ...result, postponed: tickers.length - next };
+  if (followed.length && !answered) throw new Error('info-financiere.gouv.fr answered for no company.');
+
+  waiting.sort((a, b) => a.rank - b.rank || b.filing.published_date.localeCompare(a.filing.published_date) || a.ticker.localeCompare(b.ticker));
+  for (const { ticker, lei, filing } of waiting.slice(0, MAX_DOWNLOADS)) {
+    if (result.downloads > 0) await pause(); result.downloads += 1; let file;
+    try { file = await fetchBytesCapped(filing.document_url, { fetchImpl, timeoutMs: 180_000, headers: HEADERS, maxBytes: MAX_FILE_BYTES }); } catch { result.failed.push(`${ticker}:${filing.published_date}`); remember(filing, 'not received', NOT_RECEIVED_DAYS); continue; }
+    let rows = []; try { rows = accountsOfReport(file, { ticker, lei, since: filing.published_date, id: filing.id, closeBefore: closeBefore(ticker, filing.published_date) }); } catch { /* cut, or not a report: another version may be good */ }
+    rows.forEach(keep); if (rows.length) read.push(filing); else remember(filing, 'empty');
+  }
+  // Said once the rows are written: a stop in between would otherwise lose them for good.
+  return { ...result, postponed: Math.max(0, waiting.length - MAX_DOWNLOADS), afterStored: () => read.forEach((filing) => remember(filing, 'read')) };
 }

@@ -327,15 +327,18 @@ function entityId(entity) {
   return i >= 0 ? s.slice(i + 1) : s;
 }
 
+/** A share does not earn twice its price in a year; a company in trouble can lose many times what is left of it. */
+const MOST_EARNED = 2; const MOST_LOST = 20;
+
 /**
  * The earnings per share that a report declares, or null when they cannot be right. Some companies tag them a hundred to a thousand times too large: 1,72 with a scale of 3 gives
- * 1,720 euros, 0,818 read as an English number gives 818. What the report itself says decides first (the profit of the owners over the average number of shares); a number of
- * shares can have the same fault, so without agreement nothing is kept. Without it, more than twice the price of the share is not believed: it would have to earn it twice in a year.
+ * 1,720 euros, 0,818 read as an English number gives 818. Three questions: is it given "to the nearest thousand"; does it agree with the profit of the owners over the average
+ * number of shares, when the report gives both; is it possible beside the price of the share. The price is asked in every case: a number of shares can have the same fault.
  */
 function plausibleEps(declared, eps, { profit, shares, closeBefore }) {
-  if (eps === null || declared.some(({ decimals }) => decimalsRank(decimals) < 0 && Number.isFinite(decimalsRank(decimals)))) return null; // "to the nearest thousand", for a share
-  if (profit !== null && shares > 0) { const own = profit / shares; return Math.abs(eps - own) <= Math.max(0.02, Math.abs(own) * 0.25) ? eps : null; }
-  return closeBefore > 0 && Math.abs(eps) > 2 * closeBefore ? null : eps;
+  if (eps === null || declared.some(({ decimals }) => decimalsRank(decimals) < 0 && Number.isFinite(decimalsRank(decimals)))) return null;
+  if (profit !== null && shares > 0 && Math.abs(eps - profit / shares) > Math.max(0.02, Math.abs(profit / shares) * 0.25)) return null;
+  return closeBefore > 0 && Math.abs(eps) > (eps > 0 ? MOST_EARNED : MOST_LOST) * closeBefore ? null : eps;
 }
 
 /**

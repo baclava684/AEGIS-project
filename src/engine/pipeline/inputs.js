@@ -9,7 +9,7 @@ export function loadInputs(db, run, { reference, quotes }) {
   // Huit dernières publications point-in-time
   // (mêmes prédicats d'attestation) : la plus récente pilote la couche, le
   // reste alimente le diagnostic de tendance fondamentale (ADR-010).
-  const earningsHistory = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 8').all(ticker, today, nowIso);
+  const earningsHistory = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC, period DESC LIMIT 8').all(ticker, today, nowIso);
   const latestEarn = earningsHistory[0] ?? null;
   const latestDiv = latestDividend(db, ticker, run);
   const allMacros = latestMacros(db, nowIso);

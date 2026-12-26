@@ -182,7 +182,7 @@ export class IngestionService {
   }
 
   async #defaultLocalEarnings() {
-    return this.db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
+    return this.db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC, period DESC').all();
   }
 
   async #defaultLocalInsider() {
@@ -981,8 +981,9 @@ export class IngestionService {
    * that do not file in France: it is not asked about the others.
    */
   async fetchFundamentals() {
+    const persist = (r) => { const written = this.persistEarnings(r.rows); r.afterStored?.(); return written; };
     const read = (name) => this.#runSource(name, 'ingest_fundamentals', (r) => ({
-      written: this.persistEarnings(r.rows), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, postponed: r.postponed ?? 0, failed: r.failed, degraded: r.failed.length > 0,
+      written: persist(r), fetched: r.rows.length, skipped: r.skipped, downloads: r.downloads, postponed: r.postponed ?? 0, failed: r.failed, degraded: r.failed.length > 0,
     }));
     const parts = [await read('fundamentals_dila'), await read('fundamentals_esef')].filter((part) => !part.disabled); if (!parts.length) return { written: 0, disabled: true, degraded: false, sourcesDown: [] };
     const sum = (field) => parts.reduce((total, part) => total + (part[field] ?? 0), 0);

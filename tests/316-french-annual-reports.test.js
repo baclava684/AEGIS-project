@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/db/database.js';
 import { migrateUp } from '../src/db/migrator.js';
-import { fetchFollowedFrenchReports, frenchReportsUrl, pageText, reportYearEnd, reportsByYear } from '../src/ingestion/frenchReports.js';
+import { accountsOfReport, annualReports, fetchFollowedFrenchReports, frenchReportsUrl, pageText, reportYearEnd, reportsToRead, takesThePlace } from '../src/ingestion/frenchReports.js';
 import { readInlineReport, writtenNumber } from '../src/ingestion/inlineXbrl.js';
 import { fetchFollowedEsef } from '../src/ingestion/esefFollowed.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
@@ -24,7 +24,7 @@ ${figure('BasicEarningsLossPerShare', 'Y', '1,72', { unit: 'PS', scale: 0, more:
 const read = (page, names) => Object.values(readInlineReport([page], names.map((name) => `ifrs-full:${name}`)).facts).map(({ value, dimensions }) => [value, dimensions.period]);
 
 test('Numbers are read as the report writes them, or not at all', () => {
-  for (const [text, format, expected] of [['938 787', 'ixt:num-comma-decimal', '938787'], ['1.234,5', 'ixt4:num-comma-decimal', '1234.5'], ['1,234.5', 'ixt:num-dot-decimal', '1234.5'], ['1\u202f234', 'ixt:numcommadecimal', '1234'], ['12.5', undefined, '12.5'], ['–', 'ixt:fixed-zero', 0], ['-', 'ixt:zerodash', 0], ['five', 'ixt-sec:numwordsen', null], ['5 euros 30', 'ixt:num-unit-decimal', null], ['n/a', 'ixt:num-dot-decimal', null], ['', 'ixt:num-dot-decimal', null]]) assert.equal(writtenNumber(text, format), expected, `${text} ${format}`);
+  for (const [text, format, expected] of [['938 787', 'ixt:num-comma-decimal', '938787'], ['1.234,5', 'ixt4:num-comma-decimal', '1234.5'], ['1,234.5', 'ixt:num-dot-decimal', '1234.5'], ['1\u202f234', 'ixt:numcommadecimal', '1234'], ['12.5', undefined, '12.5'], ['1,72', undefined, null], ['–', 'ixt:fixed-zero', 0], ['-', 'ixt:zerodash', 0], ['five', 'ixt-sec:numwordsen', null], ['5 euros 30', 'ixt:num-unit-decimal', null], ['n/a', 'ixt:num-dot-decimal', null], ['', 'ixt:num-dot-decimal', null]]) assert.equal(writtenNumber(text, format), expected, `${text} ${format}`);
   assert.deepEqual(read(report(2025), ['Revenue']), [[312747000, '2025-01-01/2025-12-31'], [300000000, '2024-01-01/2024-12-31']], 'neither the comment nor the segment');
   assert.deepEqual(read(report(2025, figure('Assets', 'E', '7', { more: 'sign="-" decimals="0"', scale: 6 }) + figure('Equity', 'E', '7', { unit: 'T' }) + figure('Equity', 'nowhere', '7') + '<ix:nonFraction name="ifrs-full:Equity" contextRef="E" unitRef="EUR" xsi:nil="true"/>'), ['Assets', 'Equity']), [[-7000000, '2025-12-31']], 'an unknown unit, period or value is left out');
 });
@@ -53,10 +53,26 @@ test('An archive is never believed on its sizes', () => {
 
 const listed = (date, more = {}) => ({ uin_idt_uin: `x_${date.replaceAll('-', '')}${more.id ?? ''}`, uin_dat_amf: `${date}T08:00:00+00:00`, identificationsociete_iso_nom_soc: 'TFF', identificationsociete_iso_cd_lei: LEI, informationdeposee_inf_tit_inf: 'Rapport annuel', informationdeposee_inf_stp_pri: '300005', informationdeposee_inf_stp_inf: '["300005", "003000"]', informationdeposee_inf_lng_inf: 'Français', url_de_recuperation: `https://fr.ftp.opendatasoft.com/datadila/INFOFI/${date}${more.id ?? ''}.zip`, ...more });
 
-test('Reports of one year are kept together: the latest French version is read, dated from the first', () => {
-  const years = reportsByYear({ results: [listed('2026-04-20'), listed('2026-03-31'), listed('2026-04-25', { id: 'en', informationdeposee_inf_lng_inf: 'Anglais' }), listed('2025-04-01', { url_de_recuperation: 'https://fr.ftp.opendatasoft.com/a/b.XBRI' }), listed('2024-04-02', { url_de_recuperation: 'https://fr.ftp.opendatasoft.com/a/b.pdf' }), listed('2023-04-02', { url_de_recuperation: 'https://elsewhere.example/a.zip' }), listed('2022-04-02', { informationdeposee_inf_stp_inf: '004000' }), listed('2021-04-02', { identificationsociete_iso_cd_lei: OTHER }), listed('2020-04-02', { url_de_recuperation: 'https://fr.ftp.opendatasoft.com/a/page.xhtml' })] }, LEI);
-  assert.deepEqual(years.map(({ since, filings }) => [since, filings.map((filing) => filing.published_date)]), [['2026-03-31', ['2026-04-20', '2026-03-31', '2026-04-25']], ['2025-04-01', ['2025-04-01']], ['2020-04-02', ['2020-04-02']]]);
-  assert.match(decodeURIComponent(frenchReportsUrl('https://www.info-financiere.gouv.fr/api/explore/v2.1/', LEI)), /flux-amf-new-prod\/records\?where=identificationsociete_iso_cd_lei\+=\+"969500N6BAT2PU986341"/); assert.throws(() => frenchReportsUrl('https://x', '" OR 1=1'), /LEI/); assert.throws(() => reportsByYear('{}', LEI), /results/);
+test('Annual reports with tagged figures, of this company only; a translation waits for its original', () => {
+  const reports = annualReports({ results: [listed('2025-04-01', { url_de_recuperation: 'https://fr.ftp.opendatasoft.com/a/b.XBRI' }), listed('2026-04-20'), listed('2026-04-25', { id: 'en', informationdeposee_inf_lng_inf: 'Anglais' }), listed('2024-04-02', { url_de_recuperation: 'https://fr.ftp.opendatasoft.com/a/b.pdf' }), listed('2023-04-02', { url_de_recuperation: 'https://elsewhere.example/a.zip' }), listed('2022-04-02', { informationdeposee_inf_stp_inf: '004000' }), listed('2021-04-02', { identificationsociete_iso_cd_lei: OTHER }), listed('2020-04-02', { url_de_recuperation: 'https://fr.ftp.opendatasoft.com/a/page.xhtml', informationdeposee_inf_lng_inf: 'Anglais' })] }, LEI);
+  assert.deepEqual(reports.map((report) => report.published_date), ['2026-04-25', '2026-04-20', '2025-04-01', '2020-04-02']); const dates = (states) => reportsToRead(reports, (report) => states[report.published_date] ?? null).map((report) => report.published_date);
+  assert.deepEqual(dates({}), ['2026-04-20', '2025-04-01', '2020-04-02'], 'an English report alone is read'); assert.deepEqual(dates({ '2026-04-20': 'empty' }), ['2026-04-25', '2025-04-01', '2020-04-02']); assert.deepEqual(dates({ '2026-04-20': 'read', '2025-04-01': 'not received' }), ['2020-04-02']);
+  assert.match(decodeURIComponent(frenchReportsUrl('https://www.info-financiere.gouv.fr/api/explore/v2.1/', LEI)), /flux-amf-new-prod\/records\?where=identificationsociete_iso_cd_lei\+=\+"969500N6BAT2PU986341"/); assert.throws(() => frenchReportsUrl('https://x', '" OR 1=1'), /LEI/); assert.throws(() => annualReports('{}', LEI), /results/);
+});
+
+test('The later version of a year takes the place of the earlier one, never the reverse; a recalled year only fills a gap', () => {
+  const row = (date_publication, more = '') => ({ date_publication, source: `live:esef:EUR:DILA-1${more}` }); const [early, late, recalled] = [row('2026-03-31'), row('2026-09-01'), row('2027-03-31', ':recalled')];
+  for (const [there, version, expected] of [[undefined, early, true], [early, late, true], [late, early, false], [early, early, true], [undefined, recalled, true], [early, recalled, false], [recalled, early, true]]) assert.equal(takesThePlace(there, version), expected, `${there?.date_publication} then ${version.date_publication}`);
+});
+
+test('Pages of one package can give two meanings to a name: each page is read with its own', () => {
+  const [first, second] = [report(2025), report(2024)]; const facts = Object.values(readInlineReport([first, second], ['ifrs-full:Revenue']).facts).map(({ value, dimensions }) => `${value} ${dimensions.period.slice(0, 4)}`).sort(); assert.deepEqual(facts, ['300000000 2023', '300000000 2024', '312747000 2024', '312747000 2025']);
+  const third = report(2023).replace(/<ix:header>[\s\S]*<\/ix:header>/, ''); assert.equal(Object.keys(readInlineReport([first, second, third], ['ifrs-full:Revenue']).facts).length, 4, 'a page without descriptions cannot choose between two');
+  assert.equal(read(report(2025, figure('Assets', 'E', '7', { more: 'target="other"' })), ['Assets']).length, 0, 'a figure for another document');
+});
+
+test('What is hostile or broken takes no time', () => {
+  const started = performance.now(); const deep = '<ix:nonFraction name="ifrs-full:Assets" contextRef="E" unitRef="EUR">'; read(report(2025, deep.repeat(20_000) + '1' + '</ix:nonFraction>'.repeat(20_000)), ['Assets']); read(report(2025, `<ix:nonFraction ${'a'.repeat(200_000)} name="ifrs-full:Assets">1</ix:nonFraction>`), ['Assets']); read(report(2025, deep.repeat(20_000)), ['Assets']); assert.ok(performance.now() - started < 3_000, `${Math.round(performance.now() - started)} ms`);
 });
 
 function followed(companies) {
@@ -71,33 +87,49 @@ function archive(lists, files) {
     asked.files.push(url.split('/').at(-1)); const file = files[url.split('/').at(-1)]; return file ? new Response(file) : new Response('gone', { status: 404 });
   } };
 }
-const collect = (db, source) => fetchFollowedFrenchReports({ db, baseUrl: 'https://www.info-financiere.gouv.fr/api/explore/v2.1', fetchImpl: source.fetchImpl, timeoutMs: 1000, pause: async () => {} });
+const collect = (db, source, today = '2026-12-26') => fetchFollowedFrenchReports({ db, baseUrl: 'https://www.info-financiere.gouv.fr/api/explore/v2.1', fetchImpl: source.fetchImpl, timeoutMs: 1000, today, pause: async () => {} });
 const packed = (page) => buildZip([['r/META-INF/reportPackage.json', '{}'], ['r/reports/page.xhtml', page]]);
+const service = (db, source, today) => new IngestionService({ db, logger: { info() {}, warn() {}, error() {} }, enableLiveFetch: true, adapters: { fundamentals_dila: () => collect(db, source, today), fundamentals_esef: () => fetchFollowedEsef({ db, fetchImpl: async () => { throw new Error('not asked'); }, timeoutMs: 10 }) } });
+const table = (db) => db.prepare('SELECT ticker, period, date_publication, revenue FROM earnings ORDER BY ticker, period DESC').all().map((row) => Object.values(row).join(' '));
 
-test('Followed stocks: three years of accounts, once; the other source is not asked for the same reports', async (t) => {
+test('Followed stocks: the last two years at once, then each year by its own report; the other source is not asked for the same reports', async (t) => {
   const db = followed([['TFF.PA', LEI]]); t.after(() => db.close());
-  const source = archive({ [LEI]: ['2026-03-31', '2025-03-31', '2024-03-31', '2023-03-31'].map((date) => listed(date)) }, { '2026-03-31.zip': packed(report(2025)), '2025-03-31.zip': report(2024), '2024-03-31.zip': packed(report(2023)) }); const service = new IngestionService({ db, logger: { info() {}, warn() {}, error() {} }, enableLiveFetch: true, adapters: { fundamentals_dila: () => collect(db, source), fundamentals_esef: () => fetchFollowedEsef({ db, fetchImpl: async () => { throw new Error('must not be asked'); }, timeoutMs: 10 }) } });
-  const first = await service.fetchFundamentals(); assert.deepEqual([first.written, first.downloads, first.degraded, first.sourcesDown], [3, 3, false, []]);
+  const source = archive({ [LEI]: ['2026-03-31', '2025-03-31', '2024-03-31', '2020-03-31'].map((date) => listed(date)) }, { '2026-03-31.zip': packed(report(2025)), '2025-03-31.zip': report(2024), '2024-03-31.zip': buildZip([['inside.xbri', packed(report(2023))]]) }); const collector = service(db, source);
+  const first = await collector.fetchFundamentals(); assert.deepEqual([first.downloads, first.degraded, first.sourcesDown], [3, false, []]);
   const rows = db.prepare('SELECT period, date_publication, revenue, eps, ebit_margin_pct, fcf, net_debt, source FROM earnings ORDER BY period DESC').all().map((row) => ({ ...row }));
-  assert.deepEqual(rows[0], { period: 'FY2025', date_publication: '2026-03-31', revenue: 312747000, eps: 1.72, ebit_margin_pct: 10, fcf: 15000000, net_debt: 30000000, source: 'live:esef:EUR:DILA-x_20260331' }); assert.deepEqual(rows.map((row) => row.period), ['FY2025', 'FY2024', 'FY2023']); assert.equal(publisherOf(rows[0].source), 'info-financiere.gouv.fr'); assert.equal(publisherOf('live:esef:EUR:529900S21EQ1BO4ESM68-2025'), 'filings.xbrl.org');
-  const second = await service.fetchFundamentals(); assert.deepEqual([second.written, second.downloads, second.skipped], [0, 0, 3]); assert.equal(source.asked.files.length, 3);
+  assert.deepEqual(rows[0], { period: 'FY2025', date_publication: '2026-03-31', revenue: 312747000, eps: 1.72, ebit_margin_pct: 10, fcf: 15000000, net_debt: 30000000, source: 'live:esef:EUR:DILA-x_20260331' });
+  assert.deepEqual(table(db), ['TFF.PA FY2025 2026-03-31 312747000', 'TFF.PA FY2024 2025-03-31 312747000', 'TFF.PA FY2023 2024-03-31 312747000', 'TFF.PA FY2022 2024-03-31 300000000'], 'the year that no report of its own gives is the one recalled, dated by the report that recalls it');
+  assert.equal(publisherOf(rows[0].source), 'info-financiere.gouv.fr'); assert.equal(publisherOf(rows[3].source), 'info-financiere.gouv.fr'); assert.equal(publisherOf('live:esef:EUR:529900S21EQ1BO4ESM68-2025'), 'filings.xbrl.org');
+  const second = await collector.fetchFundamentals(); assert.deepEqual([second.written, second.downloads, second.skipped], [0, 0, 3]); assert.equal(source.asked.files.length, 3);
 });
 
-test('A year without figures in its latest version is read in another one, and not again the next day', async (t) => {
-  const db = followed([['TFF.PA', LEI]]); t.after(() => db.close());
-  const source = archive({ [LEI]: [listed('2026-04-20'), listed('2026-03-31')] }, { '2026-04-20.zip': packed('<html>only words</html>'), '2026-03-31.zip': packed(report(2025)) });
-  const result = await collect(db, source); assert.deepEqual([result.downloads, result.rows.length, result.rows[0].date_publication], [2, 1, '2026-03-31']); await collect(db, source); assert.deepEqual(source.asked.files, ['2026-04-20.zip', '2026-03-31.zip', '2026-03-31.zip'], 'the empty one is remembered; the other was not stored by this test');
+test('Two years filed four months apart are two years, and a late correction is read once', async (t) => {
+  const db = followed([['TFF.PA', LEI]]); t.after(() => db.close()); const lists = { [LEI]: [listed('2025-05-10'), listed('2025-01-18')] };
+  const source = archive(lists, { '2025-05-10.zip': packed(report(2024)), '2025-01-18.zip': packed(report(2023)), '2025-10-01.zip': packed(report(2024).replace('312&#160;747', '290&#160;000')) }); const collector = service(db, source, '2025-12-26'); await collector.fetchFundamentals();
+  assert.deepEqual(table(db), ['TFF.PA FY2024 2025-05-10 312747000', 'TFF.PA FY2023 2025-01-18 312747000', 'TFF.PA FY2022 2025-01-18 300000000'], 'each dated by its own report: nothing is known before it is published');
+  lists[LEI].unshift(listed('2025-10-01')); for (let day = 0; day < 3; day += 1) await collector.fetchFundamentals(); assert.equal(table(db)[0], 'TFF.PA FY2024 2025-10-01 290000000'); assert.equal(source.asked.files.length, 3, 'three documents, three downloads');
 });
 
-test('Accounts of another company, a cut file, an archive that answers nobody', async (t) => {
+test('The latest report of every stock first, six files a day; what was read is remembered once it is written', async (t) => {
+  const many = Array.from({ length: 5 }, (_, i) => [`S${i}.PA`, `96950000000000000${i}00`]); const db = followed(many); t.after(() => db.close());
+  const source = archive(Object.fromEntries(many.map(([, lei]) => [lei, ['2026-03-31', '2025-03-31'].map((date) => listed(date, { id: lei.slice(-3), identificationsociete_iso_cd_lei: lei }))])), Object.fromEntries(many.flatMap(([, lei]) => [['2026-03-31', 2025], ['2025-03-31', 2024]].map(([date, year]) => [`${date}${lei.slice(-3)}.zip`, packed(report(year, '', { lei }))]))));
+  const stopped = await collect(db, source); assert.equal(stopped.downloads, 6); assert.equal(stopped.postponed, 4); assert.deepEqual(source.asked.files.slice(0, 5).map((name) => name.slice(0, 10)), Array(5).fill('2026-03-31')); source.asked.files.length = 0; // stopped before the rows were written
+  const collector = service(db, source); await collector.fetchFundamentals(); assert.equal(source.asked.files.length, 6, 'read again'); assert.equal(db.prepare("SELECT COUNT(DISTINCT ticker) AS n FROM earnings WHERE period = 'FY2025'").get().n, 5); await collector.fetchFundamentals(); assert.equal(source.asked.files.length, 10); await collector.fetchFundamentals(); assert.equal(source.asked.files.length, 10);
+});
+
+test('An empty or cut version leaves its place to another one; a file that does not come waits three days', async (t) => {
   const db = followed([['A.PA', LEI], ['B.PA', OTHER]]); t.after(() => db.close());
-  const wrong = archive({ [LEI]: [listed('2026-03-31')], [OTHER]: [] }, { '2026-03-31.zip': packed(report(2025, '', { lei: OTHER })) }); assert.deepEqual((await collect(db, wrong)).rows, []);
-  const cut = archive({ [LEI]: [listed('2025-03-31')], [OTHER]: [] }, { '2025-03-31.zip': packed(report(2024)).subarray(0, 300) }); assert.deepEqual((await collect(db, cut)).failed, ['A.PA:2025-03-31']); assert.equal((await collect(db, cut)).downloads, 1, 'tried again'); await assert.rejects(collect(db, archive({}, {})), /answered for no company/);
+  const source = archive({ [LEI]: [listed('2026-04-20'), listed('2026-04-10'), listed('2026-03-31')], [OTHER]: [listed('2026-02-01', { identificationsociete_iso_cd_lei: OTHER })] }, { '2026-04-20.zip': packed('<html>only words</html>'), '2026-04-10.zip': packed(report(2025)).subarray(0, 300), '2026-03-31.zip': packed(report(2025)) }); const collector = service(db, source);
+  const first = await collector.fetchFundamentals(); assert.equal(table(db)[0], 'A.PA FY2025 2026-03-31 312747000'); assert.deepEqual(first.failed, ['B.PA:2026-02-01']); assert.equal(first.degraded, true); source.asked.files.length = 0; assert.equal((await collector.fetchFundamentals()).degraded, true, 'the other source is still asked for B'); assert.deepEqual(source.asked.files, []);
 });
 
-test('Earnings per share that cannot be right are left out', async (t) => {
-  const db = followed([['TFF.PA', LEI]]); t.after(() => db.close()); db.prepare("INSERT INTO quotes_daily (id, ticker, date, open, high, low, close, volume, source, created, updated) VALUES ('q', 'TFF.PA', '2026-03-30', 40, 40, 40, 40, 1, 'live:test', '2026-03-30', '2026-03-30')").run();
-  const eps = async (text, options, more = '') => { const page = report(2025, more).replace(/<td><ix:nonFraction name="ifrs-full:BasicEarningsLossPerShare"[\s\S]*?<\/td>/, figure('BasicEarningsLossPerShare', 'Y', text, { unit: 'PS', ...options })); return (await collect(db, archive({ [LEI]: [listed('2026-03-31')] }, { '2026-03-31.zip': packed(page) }))).rows[0].eps; };
-  const exact = { scale: 0, more: 'decimals="2"' }; const own = figure('ProfitLossAttributableToOwnersOfParent', 'Y', '1 720') + figure('WeightedAverageShares', 'Y', '1 000 000', { unit: 'N', scale: 0 });
-  assert.equal(await eps('1,72', exact), 1.72); assert.equal(await eps('1,72', { scale: 3 }), null, 'to the nearest thousand, for a share'); assert.equal(await eps('0,818', { ...exact, format: 'ixt:num-dot-decimal' }), null, '818 euros, for a share that is worth 40'); assert.equal(await eps('1,72', exact, own), 1.72, 'the profit over the number of shares agrees'); assert.equal(await eps('17,2', exact, own), null, 'it does not'); assert.equal(await eps('1,72', { ...exact, unit: 'EUR' }), 1.72, 'tagged in euros instead of euros per share');
+test('Accounts of another company are not taken, and an archive that answers nobody says so', async (t) => {
+  const db = followed([['A.PA', LEI]]); t.after(() => db.close()); assert.deepEqual((await collect(db, archive({ [LEI]: [listed('2026-03-31')] }, { '2026-03-31.zip': packed(report(2025, '', { lei: OTHER })) }))).rows, []); await assert.rejects(collect(db, archive({}, {})), /answered for no company/);
+});
+
+test('Earnings per share that cannot be right are left out', () => {
+  const eps = (text, options, { more = '', closeBefore = 40 } = {}) => { const page = report(2025, more).replace(/<td><ix:nonFraction name="ifrs-full:BasicEarningsLossPerShare"[\s\S]*?<\/td>/, figure('BasicEarningsLossPerShare', 'Y', text, { unit: 'PS', ...options })); return accountsOfReport(packed(page), { ticker: 'TFF.PA', lei: LEI, since: '2026-03-31', id: '1', closeBefore })[0].eps; };
+  const exact = { scale: 0, more: 'decimals="2"' }; const loss = { scale: 0, more: 'decimals="2" sign="-"' }; const own = (shares) => ({ more: figure('ProfitLossAttributableToOwnersOfParent', 'Y', '1 720') + figure('WeightedAverageShares', 'Y', shares, { unit: 'N', scale: 0 }) });
+  assert.equal(eps('1,72', exact), 1.72); assert.equal(eps('1,72', { scale: 3 }), null, 'to the nearest thousand, for a share'); assert.equal(eps('0,818', { ...exact, format: 'ixt:num-dot-decimal' }), null, '818 euros, for a share that is worth 40'); assert.equal(eps('1,72', exact, own('1 000 000')), 1.72, 'the profit over the number of shares agrees'); assert.equal(eps('17,2', exact, own('1 000 000')), null, 'it does not');
+  assert.equal(eps('1 720', exact, own('1 000')), null, 'both have the same fault: the price decides'); assert.equal(eps('30,60', loss, { closeBefore: 2 }), -30.6, 'a company in trouble'); assert.equal(eps('116', loss, { closeBefore: 2 }), null); assert.equal(eps('1,72', { ...exact, unit: 'EUR' }), 1.72, 'tagged in euros instead of euros per share'); assert.equal(eps('818', exact, { closeBefore: null }), 818, 'without a price, nothing to compare with');
 });

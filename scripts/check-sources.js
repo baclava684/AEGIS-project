@@ -26,7 +26,7 @@ globalThis.fetch = async (input, init) => {
 };
 const { createAppContext } = await import('../src/app.js');
 const { fetchBytesCapped, fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
-const { accountsOfReport, frenchReportsUrl, reportsByYear } = await import('../src/ingestion/frenchReports.js');
+const { accountsOfReport, annualReports, frenchReportsUrl, reportsToRead } = await import('../src/ingestion/frenchReports.js');
 const { fetchText } = await import('../src/ingestion/live.js');
 const { fetchMacroSeries, MACRO_SERIES } = await import('../src/ingestion/macroSeries.js');
 const { staleSeries } = await import('../src/ingestion/staleSeries.js');
@@ -45,16 +45,15 @@ const history = (provider) => async () => {
 /** The last accounts of a few companies, large and small, as AEGIS reads them: their figures are printed, to be compared with the reports. */
 const REPORTS = (process.env.AEGIS_CHECK_REPORTS || 'MC.PA IOG4E947OATN0KJYSD45, TFF.PA 969500N6BAT2PU986341').split(',').map((one) => one.trim().split(/\s+/)); const accounts = [];
 const frenchReports = async () => {
-  const failed = [];
+  const failed = []; const ms = (from) => Math.round(performance.now() - from); const line = (values) => `| ${values.map((value) => value ?? '—').join(' | ')} |`;
   for (const [ticker, lei] of REPORTS) {
-    const { url, years } = await latestReports(lei); const [year] = years; if (!year) { failed.push(`${ticker} (no report)`); continue; }
-    const started = performance.now(); const { document_url: address, id } = year.filings[0]; const file = await fetchBytesCapped(address, { timeoutMs: 180_000, maxBytes: 150 * 1024 * 1024 }); const received = performance.now();
-    const row = accountsOfReport(file, { ticker, lei, since: year.since, id }); if (!row) failed.push(`${ticker} (no figure in ${address}, listed by ${url})`);
-    accounts.push(`| ${ticker} | ${year.since} | ${(file.length / 1e6).toFixed(1)} MB, ${Math.round(received - started)} + ${Math.round(performance.now() - received)} ms | ${row ? [row.period, row.source.split(':')[2], row.revenue, row.eps, row.ebit_margin_pct, row.fcf, row.net_debt].map((value) => value ?? '—').join(' | ') : ' | | | | | |'} |`);
+    const [latest] = reportsToRead(annualReports(await fetchText(frenchReportsUrl('https://www.info-financiere.gouv.fr/api/explore/v2.1', lei), { timeoutMs: 30_000 }), lei), () => null); if (!latest) { failed.push(`${ticker} (no report)`); continue; }
+    let started = performance.now(); const file = await fetchBytesCapped(latest.document_url, { timeoutMs: 180_000, maxBytes: 150 * 1024 * 1024 }); const received = ms(started); started = performance.now();
+    const rows = accountsOfReport(file, { ticker, lei, since: latest.published_date, id: latest.id }); if (!rows.length) failed.push(`${ticker} (no figure in ${latest.document_url})`);
+    for (const row of rows) accounts.push(line([ticker, latest.published_date, `${(file.length / 1e6).toFixed(1)} MB, ${received} + ${ms(started)} ms`, row.period, row.source.split(':')[2], row.revenue, row.eps, row.ebit_margin_pct, row.fcf, row.net_debt]));
   }
   return { items: accounts, failed };
 };
-const latestReports = async (lei) => { const url = frenchReportsUrl('https://www.info-financiere.gouv.fr/api/explore/v2.1', lei); return { url, years: reportsByYear(await fetchText(url, { timeoutMs: 30_000 }), lei) }; };
 const collectors = Object.fromEntries(Object.entries({
   'ecb rates, yields, inflation': () => ingestion.fetchEcbMacro(),
   'exchange rates (ecb, else frankfurter)': () => ingestion.fetchMacro(),

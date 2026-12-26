@@ -708,7 +708,7 @@ export class QuantResearchEngine {
         const earnings = this.db.prepare(`
           SELECT date_publication, eps, revenue, eps_est, revenue_est, fcf, net_debt, per, ebit_margin_pct, source
           FROM earnings WHERE ticker = ? AND date_publication <= ?
-          ORDER BY date_publication ASC, created ASC
+          ORDER BY date_publication ASC, created ASC, period ASC
         `).all(cleanTicker, cutoff).filter((event) => !isUntrustedSource(event.source));
         if (earnings.length) {
           const aligned = alignPointInTimeEvents(cleanBars, earnings, {

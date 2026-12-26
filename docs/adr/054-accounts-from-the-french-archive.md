@@ -14,13 +14,18 @@ It gives the file that the company filed: a package (`.zip`, now `.xbri`) or the
 
 ## Decision
 
-1. The archive is asked first, for each followed stock whose LEI is known. `filings.xbrl.org` is asked for the others only (Airbus and ASML file in the Netherlands).
+1. The archive is asked first, for each followed stock whose LEI is known. `filings.xbrl.org` is asked for the stocks that have no report from the archive in the last fifteen months: those whose
+   company files elsewhere (Airbus and ASML file in the Netherlands), and those not read yet.
 2. The tagged figures are read by AEGIS, without a dependency, and given in the form of the other source, so that **the calculation is the same one** (`extractEsefFundamentals`). What is not
-   understood is left out: an unknown way of writing numbers, a unit that is not a currency, a figure of one segment, a half-year.
-3. The year of the accounts is read in the report, not guessed from its title or its date. The figures are dated by the first version published for that year; the last French version is the one read.
-4. **Earnings per share that cannot be right are refused, from both sources.** Real reports tag 1.72 euros as 1,720. When the report gives the profit of the owners and the average number of shares,
-   both must agree; otherwise, more than twice the price of the share is not believed, nor a figure "to the nearest thousand".
-5. Three years by company, six files a pass. Every size is bounded before a file is opened, and nothing is written on the disk.
+   understood is left out: an unknown way of writing numbers, a unit that is not a currency, a figure of one segment, a half-year, a name to which two pages give two meanings.
+3. The year of the accounts is read in the report, not guessed from its title or its date. **Each document is read once, and its figures are dated by its own publication.** When a year is published
+   again, the later version takes the place of the earlier one, with the later date: nothing is ever known before the day it was published. A translation is read only when its original holds nothing.
+4. A report also recalls the year before. That year fills a gap, marked `:recalled` and dated by the report that recalls it, until its own report is read. So a stock can be compared with the year
+   before after one download.
+5. **Earnings per share that cannot be right are refused, from both sources.** Real reports tag 1.72 euros as 1,720. Three questions are asked: is it given "to the nearest thousand"; does it agree
+   with the profit of the owners over the average number of shares, when the report gives both; is it possible beside the price of the share that day (at most twice the price for a profit, twenty times
+   for a loss). Without a price, the third one cannot be asked.
+6. Six files a pass, the latest report of every stock first. Every size is bounded before a file is opened, and nothing is written on the disk.
 
 ## Measured
 
