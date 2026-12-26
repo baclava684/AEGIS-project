@@ -10,11 +10,15 @@
  * - Les écritures du moteur lui-même sont filtrées en aval par `refreshFromExternalChanges()` (empreinte de l'index).
  * - A folder that is renamed, moved or thrown away gives one event, with its own name and nothing of its notes: everything is read again.
  * - The notes folder itself may leave and come back (a drive, a synchronized folder put back): the system then says nothing more, so its identity is looked at from time to time.
+ * - macOS begins to follow a folder a few milliseconds after `fs.watch` has returned, and never announces what was written in between (5 notes of 60 written at that
+ *   instant, none of 240 written 20 ms later or more, measured on macOS 15): everything is read once more a second later.
  * - Aucune écriture de note : le rappel ne fait que reconstruire l'index (les blocs HUMAN restent intacts).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** Long after macOS has begun to follow the folder, and soon enough for the person. */
+const LOOK_AGAIN_MS = 1000;
 const IGNORED_FILES = new Set(['vault_index.json', '.vault.lock', '.vault.lock.reclaim']);
 
 /** Chemin relatif POSIX à traiter, ou `null` s'il doit être ignoré. */
@@ -44,15 +48,16 @@ function identityOf(folder) {
 export class VaultWatcher {
   /**
    * @param {{ rootPath: string, onChange: (paths: string[]) => Promise<unknown>, debounceMs?: number,
-   *   maxWaitMs?: number, folderCheckMs?: number, logger?: any, watchImpl?: typeof fs.watch }} opts
+   *   maxWaitMs?: number, folderCheckMs?: number, logger?: any, watchImpl?: typeof fs.watch, platform?: string }} opts
    */
-  constructor({ rootPath, onChange, debounceMs = 2000, maxWaitMs = 15_000, folderCheckMs = 15_000, logger = null, watchImpl = fs.watch }) {
+  constructor({ rootPath, onChange, debounceMs = 2000, maxWaitMs = 15_000, folderCheckMs = 15_000, logger = null, watchImpl = fs.watch, platform = process.platform }) {
     this.rootPath = path.resolve(rootPath);
     this.onChange = onChange;
     this.debounceMs = Math.max(10, debounceMs);
     this.maxWaitMs = Math.max(this.debounceMs, maxWaitMs);
     this.logger = logger;
     this.watchImpl = watchImpl;
+    this.platform = platform;
     this.folderCheckMs = folderCheckMs;
     this.folderTimer = null;
     this.folder = null;
@@ -80,6 +85,7 @@ export class VaultWatcher {
       this.handle.on?.('error', (err) => this.#fail(err));
       this.state = 'watching';
       this.lastError = null;
+      if (this.platform === 'darwin') { this.fullScan = true; this.#schedule(LOOK_AGAIN_MS); }
     } catch (err) {
       this.#fail(err);
     }
