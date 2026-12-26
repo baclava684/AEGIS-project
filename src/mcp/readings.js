@@ -34,11 +34,10 @@ export function openForecasts(db, { ticker = null, all = false } = {}) {
   return answer.map((row) => { const stored = reasons.get(row.id); return { ...row, ...Object.fromEntries(Object.entries(REASONS).map(([name, column]) => [name, parsed(stored[column])])) }; });
 }
 
-/** Dividends of the last twelve months and those to come. Events are sorted by date: beyond the limit, the latest ones are kept, not the oldest. */
+/** Dividends of the last twelve months and those to come, sorted by date. Beyond the limit, the oldest are left out. */
 export function dividendEvents(db, { asOf, ticker = null, timing = null }) {
-  const options = { asOf, ticker, timing, limit: MOST_ROWS, from: timing === null && !ticker ? addCalendarDays(asOf, -365) : null };
-  const first = listDividendEvents(db, options);
-  return timing !== 'upcoming' && first.pagination.has_more ? listDividendEvents(db, { ...options, offset: first.pagination.total - MOST_ROWS }) : first;
+  const events = listDividendEvents(db, { asOf, ticker, timing, limit: MOST_ROWS, from: timing === null && !ticker ? addCalendarDays(asOf, -365) : null });
+  return timing === 'upcoming' ? events : { ...events, data: events.data.reverse() };
 }
 
 /** Notes of a company: their text, and what is needed to find them again. The header of the file repeats the same fields, and its fingerprints serve the synchronisation only. */

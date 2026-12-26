@@ -77,10 +77,11 @@ export function regimeHistory(db, limit = 250) {
 }
 
 /**
- * Latest decision of each stock (`d`), one search per stock. The condition used to be checked on each row of the history: a search per decision ever made, each one longer
- * with every day of use.
+ * Latest decision of each stock followed, or held by the simulated portfolio (`d`), one search per stock. The condition used to be checked on each row of the history: a search per
+ * decision ever made, each one longer with every day of use. A stock that is no longer followed gets no new decision: its last one stayed on the page, as if it were of the day.
  */
-export const LATEST_DECISIONS = `(SELECT DISTINCT ticker FROM decision_records) t CROSS JOIN decision_records d
+export const LATEST_DECISIONS = `(SELECT ticker FROM companies WHERE watchlist = 1
+    UNION SELECT p.ticker FROM paper_positions p JOIN paper_portfolios f ON f.id = p.portfolio_id WHERE f.archived_at IS NULL) t CROSS JOIN decision_records d
     ON d.rowid = (SELECT x.rowid FROM decision_records x WHERE x.ticker = t.ticker ORDER BY x.as_of DESC, x.created DESC, x.rowid DESC LIMIT 1)`;
 
 /** Dernière décision de chaque titre, sans le détail des modules. */
