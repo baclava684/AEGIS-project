@@ -2102,13 +2102,13 @@
     const upcoming = data.dividends.filter((d) => d.ex_date && d.ex_date >= today);
     const past = data.dividends.filter((d) => !d.ex_date || d.ex_date < today).reverse();
     const shown = all ? past : past.slice(0, 40);
-    const optional = [['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)]];
+    const optional = [['yield_pct', t('calendar.yield'), (d) => `${fmt(d.yield_pct)} %`, true], ['announce_date', t('calendar.announcement'), (d) => dateFr(d.announce_date)], ['pay_date', t('calendar.payment'), (d) => dateFr(d.pay_date)], ['declared_fiscal_year', t('calendar.fiscalYearCol'), (d) => esc(d.declared_fiscal_year)]];
     const dividendPanel = (title, rows, foot = '', none = 'calendar.noUpcoming') => {
       const present = optional.filter(([k]) => rows.some((d) => d[k]));
       const absent = optional.filter((c) => !present.includes(c)).map(([, label]) => label);
       return panel(title, rows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${title}"><table class="c-table">
-        <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.fiscalYearCol')}</th><th>${t('calendar.kindCol')}</th></tr></thead>
-        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${perShare(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-num">${esc(d.fiscal_year)}</td><td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
+        <thead><tr><th>${t('calendar.exDate')}</th><th>${t('dashboard.ticker')}</th><th class="is-num">${t('calendar.amount')}</th>${present.map(([, label, , numeric]) => `<th${numeric ? ' class="is-num"' : ''}>${label}</th>`).join('')}<th>${t('calendar.kindCol')}</th></tr></thead>
+        <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.ex_date) || missingTag()}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td class="is-num">${perShare(d.amount)} ${esc(d.currency)}</td>${present.map(([k, , show, numeric]) => `<td class="${numeric ? 'is-num' : 't-num'}">${d[k] ? show(d) : missingTag()}</td>`).join('')}<td class="t-low">${storedLabel(d.label)}</td></tr>`).join('')}</tbody></table></div>`
         : emptyState(t(none)), { flush: true, foot: [rows.length && absent.length ? t('calendar.absent', { list: absent.join(', ').toLowerCase() }) : '', foot].filter(Boolean).join(' ') });
     };
     root.innerHTML = `

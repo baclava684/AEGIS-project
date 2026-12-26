@@ -1,5 +1,6 @@
 import { displayValue } from '../../valueLabels.js';
 import { buildCalibrationProfile, empiricalIntervalCalibration } from '../calibration.js';
+import { declaredFiscalYear } from '../dividends.js';
 import { detectMarketRegime, modelExplanation, projectForecastDistribution } from '../forecasting.js';
 import { isDemoSource } from '../marketQuotes.js';
 import { attestedForecasts } from '../resolvedForecasts.js';
@@ -62,13 +63,15 @@ export function referenceLabel({ reference, referenceVerified }, unattested) {
   return referenceVerified ? 'Attested close' : unattested;
 }
 
+const financialYear = (dividend) => { const year = declaredFiscalYear(dividend); return year === null ? '' : ` FY${year}`; };
+
 /** [FAIT] : ce qui est enregistré, avec sa source et sa date. */
 function statedFacts(run, market, { latestEarn, latestDiv }, { latestConsensus, macroFeatures }) {
   const { currency, sector } = run.company; const { reference, refPrice } = market; const demo = (row) => (isDemoSource(row.source) ? ' (demo, fictitious)' : '');
   const facts = [
     `${referenceLabel(market, 'Recorded but unattested')} reference price on ${reference.date}: ${readable(refPrice)} ${currency} (source: ${reference.source || 'SQLite'}).`,
     latestEarn ? `Latest publication in the database${demo(latestEarn)} ${latestEarn.period} (${latestEarn.date_publication}): ${latestEarn.guidance || 'no guidance provided'}.` : `Company classified in the ${displayValue(sector)} sector.`,
-    latestDiv ? `Recorded dividend${demo(latestDiv)} FY${latestDiv.fiscal_year}: ${latestDiv.amount} ${latestDiv.currency} (yield ${latestDiv.yield_pct === null ? 'missing data' : `${latestDiv.yield_pct}%`}), status ${latestDiv.status}, ex-dividend ${latestDiv.ex_date || 'N/A'}.` : 'No dividend paid or announced is recorded.',
+    latestDiv ? `Recorded dividend${demo(latestDiv)}${financialYear(latestDiv)}: ${latestDiv.amount} ${latestDiv.currency} (yield ${latestDiv.yield_pct === null ? 'missing data' : `${latestDiv.yield_pct}%`}), status ${latestDiv.status}, ex-dividend ${latestDiv.ex_date || 'N/A'}.` : 'No dividend paid or announced is recorded.',
   ];
   if (latestConsensus) facts.push(`Multi-source price consensus on ${latestConsensus.quote_date}: ${latestConsensus.consensus_close} ${currency} (${latestConsensus.valid_count}/${latestConsensus.providers_count} valid sources, spread ${latestConsensus.spread_bps} bps, status ${latestConsensus.status}).`);
   if (macroFeatures.regime !== 'unknown') facts.push(`Observed macro regime (coverage ${macroFeatures.observed_count}/${macroFeatures.total_features}): ${macroFeatures.regime}${macroFeatures.regime_reasons.length ? ` (${macroFeatures.regime_reasons.join(', ')})` : ''}.`);

@@ -4,6 +4,7 @@
  */
 import { displayValue } from '../valueLabels.js';
 import { getVerifiedContributorScore } from '../engine/discord.js';
+import { declaredFiscalYear } from '../engine/dividends.js';
 import { latestBySeries } from '../engine/macroSnapshot.js';
 import { filingCurrency, hasVerifiedClose, hasVerifiedOutcome, isDemoSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { readable } from '../engine/readable.js';
@@ -13,6 +14,9 @@ import { forecastNoteName, recommendationNoteName } from './noteNames.js';
 
 /** Seule note qui n'est pas comptée comme écrite : elle ne décrit aucune ligne de la base. */
 export const COMPANY_INDEX_ID = 'index_entreprises';
+
+/** `FY2025` when the source gives the financial year; otherwise the year of the ex-dividend day, without `FY`. */
+const dividendYear = (dividend) => { const year = declaredFiscalYear(dividend); return year === null ? String(dividend.fiscal_year) : `FY${year}`; };
 
 const CITED_FORECASTS = 3;
 const ROWS_AT_A_TIME = 200;
@@ -117,7 +121,7 @@ function* companyNotes({ db, timezone, companies, dividends, forecasts, recos, l
 - Exposed strategies: ${exposedStrats.map((s) => `[[STRAT--${s.slug}]]`).join(', ') || 'none'}
 
 ## Dividends (announcement · ex-dividend date · payment)
-${coDivs.map((d) => `- FY${d.fiscal_year} (${displayValue(d.label)}): **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · status ${d.status}${isDemoSource(d.source) ? ' · demo (fictitious)' : ''} · source ${d.source} · Announcement ${d.announce_date || 'N/A'} · Ex-dividend date ${d.ex_date || 'N/A'} · Payment ${d.pay_date || 'N/A'}`).join('\n') || '- No dividend recorded.'}
+${coDivs.map((d) => `- ${dividendYear(d)} (${displayValue(d.label)}): **${d.amount} ${d.currency}** (${d.yield_pct ?? 'N/A'} %) · status ${d.status}${isDemoSource(d.source) ? ' · demo (fictitious)' : ''} · source ${d.source} · Announcement ${d.announce_date || 'N/A'} · Ex-dividend date ${d.ex_date || 'N/A'} · Payment ${d.pay_date || 'N/A'}`).join('\n') || '- No dividend recorded.'}
 `,
     };
     indexRows.push(`- [[${c.ticker}]] — ${c.name} (${displayValue(c.sector)}) · ${latestQ ? `${latestQ.close} ${c.currency} (${latestQ.date}, ${quoteLabel})` : 'N/A'}`);
@@ -148,7 +152,7 @@ function* dividendNotes({ dividends }) {
       links: [d.ticker],
       tags: ['dividende', slugify(d.ticker)],
       source: { name: d.source, url: null, retrieved_at: d.updated },
-      autoBody: `# Dividend ${d.ticker} — FY${d.fiscal_year} (${displayValue(d.label)})
+      autoBody: `# Dividend ${d.ticker} — ${dividendYear(d)} (${displayValue(d.label)})
 - Status: ${d.status} · source: ${d.source}${isDemoSource(d.source) ? ' · FICTITIOUS DEMO EXAMPLE' : ''}
 - Recorded amount: **${d.amount} ${d.currency}** (yield ${d.yield_pct === null ? 'missing data' : `${d.yield_pct} %`})
 - Announcement date: ${d.announce_date || 'missing data'}

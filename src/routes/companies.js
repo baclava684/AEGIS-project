@@ -190,7 +190,7 @@ export async function handle(c) {
       .map((q) => ({ ...q, close_verified: hasVerifiedClose(q, { timezone: config.timezone }) }));
     const earnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC').all(ticker, today)
       .map((e) => ({ ...e, currency: filingCurrency(e.source) || company.currency }));
-    const dividends = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC').all(ticker);
+    const dividends = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC, ex_date DESC').all(ticker);
     const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 10').all(ticker, now.toISOString())
       .map((f) => publicForecast(f));
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());

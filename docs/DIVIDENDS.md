@@ -89,7 +89,8 @@ A yield published by a provider is used first, unless its dividend is more than 
 
 - No real data: quality depends on the configured sources (licensed feeds, Yahoo, FMP).
   Yahoo amounts are the provider's (possibly split-adjusted) and its
-  `fiscal_year` is the year of the ex-date, not an accounting fiscal year.
+  `fiscal_year` is the year of the ex-date, not an accounting fiscal year. The same goes for Twelve Data. For these two, no screen, note or
+  report says a financial year (`declaredFiscalYear`): the dividend Airbus paid in April 2026 is for 2025.
 - No forward or indicated yield: trailing only. **Decision
   (REJECTED as things stand, 15/12/2026)**: an indicated yield = next announced dividend × frequency. It
   requires (1) a future payment known at the reference date — Yahoo publishes only history, and the
