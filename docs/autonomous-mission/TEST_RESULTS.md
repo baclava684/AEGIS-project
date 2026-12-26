@@ -248,6 +248,12 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `ac94d7b` | data-french-accounts, with main | 1804 | 1803 | 1 | 0 |
 | `340daa5` | frontend-company-accounts, with main | 1806 | 1805 | 1 | 0 |
 | `0793659` | documentation-status-today, with main | 1806 | 1805 | 1 | 0 |
+| `4e4c325` | data-official-releases | 1811 | 1810 | 1 | 0 |
+| `b942368` | testing-other-browsers | 1811 | 1810 | 1 | 0 |
+| `2c1c885` | frontend-home-releases | 1812 | 1811 | 1 | 0 |
+| `6832396` | reliability-decision-return, first run | 1813 | 1811 | 1 | 1 (corrected) |
+| `1e73648` | reliability-decision-return | 1813 | 1812 | 1 | 0 |
+| `91af85e` | quant-garch-fit | 1814 | 1813 | 1 | 0 |
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |

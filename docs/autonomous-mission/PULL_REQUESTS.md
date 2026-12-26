@@ -215,3 +215,10 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [280](https://github.com/baclava684/AEGIS-project/pull/280) | 37 texts that nothing shows any more, and a guard | Merged (`4dc8702`) |
 | [281](https://github.com/baclava684/AEGIS-project/pull/281) | The MCP server with the official client of the protocol | Merged 10:40 (`0ea2687`) |
 | [282](https://github.com/baclava684/AEGIS-project/pull/282) | The accounts of French companies come from the official archive | Merged 10:52 (`6a5dfad`), after an independent review |
+| [283](https://github.com/baclava684/AEGIS-project/pull/283) | The published accounts of a company, three years side by side | Merged 11:02 (`6f9f310`) |
+| [284](https://github.com/baclava684/AEGIS-project/pull/284) | What is true today in the state of the project and the roadmap | Merged 11:12 (`17bc11f`) |
+| [285](https://github.com/baclava684/AEGIS-project/pull/285) | What a company published officially is news of it | Merged 11:22 (`c62450f`), after an independent review |
+| [286](https://github.com/baclava684/AEGIS-project/pull/286) | The pages are checked in Firefox and in the engine of Safari, every week | Merged 11:32 (`963727f`) |
+| [287](https://github.com/baclava684/AEGIS-project/pull/287) | The home page gives what the followed companies announced | Merged 11:42 (`e0c1480`) |
+| [288](https://github.com/baclava684/AEGIS-project/pull/288) | A decision found again the same day is the current one (migration 044) | Merged 11:52 (`9863e32`), after an independent review |
+| [289](https://github.com/baclava684/AEGIS-project/pull/289) | The best GARCH fit, and regime probabilities that use the whole series | Merged 12:02 (`28ca45f`); **independent review asked after the merge, at 12:43**: it should have come before |

@@ -182,3 +182,8 @@
 | Performance | The texts of the interface are downloaded once | 109.6 → 12.5 KB for each address; first visit 203.7 → 197.1 KB | 276 |
 | Interoperability | The MCP server works with the official client of the protocol | `ping` refused → answered; yields 216,751 → 6,675 characters | 281 |
 | Data | The accounts of French companies come from the official archive | 25 companies of 27 read on GitHub, two years each | 282 |
+| Interface | The accounts published by a company, year by year, with the price / earnings ratio | Never shown before | 283 |
+| Data | Official releases of the companies count as news: decisions, weekly report, home page | News for five followed stocks of eight instead of none; no conclusion changes | 285, 287 |
+| Testing | The pages in Firefox and in the engine of Safari, every week | 37 checks of 37 in both; never run before | 286 |
+| Reliability | A decision found again the same day is the current one | Shown the decision in between before | 288 |
+| Research | The best GARCH fit; smoothed regime probabilities | 6 fits of 32 far from the best → 0; GARCH rejected again, with a wider margin | 289 |
