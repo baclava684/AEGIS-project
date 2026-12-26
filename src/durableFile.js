@@ -10,13 +10,17 @@ const LOST = new Set(['EIO', 'ENOSPC', 'EDQUOT']);
 /** @param {unknown} err */
 const tolerate = (err) => { if (LOST.has(String(/** @type {{ code?: string } | null} */ (err)?.code))) throw err; };
 
-/** A new file, on the disk when this ends. Without stopping the pages: a slow disk takes tens of milliseconds. @param {string} file @param {string} text */
-export async function writeSettled(file, text) {
-  const handle = await fs.promises.open(file, 'wx', 0o600);
-  try { await handle.writeFile(text, 'utf8'); await handle.sync().catch(tolerate); } finally { await handle.close(); }
+/**
+ * A new file, on the disk when this ends. At once, and not in the background: a note is written under the lock of the notes, and whoever reads them would find it held for the whole time of a long
+ * synchronization. One note takes less than a millisecond, some tens on a slow disk, and the pages are served between two notes.
+ * @param {string} file @param {string} text
+ */
+export function writeSettledNow(file, text) {
+  const fd = fs.openSync(file, 'wx', 0o600);
+  try { fs.writeFileSync(fd, text, 'utf8'); try { fs.fsyncSync(fd); } catch (err) { tolerate(err); } } finally { fs.closeSync(fd); }
 }
 
-/** A finished copy. @param {string} file */
+/** A finished copy, which can be large. Nothing is asked for a folder: its files are those of a copy, made again the next night. @param {string} file */
 export async function settle(file) {
   try { const handle = await fs.promises.open(file, 'r+'); try { await handle.sync(); } finally { await handle.close(); } } catch (err) { tolerate(err); }
 }

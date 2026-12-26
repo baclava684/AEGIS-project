@@ -17,7 +17,7 @@ import path from 'node:path';
 import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
-import { writeSettled } from '../durableFile.js';
+import { writeSettledNow } from '../durableFile.js';
 import { Patience } from '../heldFiles.js';
 
 function pathEscape(raw) {
@@ -164,7 +164,7 @@ export class FsVaultStorage {
     const tmp = `${abs}.tmp-${crypto.randomBytes(8).toString('hex')}`;
     const text = () => { try { return fs.readFileSync(abs, 'utf8'); } catch (err) { if (err.code === 'ENOENT') return null; throw err; } };
     try {
-      await writeSettled(tmp, content);
+      writeSettledNow(tmp, content);
       await this.#patience.try(() => {
         if (over !== undefined && text() !== over) throw unavailable(`${rel} has just been changed by another program: written again later.`);
         fs.renameSync(tmp, abs);
@@ -230,10 +230,9 @@ export class FsVaultStorage {
     catch (err) { if (err.code !== 'ENOENT') throw err; }
   }
 
-  /** Whether a file changed less than `ms` ago. A date in the future, from another clock, says nothing: it counts as old. */
+  /** Whether a file changed less than `ms` ago, or as little in the future: the clock of a shared folder is never exactly ours. Further ahead, the date says nothing and counts as old. */
   async changedWithin(rel, ms) {
-    const age = Date.now() - fs.statSync(this.#abs(rel)).mtimeMs;
-    return age >= 0 && age < ms;
+    return Math.abs(Date.now() - fs.statSync(this.#abs(rel)).mtimeMs) < ms;
   }
 
   async exists(rel) {
@@ -400,9 +399,6 @@ export class RestVaultStorage {
     const res = await this.#call('PUT', rel, String(content));
     if (res.status >= 400) throw unavailable(`Obsidian REST write refused (${res.status}) for ${rel}`);
   }
-
-  /** Obsidian answers with the text it holds, never with a file half written. */
-  async changedWithin() { return false; }
 
   async exists(rel) {
     return (await this.read(rel)) !== null;

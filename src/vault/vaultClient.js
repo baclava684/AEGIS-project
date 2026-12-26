@@ -875,7 +875,7 @@ Space reserved for the user: never modified by the engine.
 
   /** What the latest copy of the notes holds of this one, if it is still the same note. */
   #copyOf(note, relPath) {
-    const text = this.mode === 'filesystem' ? lastCopyOf(this.backupDir, relPath) : null;
+    const text = lastCopyOf(this.backupDir, relPath);
     const found = text !== null && String(parseFrontmatter(text).meta?.id) === String(note.id) ? text : null;
     this.logger?.warn(`Note found empty and written again (${note.id})`, { job: 'vault_sync', errorClass: 'transient', context: { note_id: note.id, personal_text: found ? 'taken from the latest copy' : 'no copy holds this note' } });
     return found;
@@ -884,11 +884,11 @@ Space reserved for the user: never modified by the engine.
   /**
    * The file of a note, before it is written again. `previous`: what is kept of it, null for a new note. `wiped`: the file holds nothing.
    * It is empty, or full of zeros, when a power cut came before its text reached the disk, or when Obsidian made it because a link without a note was followed. Nobody's text is there; the copy of
-   * the night gives back what the person had written.
+   * the night gives back what the person had written. Through Obsidian (REST) there is neither a copy nor a way to see that the note changed meanwhile: an empty answer is refused, below.
    */
   async #readManaged(note, relPath, { indexed }) {
     const diskText = await this.storage.read(relPath);
-    const wiped = isWiped(diskText);
+    const wiped = this.mode === 'filesystem' && isWiped(diskText);
     // It was there an instant ago, or is in the list of the files, or has just been emptied: another program is writing it.
     const beingWritten = wiped ? await this.storage.changedWithin(relPath, SETTLED_MS) : diskText === null && (indexed || this.#scan?.paths.has(relPath));
     if (beingWritten) throw Object.assign(new Error(`${relPath} is being replaced: try again in a few moments.`), { code: 'VAULT_UNAVAILABLE' });
