@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. A queue runs by itself: `queue4.tsv` in the scratchpad for the complete runs (`tools/run4.sh`, results in `q-<name>.txt`), `queue5.tsv` for the pull requests (`tools/open4.sh`), in order, each only when everything is green. In it (`queue7.tsv`): `data-own-properties`, `performance-track-record`, `reliability-restore-command`, `quant-review-flag-price`, `desktop-update-tries`, `testing-recent-limits`, `security-webhook-addresses` (under review). Each contains the previous one. The review of the first and of the third is done, and its points are corrected. To add a branch, add its line to both. The scripts stop after two hours: start them again if needed.
+1. A queue runs by itself: `queue8.tsv` in the scratchpad for the complete runs (`tools/run4.sh`, results in `q-<name>.txt`), `queue9.tsv` for the pull requests (`tools/open4.sh`), in order, each only when everything is green; both stop after two hours at most and are started again with a new file. In it: `security-webhook-addresses` (PR 255), `data-dividend-year`. Each contains the previous one.
 2. (done) `vault_sync`: PR 161.
 3. (done) The simulated base with 48 stocks: PR 168. The database is no longer read in one go: PR 184. Left: about 0.25 s to look at the state of 38,000 files, under the lock.
 4. (done) The proposals to the owner are decided: see WORK_LOG, 25 December, 01:45. Left to them, because it needs an account or an address: a Tiingo key ever used?

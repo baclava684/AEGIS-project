@@ -181,3 +181,10 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [246](https://github.com/baclava684/AEGIS-project/pull/246) | An odd request gets an answer, not an internal error | Merged 20:47 (`d1b25fb`) |
 | [247](https://github.com/baclava684/AEGIS-project/pull/247) | A price of zero or less is unknown, and one absurd value loses its own row only | Merged 20:56 (`5ce679c`) |
 | [248](https://github.com/baclava684/AEGIS-project/pull/248) | Simulated portfolios driven at random, checked by a ledger kept apart | Merged 21:06 (`3251055`) |
+| [249](https://github.com/baclava684/AEGIS-project/pull/249) | What the user adds to a note stays, properties and tags included | Merged 21:16 (`02dba73`) |
+| [250](https://github.com/baclava684/AEGIS-project/pull/250) | Public track record: the replayed forecasts are read once | Merged 21:26 (`f9eef1d`) |
+| [251](https://github.com/baclava684/AEGIS-project/pull/251) | The guide, followed to the letter: restore, command line, MCP, false alarm of the demo | Merged 21:36 (`e10b486`) |
+| [252](https://github.com/baclava684/AEGIS-project/pull/252) | A source out of reach is not a doubt about the price | Merged 21:45 (`c2740f9`) |
+| [253](https://github.com/baclava684/AEGIS-project/pull/253) | Updates of the desktop application: the version being checked is not removed any more | Merged 21:56 (`57132f8`) |
+| [254](https://github.com/baclava684/AEGIS-project/pull/254) | Tests: the exact limits of the rules written these last two days | Merged 22:06 (`c9598e7`) |
+| [255](https://github.com/baclava684/AEGIS-project/pull/255) | A webhook only reaches public addresses, however they are written, behind a proxy too | Open, merged as soon as its checks are green |

@@ -352,3 +352,11 @@
 - 21:06 PR 248 merged (`3251055`).
 - 21:08 The application built from `improvement/desktop-update-tries` passes the six steps of the complete check of the updates (real application, real Git). Added to the queue.
 - 21:02 to 21:11 One error at a time put into five recent files. Missed: 7 of 18 (marks of dividends), 12 of 45 (messages of the alerts), 9 of 59 (writing of the notes), 1 of 15 (hours). Covered on `improvement/testing-recent-limits`. In the protection of the webhooks, the size of the forbidden blocks was checked by no test; written again from the registries of IANA, it shows other forms of 127.0.0.1 in IPv6 that were let through (they lead nowhere on the usual systems). Rule turned round on `improvement/security-webhook-addresses`; independent review asked for (sonnet, medium).
+- 21:16 to 22:06 The queue went on by itself: PR 249 (21:16), 250 (21:26), 251 (21:36), 252 (21:45), 253 (21:56) and 254 (22:06) merged, each with its checks green. Last delivery 22:11, `stable` at `c9598e7`.
+- About 21:13 to 02:41 **No work by the agent**: the session was interrupted (the machine restarted at 02:41). The queue stopped at its limit of two hours, at 22:32, with nothing left in it.
+
+### 26 December
+
+- 02:41 Resumed. The review of the webhooks (sonnet, medium) had found no defect in the change, but a hole beside it: behind a proxy, the name is resolved by the proxy and never checked. Corrected; second look of the reviewer, two more ways to turn a proxy on and a wait without limit; the check is now always made, in the time of the call (`38d83fb`). PR 255 opened 02:49.
+- 02:43 to 02:47 The passage to 2027 lived day after day with the real scheduler, from 21 December to 22 January (tool `year2.mjs`: prices of the last months replayed on the coming sessions). Week 53, closed days, backups, forecasts, simulated portfolio: nothing wrong.
+- 02:47 to 02:50 The reports of those weeks say "fiscal year 2026" of the dividend that Airbus paid in April 2026 for 2025: neither Yahoo nor Twelve Data gives that year. All 1,371 dividends of a new installation were in this case, in the calendar, the notes, the forecasts and the report. Branch `improvement/data-dividend-year`, test 303.

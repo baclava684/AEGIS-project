@@ -209,3 +209,6 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `7448e52` | reliability-restore-command | 1700 | 1699 | 1 | 0 |
 | `aca9a5d` | quant-review-flag-price | 1701 | 1700 | 1 | 0 |
 | `01d8c6e` | desktop-update-tries (first commit) | 1702 | 1701 | 1 | 0 |
+| `7cc0ce9` | desktop-update-tries | 1703 | 1702 | 1 | 0 |
+| `c238e56` | testing-recent-limits | 1706 | 1705 | 1 | 0 |
+| `38d83fb` | security-webhook-addresses | 1710 | 1709 | 1 | 0 |
