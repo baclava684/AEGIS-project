@@ -335,6 +335,13 @@ const ROWS = [
   ['dashboard.weekChange', 'Semaine', 'Week'],
   ['forecasts.range', 'P10 – P90', 'P10 – P90'],
   ['forecasts.modelUsed', 'Modèle {version} : {scope}.', 'Model {version}: {scope}.'],
+  ['strategies.detail', '{name} : {n} titre(s)', '{name}: {n} stock(s)'],
+  ['strategies.weight', 'Poids', 'Weight'],
+  ['strategies.riskShare', 'Part du risque', 'Share of the risk'],
+  ['strategies.partYield', 'Rendement du dividende', 'Dividend yield'],
+  ['strategies.partVolatility', 'Volatilité', 'Volatility'],
+  ['strategies.curve', 'Ce que 100 seraient devenus', 'What 100 would have become'],
+  ['strategies.curveNote', 'Avec les poids d’aujourd’hui appliqués aux cours passés, sans les dividendes. On connaissait déjà la suite en choisissant ces titres : cela ne dit rien de l’avenir.', 'Today’s weights applied to past prices, without dividends. What came next was known when these stocks were chosen: it says nothing about the future.'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 
