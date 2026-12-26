@@ -90,6 +90,8 @@ export class OperationRunner {
           return runScript(name, args, { config: ctx.config, children: this.children, ...options });
         },
       });
+      // It went to its end, and did nothing of what was asked: the details stay, the state says so.
+      if (result?.error) { status = 'failed'; error = result.error; }
     } catch (err) {
       status = 'failed';
       error = String(err?.message || 'Unknown error').slice(0, 300);

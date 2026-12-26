@@ -282,6 +282,7 @@ const FRENCH = {
   'Too many provider tests: try again later.': 'Trop d’essais de sources : réessayez plus tard.',
   'Too many requests. Try again in a moment.': 'Trop de demandes. Réessayez dans un instant.',
   'Too many requests.': 'Trop de demandes.',
+  'Every collection failed: check the network connection, then start again.': 'Aucune collecte n’a réussi : vérifiez la connexion au réseau, puis recommencez.',
   'Too many sign-in attempts.': 'Trop de tentatives de connexion.',
   'Too many webhook tests: try again later.': 'Trop d’essais de notification : réessayez plus tard.',
 

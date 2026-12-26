@@ -176,7 +176,8 @@ export const OPERATIONS = Object.freeze([
         onStep: (step) => { done += 1; progress({ done, total: jobs.length, step: jobs[done] ?? step.job }); },
       });
       const failed = summary.filter((s) => s.status === 'failed').map((s) => s.job);
-      return { metrics: { jobs: summary.length, failed: failed.length }, messages: failed, detail: { summary } };
+      const error = summary.length && failed.length === summary.length ? 'Every collection failed: check the network connection, then start again.' : undefined;
+      return { error, metrics: { jobs: summary.length, failed: failed.length }, messages: failed, detail: { summary } };
     },
   },
   {

@@ -1,5 +1,6 @@
 import { detectScaleRatioHint } from './quoteRouter.js';
 import { buildMacroFeatures } from '../engine/macroFeatures.js';
+import { contradictsItsSession } from '../engine/marketQuotes.js';
 
 /**
  * Scanner de préparation algorithmique & détecteur d'anomalies historiques (lecture seule).
@@ -8,9 +9,9 @@ import { buildMacroFeatures } from '../engine/macroFeatures.js';
  * pour fournir un score de préparation 0–100 par valeur :
  * - Profondeur d'historique (barres journalières disponibles)
  * - Fraîcheur de la dernière clôture
- * - Intégrité OHLC (high < low, close hors [low, high], prix ≤ 0)
+ * - Intégrité OHLC (high < low, close far outside [low, high], prix ≤ 0)
  * - Trous calendaires anormaux (> `maxGapDays`)
- * - Sauts suspects / splits non ajustés (|variation 1 j| ≥ `splitJumpPct`)
+ * - Sauts suspects / splits non ajustés (|variation 1 j| ≥ `splitJumpPct`, in the ratio of a split)
  * - Présence de fondamentaux (`earnings`), dividendes (`dividends`) et consensus
  */
 function hasTable(db, name) {
@@ -70,10 +71,8 @@ export function buildDataDiagnostics(db, {
     for (let i = 0; i < rows.length; i += 1) {
       const r = rows[i];
       if (!Number.isFinite(r.close) || r.close <= 0) ohlcViolations += 1;
-      if (Number.isFinite(r.high) && Number.isFinite(r.low) && r.high < r.low) ohlcViolations += 1;
-      else if (Number.isFinite(r.high) && Number.isFinite(r.low) && Number.isFinite(r.close)) {
-        if (r.close > r.high * 1.0001 || r.close < r.low * 0.9999) ohlcViolations += 1;
-      }
+      // A close a little outside its session is normal: closing auction, rounding. The limit is the one of the collection (HISTORY-QUALITY.md).
+      if ((Number.isFinite(r.high) && Number.isFinite(r.low) && r.high < r.low) || contradictsItsSession(r)) ohlcViolations += 1;
       if (Number.isFinite(r.open) && r.open <= 0) ohlcViolations += 1;
       if (r.volume === 0) zeroVolumeCount += 1;
 
@@ -86,14 +85,16 @@ export function buildDataDiagnostics(db, {
         }
         if (Number.isFinite(prev.close) && prev.close > 0 && Number.isFinite(r.close) && r.close > 0) {
           const pctMove = Math.abs((r.close - prev.close) / prev.close) * 100;
-          if (pctMove >= splitJumpPct) {
+          // Small companies often move that much in a day: without the ratio of a split, it is only a move (628 of the 726 days seen on ten years of 527 stocks).
+          const hint = pctMove >= splitJumpPct ? detectScaleRatioHint(r.close, prev.close) : null;
+          if (hint) {
             suspectedSplits.push({
               date: r.date,
               prev_date: prev.date,
               prev_close: prev.close,
               close: r.close,
               move_pct: Number(pctMove.toFixed(1)),
-              scale_hint: detectScaleRatioHint(r.close, prev.close),
+              scale_hint: hint,
             });
           }
         }
