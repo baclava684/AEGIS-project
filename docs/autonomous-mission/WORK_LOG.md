@@ -468,3 +468,7 @@
 - 14:45 The way back: the old program opens the updated database without a word. Nothing damaged, but nobody would know: from now on an older AEGIS says it (`reliability-newer-database`).
 - 14:46 A comparison for the final report: on a first installation, the version of 23 December had no price for the followed stocks after two minutes and a half (it read the whole market first, in the order of the alphabet); the one of today has them in 4 seconds.
 - 14:47 Windows, macOS, Firefox and WebKit started on the most advanced branch.
+- 14:49 A page for the people who use AEGIS: what is new since 1.1.0, what was wrong and is not any more, what the tests answered. French and English, linked from the application (`documentation-whats-new`).
+- 14:50 to 14:54 First ranges of a new installation corrected from the start: the followed stocks are replayed first (1.5 s). Airbus 47.4 → 40.3 % of the price; 37.2 with the whole market. I had first thought that the wide ranges stayed for three months: wrong, the forecasts of the end of the collection replace them ten minutes later. Written as it is.
+- 14:52 The first trial failed for another reason: my script removed the folder of the notes and left the file that remembers it, and AEGIS refuses to put an empty folder in its place. By design; the script was corrected.
+- 14:54 Windows on `592946c`: 1 failure of 1,833 tests, in my new test `326` (a file removed before it was closed). Corrected, carried into the two branches above, three complete runs asked again. Firefox and the desktop application on macOS: green.

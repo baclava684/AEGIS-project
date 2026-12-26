@@ -201,3 +201,5 @@
 | Research | Calm stocks rise a little more often | Registered first: AUC 0.561, holds; probability worse than the average, not used | in the queue |
 | Reliability | The update from 23 December, compared value by value | 2,017 values, 1 different (a time), 0 row lost, 0.6 s | - |
 | Reliability | An older AEGIS says that a newer one has used its database | Opened without a word before | in the queue |
+| Documentation | What is new since 1.1.0, for the people who use AEGIS | Nothing said it before | in the queue |
+| Forecasts | First ranges of a new installation corrected from the start | Airbus 47.4 → 40.3 %, 37.2 with the whole market | in the queue |

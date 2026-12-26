@@ -284,3 +284,4 @@ Complete runs of 26 December, 13:00 to 13:49 (Node 22.16, one skipped test each,
 Tables cut by the window, French, copy of a real installation: 8 at 1,280 pixels and 30 at 1,024 before; 0 and 8 after (`frontend-decision-table`).
 Complete runs, 13:49 to 14:30 (Node 22.16, one skipped test each, no failure): `3444346` 1825, `ea8a112` 1825, `7cb9134` 1825, `824d0a0` 1825, `b7d117e` 1825, `3642427` 1825, `382000a` 1825, `8132fbe` 1825, `e77ccc4` 1825, `a28348d` 1826, `0c0f150` 1826, `bbddcb3` 1826.
 Complete runs, 14:30 to 14:46 (one skipped each, no failure): `a364f08` 1826, `d6a6511` 1830, `57585c1` 1831.
+Complete runs, 14:49 to 14:53 (one skipped each, no failure): `592946c` 1833, `d65d4db` 1833. On Windows, `592946c`: 1833 tests, 1822 pass, 10 skipped, 1 fail (corrected in `30c4c07`).

@@ -231,3 +231,4 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [296](https://github.com/baclava684/AEGIS-project/pull/296) | WebKit has time to finish its pages | Merged 14:21 (`b3d3f80`) |
 | [297](https://github.com/baclava684/AEGIS-project/pull/297) | The page of a company says what its price did | Merged 14:31 (`0e4aa90`) |
 | [298](https://github.com/baclava684/AEGIS-project/pull/298) | Forecasts show their range, and dividends the name of the company | Merged 14:40 (`26894f0`) |
+| [299](https://github.com/baclava684/AEGIS-project/pull/299) | Market moves say who moved, and for how much money | Merged 14:50 (`c59feec`) |
