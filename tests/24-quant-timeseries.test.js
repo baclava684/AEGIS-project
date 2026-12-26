@@ -240,6 +240,22 @@ test('fitGarch: the best likelihood, where one search stopped 18 points away', (
   assert.ok(Math.abs(fit.alpha - 0.39498) < 1e-3 && Math.abs(fit.beta - 0.02358) < 1e-3 && Math.abs(fit.omega - 4.32541e-4) < 1e-6);
 });
 
+test('fitGarch: neither the level nor the scale of a series changes its fit', () => {
+  // Searched in the units of the series, a mean of zero did not move (up to one point of likelihood lost), and very small or very large returns were fitted otherwise.
+  for (const seed of [3, 11, 27]) {
+    const rand = mulberry32(seed); const returns = []; let variance = 2e-4;
+    for (let t = 0; t < 400; t += 1) {
+      const z = Array.from({ length: 6 }, rand).reduce((a, b) => a + b, -3) / Math.sqrt(0.5);
+      variance = 1e-5 + 0.1 * (t ? returns[t - 1] ** 2 : variance) + 0.85 * variance; returns.push(Math.sqrt(variance) * z);
+    }
+    const center = returns.reduce((a, b) => a + b, 0) / returns.length; const still = fitGarch(returns.map((r) => r - center));
+    for (const [shift, scale] of [[0.05, 1], [0, 1e-3], [3, 250]]) {
+      const moved = fitGarch(returns.map((r) => (r - center) * scale + shift)); const close = (a, b, limit) => assert.ok(Math.abs(a - b) < limit, `${seed}, ${shift}, ${scale}: ${a} and ${b}`);
+      close(moved.aic - 2 * 400 * Math.log(scale), still.aic, 1e-4); close(moved.alpha, still.alpha, 1e-3); close(moved.beta, still.beta, 1e-3); close(moved.current_vol / scale / still.current_vol, 1, 1e-3); close(moved.omega / scale ** 2 / still.omega, 1, 1e-2);
+    }
+  }
+});
+
 test('fitMarkovRegime : EM à 2 régimes, reétiquetage par vol et transition stochastique', () => {
   const rand = mulberry32(11);
   const returns = [];
@@ -268,7 +284,7 @@ test('fitMarkovRegime : EM à 2 régimes, reétiquetage par vol et transition st
   assert.ok(Math.abs(result.llf - 1784.6168) < Math.log(2), 'the two only differ by the first day'); [0.0050015, 0.0305408].forEach((vol, regime) => assert.ok(Math.abs(result.regime_vols[regime] - vol) < 1e-5));
   for (const [day, smoothed, filtered] of [[41, 0.9643, 0.3412], [80, 0.1749, 0.9024], [240, 0.1830, 0.9053], [360, 0.0555, 0.7146]]) { assert.ok(Math.abs(result.smoothed_probabilities[day].regime_1 - smoothed) < 1e-3, `${day}`); assert.ok(Math.abs(result.filtered_probabilities[day].regime_1 - filtered) < 1e-3, `${day}`); }
   assert.deepEqual(result.smoothed_probabilities.at(-1), result.filtered_probabilities.at(-1));
-  const shock = returns.slice(); shock[300] = 3; for (const row of fitMarkovRegime(shock, 2, true).filtered_probabilities) assert.ok(Math.abs(row.regime_0 + row.regime_1 - 1) < 1e-9, 'one enormous move does not empty the days after it');
+  const shock = returns.slice(); shock[300] = 3; for (const row of fitMarkovRegime(shock, 2, true).filtered_probabilities) assert.ok(Math.abs(row.regime_0 + row.regime_1 - 1) < 1e-9, 'the probabilities of a day add up to one, with an enormous move too');
   for (const row of result.smoothed_probabilities) {
     const total = row.regime_0 + row.regime_1;
     assert.ok(Math.abs(total - 1) < 1e-9);
