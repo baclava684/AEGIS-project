@@ -225,5 +225,5 @@ An acceptance time without a time zone is an error for that company, never read 
 ### One instance only
 
 Run a single server for a database. Leases and write fences stop two schedulers from writing the same thing in SQLite; they do not cover the vault,
-the network or another database. After a crash, a lease that has not expired is respected: the job runs again once it has.
+the network or another database. After a crash, a lease that has not expired is respected: the job runs again in the minute after its end, 90 seconds to 45 minutes later according to the job.
 See [recovery](docs/SCHEDULER-RECOVERY-SAFETY.md) and [write fences](docs/SCHEDULER-FENCING-AND-QUOTA.md).

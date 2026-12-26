@@ -116,6 +116,8 @@ export class JobScheduler {
     this.onMissed = null;
     this.clock = null;
     this.lastCheck = 0;
+    /** Runs found cut whose lease still held, looked at again once it has ended: `#checkClock`. */
+    this.leftBehind = { ids: new Set(), until: Infinity };
     this.activeJobs = new Set();
     this.activeHandlers = new Set();
     this.nextRuns = {};
@@ -555,24 +557,28 @@ export class JobScheduler {
    * détecte les runs restés running sans bail valide, libère leurs verrous expirés,
    * rejoue la file vault persistante et relance chaque nom de job récupéré une fois par appel (pas de garantie exactly-once).
    * `background` : ces relances ne font pas attendre l'appelant ; `drain()` les attend à l'arrêt.
+   * A run whose lease still holds is left alone, since another AEGIS may be at work, and looked at again once the lease has ended. `only`: these runs and no other.
    */
-  async recoverInterruptedJobs({ background = false } = {}) {
+  async recoverInterruptedJobs({ background = false, only = null } = {}) {
     const recoveredJobs = [];
     let recoveredCount = 0;
     let deferredCount = 0;
+    const leftBehind = { ids: new Set(), until: Infinity };
     // Décision et mise à jour sous le même verrou d’écriture : un autre
     // scheduler ne peut acquérir/renouveler le bail entre ces deux étapes.
     this.db.exec('BEGIN IMMEDIATE;');
     try {
       const nowMs = Date.now();
       const now = new Date(nowMs).toISOString();
-      const interrupted = this.db.prepare("SELECT * FROM job_runs WHERE status = 'running'").all();
+      const interrupted = this.db.prepare("SELECT * FROM job_runs WHERE status = 'running'").all().filter((run) => !only || only.has(run.id));
       for (const run of interrupted) {
         const lock = this.db.prepare('SELECT * FROM job_locks WHERE job = ?').get(run.job);
         const expires = lock ? Date.parse(lock.expires_at) : null;
         // Une expiration illisible ne constitue pas une preuve d’abandon.
         if (lock && (!Number.isFinite(expires) || expires > nowMs)) {
           deferredCount++;
+          leftBehind.ids.add(run.id);
+          if (Number.isFinite(expires)) leftBehind.until = Math.min(leftBehind.until, expires);
           continue;
         }
         this.db.prepare("UPDATE job_runs SET status = 'recovered', ended_at = ?, error = 'Lease missing or expired — recovered at startup' WHERE id = ? AND status = 'running'")
@@ -586,6 +592,7 @@ export class JobScheduler {
       rollBack(this.db);
       throw err;
     }
+    this.leftBehind = leftBehind;
 
     // Rejouer les écritures vault en attente
     const replay = await this.vault.replayQueue();
@@ -814,6 +821,10 @@ export class JobScheduler {
     const now = Date.now();
     const slept = Math.abs(now - this.lastCheck) > LATE_MS;
     this.lastCheck = now;
+    if (this.running && now > this.leftBehind.until) {
+      const { ids } = this.leftBehind;
+      this.recoverInterruptedJobs({ background: true, only: ids }).catch(() => this.logger?.warn('Interrupted jobs not taken up again: next try in a minute', { job: 'recovery', errorClass: 'transient' }));
+    }
     if (!slept || !this.running) return;
     for (const spec of this.specs) {
       const timer = this.armedTimers.get(spec.name);

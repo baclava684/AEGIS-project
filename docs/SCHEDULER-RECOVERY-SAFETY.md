@@ -27,11 +27,13 @@ Pending vault writes are still replayed by the existing mechanism.
 
 A startup immediately after a crash may therefore defer a run whose lease has not
 yet expired. This is deliberate: absence of proof of abandonment does not grant the right to
-remove a lock. Recovery adds no polling loop; the next
-scheduled jobs use their usual acquisition. A new recovery call
-after expiry can classify the old runs. With the scheduler disabled, an operator
-must plan a new controlled recovery after expiry rather than wait for a
-nonexistent automatic relaunch.
+remove a lock.
+
+Since 26 December 2026 the scheduler looks again at the runs it deferred, and at no other, once their lease has ended: in the minute that follows, with the clock it
+already has. If the lease was renewed meanwhile, another AEGIS is at work and the run is left alone again. Before, nothing took the job up: the forecasts of an evening cut
+at 19:06, with AEGIS started again at 19:07, were made on the next day, and the catch-up of missed jobs (ADR-042) counted them as done, since a run had started.
+
+With the scheduler disabled, an operator must plan a new controlled recovery after expiry.
 
 Do not manually delete the locks of an instance whose shutdown has not been
 established. A lease with a corrupted timestamp requires human diagnosis; it will not be
