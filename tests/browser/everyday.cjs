@@ -66,6 +66,15 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     await open('/simulation'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /Order size: 11\.7 %, 5\.0 % at most\s+Price source\s+At most 12 share\(s\) would have been accepted/); await page.unroute(/\/api\/v1\/paper\/orders\?/);
     console.log('ok - a refused order says by how much');
 
+    // The portfolio beside the market, brought to the same start; nothing when the basket does not cover the same days.
+    const days = (from, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10)); let basketFrom = '2026-03-01';
+    await page.route(/\/api\/v1\/paper$/, one((data) => { data.portfolio.curve = days('2026-03-02', 20).map((date, i) => ({ ...data.portfolio.curve[0], date, equity: 10_000 + i })); }));
+    await page.route(/\/api\/v1\/regime$/, one((data) => { data.regime = { ...data.regime, index: days(basketFrom, 40).map((date, i) => [date, 200 + i]) }; }));
+    await open('/portefeuille'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /basket of reference: \+9\.45 %/); assert.match(shown, /Basket of reference, same start/);
+    basketFrom = '2026-03-12'; await page.reload(); await page.waitForSelector('#app-main h1'); await page.waitForLoadState('networkidle'); assert.doesNotMatch(await page.locator('#app-main').innerText(), /basket of reference/i);
+    await page.unroute(/\/api\/v1\/paper$/); await page.unroute(/\/api\/v1\/regime$/);
+    console.log('ok - the portfolio is compared with the market over the same days');
+
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
     const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).';
     const reader2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce' }); await reader2.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); const stockPage = await reader2.newPage(); await stockPage.route(/\/api\/v1\/companies\/AIR\.PA$/, one((data) => { Object.assign(data, { day_change_pct: 1.25, week_change_pct: -3 }); data.recommendations[0].arguments_json = JSON.stringify([{ tag: 'HYPOTHÈSE', text: state }]); }));

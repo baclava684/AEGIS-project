@@ -48,11 +48,23 @@
     return panel(title, rows.length ? `<ul class="c-bars">${rows.map((r) => barRow({ label: esc(r.label), value: r.pct, max, text: `${fmt(r.pct, 1)} %` })).join('')}</ul>` : `<p>${t('sim.noPositions')}</p>`, { foot });
   }
 
+  /**
+   * The basket of reference over the life of the portfolio, brought to the same start: a gain says little without what the market did meanwhile. `null` when it does not cover the
+   * first and the last day of the portfolio, a week apart at most: it would compare two periods.
+   */
+  function marketBeside(equity, index = []) {
+    if (equity.length < 2 || !index?.length) return null;
+    const [from, to] = [equity[0], equity.at(-1)]; const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 7 * 86_400_000;
+    const inside = index.filter(([date]) => date >= from[0] && date <= to[0]); const before = index.filter(([date]) => date <= from[0]).at(-1) ?? inside[0];
+    if (inside.length < 2 || !near(before[0], from[0]) || !near(inside.at(-1)[0], to[0]) || !(before[1] > 0)) return null;
+    return { change: (inside.at(-1)[1] / before[1] - 1) * 100, points: inside.map(([date, level]) => [date, level / before[1] * from[1]]) };
+  }
+
   /** Portefeuille (synthèse), exposition et ordres : trois pages sur la même réponse d'API. */
   async function renderPortfolio(view = 'overview') {
     const again = drawAgain(renderPortfolio);
     root.innerHTML = skeleton();
-    const [{ portfolio: pf }, ordersPayload, scopes] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes()]);
+    const [{ portfolio: pf }, ordersPayload, scopes, market] = await Promise.all([api('/api/v1/paper'), api('/api/v1/paper/orders?limit=100'), sessionScopes(), view === 'overview' ? api('/api/v1/regime').catch(() => null) : null]);
     const writer = canDo(scopes, 'write:analyses');
     if (!pf) {
       root.innerHTML = `<div class="l-stack">${pageHeader(t('nav.g.portfolio'), t('sim.title'))}
@@ -67,14 +79,14 @@
     }
     const cur = esc(pf.currency);
     const orders = ordersPayload.orders;
-    const equityPoints = pf.curve.map((p) => [p.date, p.equity]);
+    const equityPoints = pf.curve.map((p) => [p.date, p.equity]); const basket = marketBeside(equityPoints, market?.regime?.index);
     const orders_ = view === 'orders'; const overview = view === 'overview';
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('sim.kicker', { date: pf.last_session ? t('cc.asOf', { date: dateFr(pf.last_session) }) : '' }), view === 'exposure' ? t('nav.exposure') : orders_ ? t('nav.simulation') : storedLabel(pf.name), writer && !orders_ ? '' : writer ? `<button type="button" class="c-btn c-btn--sm" id="sim-process">${t('sim.process')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="sim-archive">${t('sim.archive')}</button>` : `<a href="/admin" data-link class="c-btn c-btn--ghost c-btn--sm">${t('cc.loginToAct')}</a>`)}
       ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(storedSentence(pf.protection.reason || ''))}</span></div>` : ''}
       ${strip([
         { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },
-        { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` }) },
+        { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: `${t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` })}${basket ? `<br>${t('sim.marketReturn', { change: signed(basket.change, 2, ' %') })}` : ''}` },
         { k: t('sim.drawdown'), v: val(pf.drawdown_pct, 2, ' %') },
         { k: t('sim.cash'), v: `${val(pf.cash, 0)} ${cur}` },
         { k: t('sim.costs'), v: `${val(pf.costs.fees + pf.costs.taxes + pf.costs.slippage)} ${cur}`,
@@ -83,10 +95,10 @@
       ])}
       ${heldBackDividends(pf.dividends_held_back)}
       ${overview ? `<div class="c-asym">
-        ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
+        ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }, ...(basket ? [{ name: t('sim.market'), color: 'var(--text-mid)', dash: true, points: basket.points }] : [])] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated'), foot: basket ? t('sim.marketNote', { n: fmt(market.regime.basket?.size, 0), invested: `${fmt(pf.equity > 0 ? (1 - pf.cash / pf.equity) * 100 : 0, 0)} %` }) : '' })}
         ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}
       </div>
-        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${(num(p.price) === null ? missingTag() : price(p.price))}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
+        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono">${esc(p.ticker)}</a><br><span class="t-micro">${esc(p.name || '')}</span></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${(num(p.price) === null ? missingTag() : price(p.price))}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl, 2)}">${signed(p.unrealized_pnl)}${p.cost_basis > 0 && num(p.unrealized_pnl) !== null ? `<br><span class="t-micro">${signed(p.unrealized_pnl / p.cost_basis * 100, 1, ' %')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
       ${view === 'exposure' ? `<div class="c-grid-2">
         ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
         ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct })))}
