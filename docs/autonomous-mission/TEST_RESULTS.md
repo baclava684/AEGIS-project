@@ -218,3 +218,7 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `c2f41d1` | reliability-notes-watcher | 1727 | 1726 | 1 | 0 |
 | `7b74cdb` | reliability-true-diagnostics (first commit) | 1729 | 1727 | 1 | 1 (recorded answer, wanted change) |
 | `4168434` | reliability-true-diagnostics | 1729 | 1728 | 1 | 0 |
+| `65b0437` | quant-stopped-stock-risk | 1732 | 1731 | 1 | 0 |
+| `287f713` | quant-discovery-study (before its review) | 1744 | 1743 | 1 | 0 |
+
+Discovery study, final version (`scripts/benchmark-null-fpr.js`, 180 studies, 26 December 03:37): without a signal 0 of 60 and 0 of 60 validate something; with a signal 24 of 30 and 26 of 30. Version of the morning: 2, 1, 21 and 22.
