@@ -8,6 +8,7 @@ import { Worker } from 'node:worker_threads';
 import { assertRoomForBackup } from './driveRoom.js';
 import { compressOlder, isCompressed, readNote } from './compressedCopy.js';
 import { isDemoSnapshot } from './demoData.js';
+import { finishCopy, finishCopyNow } from '../heldFiles.js';
 
 /**
  * Runs a check of this file in a separate thread, on finished files only, never on the live database.
@@ -56,7 +57,7 @@ export async function backupDatabase(db, backupDir, { now = new Date() } = {}) {
     await backup(db, temp);
     fs.chmodSync(temp, 0o600);
     await aside('verifyDatabase', temp);
-    fs.renameSync(temp, dest);
+    await finishCopy(temp, dest);
     removeTemporary(temp);
     return { created: true, path: dest, bytes: fs.statSync(dest).size, integrity: 'ok' };
   } catch (err) {
@@ -89,7 +90,7 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
       fs.copyFileSync(dest, previous, fs.constants.COPYFILE_EXCL);
       fs.chmodSync(previous, 0o600);
     }
-    fs.renameSync(tmp, dest);
+    finishCopyNow(tmp, dest);
     return { restored: true, path: dest, previous, integrity: 'ok' };
   } finally {
     removeTemporary(tmp);

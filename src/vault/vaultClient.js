@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { FsVaultStorage, RestVaultStorage, isAbandonedLock, isLockFromHere, newLock, normalizeVaultRelPath } from './storage.js';
+import { finishCopy } from '../heldFiles.js';
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
 import { MANAGED_PROPERTIES, autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
@@ -13,7 +14,7 @@ import {
   DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
   classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
 } from './organisation.js';
-import { finishCopy, PART_PREFIX, pruneSnapshots } from './snapshots.js';
+import { PART_PREFIX, pruneSnapshots } from './snapshots.js';
 
 export const VAULT_FOLDERS = [
   // Ajout additif (§5.11) : accueil et cartes de contenu. Les dossiers historiques ne bougent pas.

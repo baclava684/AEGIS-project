@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ObsidianVaultClient } from '../src/vault/vaultClient.js';
-import { finishCopy, pruneSnapshots, snapshotsToKeep } from '../src/vault/snapshots.js';
+import { finishCopy } from '../src/heldFiles.js';
+import { pruneSnapshots, snapshotsToKeep } from '../src/vault/snapshots.js';
 
 const dayAfter = (start, n) => new Date(Date.parse(`${start}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const copy = (day, time = '03-00-00-000', id = '0a1b2c3d') => `vault-snapshot-${day}T${time}Z-${id}`;

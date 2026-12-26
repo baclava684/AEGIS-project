@@ -11,6 +11,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { replaceNow } from './replace.js';
 
 export const REPOSITORY = 'https://github.com/baclava684/AEGIS-project.git';
 /** Moved by `scripts/advance-stable.js` only. Installed applications read this name: never rename it. */
@@ -48,7 +49,7 @@ export class Versions {
     const next = { ...this.read(), ...changes };
     const known = [next.current, next.previous, next.pending]; next.info = Object.fromEntries(Object.entries(next.info).filter(([sha]) => known.includes(sha)));
     fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`; fs.writeFileSync(tmp, JSON.stringify(next, null, 2)); fs.renameSync(tmp, this.file);
+    const tmp = `${this.file}.tmp`; fs.writeFileSync(tmp, JSON.stringify(next, null, 2)); replaceNow(tmp, this.file);
     return next;
   }
 
