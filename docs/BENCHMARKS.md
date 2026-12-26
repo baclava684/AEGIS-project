@@ -321,6 +321,20 @@ conservative floor. ΔIS vs v2 (negative = better):
 **Decision**: v2 estimator kept. An estimator that wins on one DGP and loses on
 the others is not an improvement.
 
+**Checked again on 26 December 2026.** Compared with SciPy, the GARCH fit of these
+runs stopped far from the best likelihood on 6 real series of 32 (up to 19
+points): the candidate could have been rejected unfairly. The fit now reaches the
+best likelihood on all 32, and the experiment was run again on the same file:
+
+| Horizon | v2 IS | GARCH IS, former fit | GARCH IS, best fit | ΔIS vs v2, best fit | p(block) |
+|---|---|---|---|---|---|
+| 30 d | 28.385 | 29.124 | 29.484 | +1.098 | 0.001 |
+| 90 d | 49.210 | 50.428 | 51.291 | +2.092 | 0.036 |
+| 180 d | 70.434 | 72.449 | 73.940 | +3.511 | 0.063 |
+
+The rejection holds, with a wider margin. The two synthetic families of the table
+above were not run again with the new fit.
+
 ### 7.5 Risk model validation — `src/engine/riskModel.js`
 
 Rolling historical VaR (250 d, 95%) confronted with realized returns, now exposed
