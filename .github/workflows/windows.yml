@@ -6,7 +6,7 @@ on:
     - cron: '23 5 * * 1' # every Monday
   workflow_dispatch:
   push:
-    branches: [improvement/testing-windows]
+    branches: [improvement/testing-windows, improvement/reliability-windows-writes]
 
 permissions:
   contents: read

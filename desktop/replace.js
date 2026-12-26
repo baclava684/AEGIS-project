@@ -6,9 +6,9 @@ import fs from 'node:fs';
 
 const HELD = ['EPERM', 'EBUSY', 'EACCES'];
 
-export function replaceNow(tmp, file, { tries = 6, waitMs = 40 } = {}) {
+export function replaceNow(tmp, file, { tries = 6, waitMs = 40, platform = process.platform } = {}) {
   for (let left = tries - 1; ; left -= 1) {
-    try { fs.renameSync(tmp, file); return; } catch (err) { if (!HELD.includes(err.code)) throw err; if (!left) break; }
+    try { fs.renameSync(tmp, file); return; } catch (err) { if (platform !== 'win32' || !HELD.includes(err.code)) throw err; if (!left) break; }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
   }
   // Still held: its content can often be written even so. Both files are a few hundred bytes, and one that is cut is read as the default settings.

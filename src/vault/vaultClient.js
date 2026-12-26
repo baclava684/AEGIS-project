@@ -891,7 +891,7 @@ Space reserved for the user: never modified by the engine.
     const composedBody = composeManagedNote(previous?.regions, markers, autoBodyTrimmed);
     const meta = noteMeta(note, previous?.meta, { now, engineId: this.engineId, lists, autoHash, body: composedBody });
     const fullDoc = `${buildFrontmatter(meta, previous?.own)}\n${composedBody}`;
-    await this.storage.write(relPath, fullDoc);
+    await this.storage.write(relPath, fullDoc, { over: diskText });
     if (this.#scan?.idx === idx) this.#scan.paths.add(relPath);
     this.#known.add(String(note.id));
 

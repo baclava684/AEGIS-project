@@ -152,18 +152,21 @@ export class FsVaultStorage {
     }
   }
 
-  async write(rel, content) {
+  /**
+   * `over`: text that this writing replaces, as it was read (`null`: no file). If the file holds something else at the moment of its replacement, the person has saved it
+   * meanwhile: nothing is covered, and the note is written later from what they wrote.
+   * @param {string} rel @param {string} content @param {{ over?: string | null }} [options]
+   */
+  async write(rel, content, { over } = {}) {
     const abs = this.#abs(rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     const tmp = `${abs}.tmp-${crypto.randomBytes(8).toString('hex')}`;
-    const state = () => { try { const st = fs.statSync(abs, { bigint: true }); return `${st.ino}:${st.size}:${st.mtimeNs}`; } catch { return null; } };
-    const before = state(); let waited = false;
+    const text = () => { try { return fs.readFileSync(abs, 'utf8'); } catch (err) { if (err.code === 'ENOENT') return null; throw err; } };
     try {
       fs.writeFileSync(tmp, content, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
       await this.#patience.try(() => {
-        // The program that held the note may be Obsidian saving it: what the person has just written is not covered with what was read before.
-        if (waited && state() !== before) throw unavailable(`${rel} has changed while it was held by another program: written again later.`);
-        waited = true; fs.renameSync(tmp, abs);
+        if (over !== undefined && text() !== over) throw unavailable(`${rel} has just been changed by another program: written again later.`);
+        fs.renameSync(tmp, abs);
       });
     } catch (err) {
       try { fs.rmSync(tmp, { force: true }); } catch { /* held too: the refusal of the writing is what matters */ }
