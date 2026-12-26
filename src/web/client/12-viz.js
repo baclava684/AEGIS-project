@@ -20,7 +20,8 @@
   const compact = (v) => new Intl.NumberFormat(locale, { notation: 'compact', maximumSignificantDigits: 3 }).format(Number(v));
   const signedClass = (v, d = 6) => (num(v) === null || rounded(v, d) === 0 ? '' : Number(v) > 0 ? 't-up' : 't-down');
 
-  const vizSpecs = new Map();
+  const vizSpecs = new Map(); // by id, only from the text of the page to its drawing
+  const vizOf = new WeakMap(); // element -> its chart: forgotten with the element. Kept by id, every chart ever seen stayed in memory
   let vizCount = 0;
   let vizObserver = null;
 
@@ -53,8 +54,9 @@
   }
 
   function drawViz(el) {
-    const spec = vizSpecs.get(el.getAttribute('data-viz'));
+    const id = el.getAttribute('data-viz'); const spec = vizOf.get(el) ?? vizSpecs.get(id);
     if (!spec) return;
+    vizOf.set(el, spec); vizSpecs.delete(id);
     const W = Math.max(240, Math.round(el.clientWidth || 640));
     const H = spec.height || 220;
     const dates = [...new Set(spec.series.flatMap((s) => s.points.map((p) => p[0])))].sort();
