@@ -483,12 +483,15 @@
 
   let prefs = loadPrefs();
 
+  let prefsUnsaved = false; // the storage is full or refused: what it holds is older than this session
   function savePrefs(changes) {
     let stored = null; try { stored = localStorage.getItem(PREFS_KEY); } catch { /* no storage: the choices of this session are the base */ }
-    prefs = sanitizePrefs({ ...(stored ? loadPrefs() : prefs), ...changes });
+    prefs = sanitizePrefs({ ...(stored && !prefsUnsaved ? loadPrefs() : prefs), ...changes });
+    prefsUnsaved = true;
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
       if (prefs.theme !== 'system') localStorage.setItem('aegis_theme', prefs.theme);
+      prefsUnsaved = false;
     } catch {
     }
     applyPreferences();
@@ -3735,9 +3738,10 @@
     };
     const load = async () => {
       target.setAttribute('aria-busy', 'true');
-      const form = target.querySelector('#provider-key-form'); const typed = form && { provider: choiceValue(form, 'provider'), secret: target.querySelector('#provider-key-secret').value };
       try {
-        render(await api('/api/v1/admin/providers'));
+        const data = await api('/api/v1/admin/providers');
+        const form = target.querySelector('#provider-key-form'); const typed = form && { provider: choiceValue(form, 'provider'), secret: target.querySelector('#provider-key-secret').value }; // as it is now: it may have been saved, or typed, during the reading
+        render(data);
         const chosen = typed?.provider && target.querySelector(`#provider-key-form input[name="provider"][value="${CSS.escape(typed.provider)}"]`);
         if (chosen) { chosen.checked = true; target.querySelector('#provider-key-secret').value = typed.secret; }
       }
@@ -3901,29 +3905,32 @@
 
   async function signOut() {
     try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (err) { notify(`${t('admin.stillSignedIn')} ${err.message}`, 'error'); return; }
-    issuedKey = null;
+    issuedKeys = [];
     notify(t('admin.loggedOut'), 'ok');
     await refreshSessionBadge();
     await navigate(window.location.pathname, false); // the page on the screen may show what only the session could read
   }
 
-  let issuedKey = null;
-  function showIssuedKey(me) {
+  let issuedKeys = [];
+  function showIssuedKeys(me) {
     const host = document.getElementById('adm-issued-key'); if (!host) return;
-    if (!issuedKey || issuedKey.owner !== me.principal.id) { issuedKey = null; host.innerHTML = ''; return; }
-    host.innerHTML = `<section class="c-card" style="border-color:var(--accent-line);" aria-labelledby="adm-issued-title" tabindex="-1">
-        <h2 id="adm-issued-title">${esc(issuedKey.title)} — ${t('admin.keyShownOnce')}</h2>
-        <code class="t-mono" style="word-break:break-all;color:var(--accent);">${esc(issuedKey.key)}</code>
+    issuedKeys = issuedKeys.filter((k) => k.owner === me.principal.id);
+    host.innerHTML = issuedKeys.map((k) => `<section class="c-card" style="border-color:var(--accent-line);" aria-label="${esc(k.title)}" tabindex="-1">
+        <h2>${esc(k.title)} — ${t('admin.keyShownOnce')}</h2>
+        <code class="t-mono" style="word-break:break-all;color:var(--accent);">${esc(k.key)}</code>
         <p style="font-size:12.5px;">${t('admin.keySecureNote')}</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="c-btn c-btn--primary c-btn--sm" id="adm-key-copy">${t('admin.keyCopy')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="adm-key-done">${t('admin.keyDone')}</button></div>
-      </section>`;
-    document.getElementById('adm-key-copy').addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(issuedKey.key); notify(t('admin.keyCopied'), 'ok'); } catch { getSelection()?.selectAllChildren(host.querySelector('code')); notify(t('admin.keyCopyByHand')); }
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="c-btn c-btn--primary c-btn--sm" data-key-copy>${t('admin.keyCopy')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" data-key-done>${t('admin.keyDone')}</button></div>
+      </section>`).join('');
+    host.querySelectorAll('section').forEach((card, i) => {
+      const issued = issuedKeys[i];
+      card.querySelector('[data-key-copy]').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(issued.key); notify(t('admin.keyCopied'), 'ok'); } catch { getSelection()?.selectAllChildren(card.querySelector('code')); notify(t('admin.keyCopyByHand')); }
+      });
+      card.querySelector('[data-key-done]').addEventListener('click', () => { issuedKeys = issuedKeys.filter((k) => k !== issued); showIssuedKeys(me); });
     });
-    document.getElementById('adm-key-done').addEventListener('click', () => { issuedKey = null; host.innerHTML = ''; });
   }
   async function presentIssuedKey(owner, title, key) {
-    issuedKey = { owner, title, key };
+    issuedKeys = [{ owner, title, key }, ...issuedKeys];
     await (window.location.pathname === '/admin' ? renderAdmin() : navigate('/admin'));
     const card = document.querySelector('#adm-issued-key section'); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true });
   }
@@ -4167,7 +4174,7 @@
     mountSecDiagnostics(document.getElementById('sec-diagnostics'));
     mountSecQueue(document.getElementById('sec-queue'));
 
-    showIssuedKey(me);
+    showIssuedKeys(me);
 
     document.getElementById('adm-logout').addEventListener('click', signOut);
 

@@ -85,13 +85,16 @@
 
   let prefs = loadPrefs();
 
+  let prefsUnsaved = false; // the storage is full or refused: what it holds is older than this session
   /** Only what the person has just changed: another tab may have changed the rest since this one was opened. */
   function savePrefs(changes) {
     let stored = null; try { stored = localStorage.getItem(PREFS_KEY); } catch { /* no storage: the choices of this session are the base */ }
-    prefs = sanitizePrefs({ ...(stored ? loadPrefs() : prefs), ...changes });
+    prefs = sanitizePrefs({ ...(stored && !prefsUnsaved ? loadPrefs() : prefs), ...changes });
+    prefsUnsaved = true;
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ ...prefs, identity: 2 }));
       if (prefs.theme !== 'system') localStorage.setItem('aegis_theme', prefs.theme);
+      prefsUnsaved = false;
     } catch {
       // Stockage indisponible : préférences valables pour la session seulement.
     }
