@@ -185,6 +185,7 @@ test('Watcher : chemins ignorés et anti-rebond (une rafale = un rafraîchisseme
   const watcher = new VaultWatcher({
     rootPath: os.tmpdir(),
     debounceMs: 40,
+    platform: 'linux', // the second look of macOS, one second after the start, has its own test (306)
     watchImpl: (_root, opts, cb) => { assert.equal(opts.recursive, true); assert.equal(opts.persistent, false); listener = cb; return handle; },
     onChange: async (paths) => { calls.push(paths.sort()); return { external: paths.length, rebuilt: true }; },
   });

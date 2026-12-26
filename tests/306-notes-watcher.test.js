@@ -33,8 +33,9 @@ test('The notes folder that leaves and comes back is watched again, and read in 
 test('What is saved during a long refresh is taken right after it', async (t) => {
   const { root } = folder(t); let release; const seen = []; const { watcher } = watch(t, root, { onChange: async (paths) => { seen.push(paths); if (seen.length === 1) await new Promise((resolve) => { release = resolve; }); } });
   await new Promise((resolve) => { setTimeout(resolve, 60); }); // macOS: see the next test
-  fs.writeFileSync(path.join(root, 'A', 'first.md'), '1'); await until(() => release, 'first refresh'); fs.writeFileSync(path.join(root, 'A', 'second.md'), '2'); await until(() => watcher.status().pending_changes === 1, 'noticed'); await new Promise((resolve) => { setTimeout(resolve, 80); });
-  assert.equal(seen.length, 1); release(); await until(() => seen.length === 2, 'the second note'); assert.deepEqual(seen[1], ['A/second.md']); assert.equal(watcher.status().pending_changes, 0);
+  fs.writeFileSync(path.join(root, 'A', 'first.md'), '1'); await until(() => release, 'first refresh'); fs.writeFileSync(path.join(root, 'A', 'second.md'), '2'); await until(() => watcher.pending.has('A/second.md'), 'noticed'); // macOS announces the first note twice: it may be waiting too
+  await new Promise((resolve) => { setTimeout(resolve, 80); });
+  assert.equal(seen.length, 1); release(); await until(() => seen.length === 2, 'the second note'); assert.ok(seen[1].includes('A/second.md') && seen[1].every((rel) => /^A\/(?:first|second)\.md$/.test(rel)), seen[1].join()); assert.equal(watcher.status().pending_changes, 0);
 });
 
 test('macOS says nothing of a note written at the instant when the watching starts: everything is read once more', async (t) => {
