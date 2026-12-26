@@ -81,7 +81,8 @@ function statedFacts(run, market, { latestEarn, latestDiv }, { latestConsensus, 
 /** [HYPOTHÈSE] : ce que la prévision suppose sans pouvoir le vérifier. */
 function statedHypotheses(run, { verifiedLessons, lessonPenalty, latestConsensus }, { calibration, marketRegime }) {
   return [
-    `Continuity of the market regime “${displayValue(run.regime)}” over the ${run.horizon} horizon; detected descriptive regime: ${displayValue(marketRegime.regime)}.`,
+    // The state is the one of this stock (its volatility, its trend, its fall from the peak), not the one of the market, which the home page gives.
+    `A “${displayValue(run.regime)}” market is assumed over the ${run.horizon} horizon; current state of this stock: ${displayValue(marketRegime.regime)} (${marketRegime.reason.replace(/\.$/, '').replace(/^./, (first) => first.toLowerCase())}).`,
     ...(latestConsensus?.status === 'disputed' ? [`Warning: the latest price consensus (${latestConsensus.quote_date}) is disputed (spread ${latestConsensus.spread_bps} bps) — check for a split or currency issue before deciding.`] : []),
     verifiedLessons.length > 0
       ? `Confidence discount of −${(lessonPenalty * 100).toFixed(0)} pts applied following the ${verifiedLessons.length} lesson(s) linked to attested outcomes.`

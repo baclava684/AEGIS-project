@@ -303,7 +303,15 @@ const FRENCH = {
   'No dividend recorded in the database.': 'Aucun dividende enregistré.', // forecasts issued before 25 December 2026
   'No dividend paid or announced is recorded.': 'Aucun dividende versé ou annoncé n’est enregistré.',
   'Composite score of available layers: {0}, coverage {1}% → P50 target {2} {3} ({4}%).': 'Score des informations disponibles : {0}, couverture {1} % → valeur centrale {2} {3} ({4} %).',
-  'Continuity of the market regime “{0}” over the {1} horizon; detected descriptive regime: {2}.': 'On suppose que le régime de marché « {0} » dure pendant l’échéance de {1} ; régime observé : {2}.',
+  'A “{0}” market is assumed over the {1} horizon; current state of this stock: {2} ({3}).': 'On suppose un marché « {0} » pendant l’échéance de {1} ; état actuel de ce titre : {2} ({3}).',
+  'volatility not measured or insufficient history: no regime is asserted': 'volatilité non mesurée, ou historique trop court',
+  'volatility hysteresis: entry threshold crossed within the window, exit (30%) not yet reached': 'volatilité redescendue, mais pas encore sous 30 %',
+  'high volatility or drawdown above 20%': 'forte volatilité, ou baisse de plus de 20 % depuis le plus haut',
+  'positive and structured annualized trend': 'tendance à la hausse régulière',
+  'negative and structured annualized trend': 'tendance à la baisse régulière',
+  'trend and risk with no dominant signal': 'ni la tendance ni le risque ne dominent',
+  // The same one, as it was written until 26 December 2026
+  'Continuity of the market regime “{0}” over the {1} horizon; detected descriptive regime: {2}.': 'On suppose un marché « {0} » pendant l’échéance de {1} ; état de ce titre : {2}.',
   'Close below P10 ({0} {1}) at the {2} horizon': 'Clôture sous P10 ({0} {1}) à l’échéance de {2}',
   'Macro deterioration in the {0} sector': 'Dégradation de l’économie pour le secteur {0}',
   'close < {0} {1} two consecutive sessions': 'clôture sous {0} {1} deux séances de suite',
