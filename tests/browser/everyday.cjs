@@ -61,6 +61,11 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     const weights = (await first.locator('tbody').first().locator('tr td:nth-child(4)').allInnerTexts()).map((text) => Number.parseFloat(text)); assert.ok(Math.abs(weights.reduce((a, b) => a + b, 0) - 100) < 0.6, `the weights make a whole: ${weights}`); assert.deepEqual(weights, [...weights].sort((a, b) => b - a)); assert.ok(await first.locator('.c-viz svg').count() >= 1);
     console.log('ok - a strategy shows what it holds');
 
+    // A refused order says by how much, and what would have passed.
+    await page.route(/\/api\/v1\/paper\/orders\?/, one((data) => { data.orders = [{ ...data.orders[0], id: 'pord_x', ticker: 'MC.PA', side: 'buy', type: 'market', quantity: 30, filled_quantity: 0, status: 'rejected', reason: 'risk:order_size,history', risk: { breaches: [{ rule: 'order_size', observed: 11.664, limit: 5, ok: false, missing: false }, { rule: 'data_source', observed: null, limit: null, ok: false, missing: false }], largest_quantity: 12 } }]; }));
+    await open('/simulation'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /Order size: 11\.7 %, 5\.0 % at most\s+Price source\s+At most 12 share\(s\) would have been accepted/); await page.unroute(/\/api\/v1\/paper\/orders\?/);
+    console.log('ok - a refused order says by how much');
+
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
     const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).';
     const reader2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce' }); await reader2.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); const stockPage = await reader2.newPage(); await stockPage.route(/\/api\/v1\/companies\/AIR\.PA$/, one((data) => { Object.assign(data, { day_change_pct: 1.25, week_change_pct: -3 }); data.recommendations[0].arguments_json = JSON.stringify([{ tag: 'HYPOTHÈSE', text: state }]); }));

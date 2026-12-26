@@ -15,7 +15,7 @@ import { isTradingDay, tradingDaysBetween } from '../engine/exchangeCalendar.js'
 import { purchaseTax, purchaseTaxListOutdated } from '../engine/purchaseTax.js';
 import { stoppedStocks } from '../engine/stoppedStocks.js';
 import { zonedParts } from '../scheduler/calendar.js';
-import { assessExposure, drawdownPct, evaluateOrder, protectionFor } from '../risk/engine.js';
+import { assessExposure, drawdownPct, evaluateOrder, largestQuantity, protectionFor } from '../risk/engine.js';
 import { currentPolicy } from '../risk/policy.js';
 import { marketFacts } from '../risk/marketFacts.js';
 import { dueDividends } from './dividends.js';
@@ -250,7 +250,8 @@ export function submitOrder(db, input, { actor, now = new Date(), origin = 'manu
     if (!facts.known) throw fail(`Unknown stock: ${spec.ticker}.`, 404);
     // Le contrôle porte sur le prix le plus défavorable connu : un achat limite/stop au-dessus du cours compte à ce prix.
     const riskFacts = { ...facts, price: facts.price === null ? null : Math.max(facts.price, spec.limit_price || 0, spec.stop_price || 0) };
-    const risk = evaluateOrder({ policy, portfolio: view, order: { ...spec, session: nextSession(spec.ticker, marketDate(now, TIMEZONE)) }, market: riskFacts });
+    const asked = { policy, portfolio: view, order: { ...spec, session: nextSession(spec.ticker, marketDate(now, TIMEZONE)) }, market: riskFacts };
+    const verdict = evaluateOrder(asked); const risk = verdict.allowed ? verdict : { ...verdict, largest_quantity: largestQuantity(asked) };
     /** @type {OrderState} */
     let order = {
       id: newId('pord'), status: 'created', filled_quantity: 0, last_session: null, reason: null,

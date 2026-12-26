@@ -121,6 +121,19 @@ export function evaluateOrder({ policy, portfolio, order, market }) {
 }
 
 /**
+ * For an order that the rules refuse, the largest quantity that they would have allowed; 0 when the quantity is not the reason. Asked of the same rules: the ones that depend on the
+ * quantity only get harder as it grows.
+ * @param {Parameters<typeof evaluateOrder>[0]} input
+ */
+export function largestQuantity(input) {
+  const allowed = (/** @type {number} */ quantity) => evaluateOrder({ ...input, order: { ...input.order, quantity } }).allowed;
+  if (!allowed(1)) return 0;
+  let accepted = 1; let refused = input.order.quantity;
+  while (refused - accepted > 1) { const middle = Math.floor((accepted + refused) / 2); if (allowed(middle)) accepted = middle; else refused = middle; }
+  return accepted;
+}
+
+/**
  * Protection automatique : le franchissement du drawdown suspend, et seul un humain peut reprendre.
  * @param {{ policy: Pick<RiskPolicy, 'max_drawdown_pct'>, equity: number, peakEquity: number, current?: Protection }} input
  * @returns {{ state: Protection, changed: boolean, drawdown_pct: number | null }}

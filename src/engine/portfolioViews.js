@@ -7,13 +7,19 @@ import { defaultTickers } from './intelligence/engine.js';
 const ORDER_FIELDS = 'id, client_order_id, ticker, side, type, quantity, filled_quantity, limit_price, stop_price, time_in_force, status, decision_date, last_session, attempts, reason, origin, created, updated';
 const SIMULATION = Object.freeze({ mode: 'simulation', live_trading: false });
 
+/** Of a refused order, the limits that it broke and the quantity that would have passed. */
+function refusalOf(verdict) {
+  if (!verdict) return {};
+  try { const { breaches, largest_quantity: largest } = JSON.parse(verdict); return { risk: { breaches, largest_quantity: largest } }; } catch { return {}; }
+}
+
 /** Latest orders of the open portfolio, newest first. */
 export function paperOrders(db, { limit, offset = 0, now = new Date() }) {
   const pf = openPortfolio(db);
   if (!pf) return { total: 0, limit, offset, orders: [] };
   return { total: db.prepare('SELECT COUNT(*) AS c FROM paper_orders WHERE portfolio_id = ?').get(pf.id).c, limit, offset,
-    orders: db.prepare(`SELECT ${ORDER_FIELDS} FROM paper_orders WHERE portfolio_id = ? ORDER BY created DESC, rowid DESC LIMIT ? OFFSET ?`).all(pf.id, limit, offset)
-      .map((order) => ({ ...order, opened_session: openedSession(db, { ...order, portfolio_id: pf.id }, now) })) };
+    orders: db.prepare(`SELECT ${ORDER_FIELDS}, CASE WHEN status = 'rejected' THEN risk_json END AS verdict FROM paper_orders WHERE portfolio_id = ? ORDER BY created DESC, rowid DESC LIMIT ? OFFSET ?`).all(pf.id, limit, offset)
+      .map(({ verdict, ...order }) => ({ ...order, ...refusalOf(verdict), opened_session: openedSession(db, { ...order, portfolio_id: pf.id }, now) })) };
 }
 
 export const paperPortfolio = (db, options) => ({ ...SIMULATION, portfolio: portfolioReport(db, options) });
