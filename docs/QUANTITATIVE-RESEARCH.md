@@ -61,7 +61,7 @@ The reference factor is a standardized univariate signal whose direction is dete
 - Configurable turnover cost in basis points, 1×/2×/5× sensitivity, comparison with cash, buy-and-hold and simple momentum.
 - Report by fold and by market regime: one trend (window nearest a quarter) and one volatility (nearest a month), four regimes, and `unknown` where the history is too short for one of the two; factor correlation, turnover, fold stability and incremental comparison against the momentum baseline.
 - Benjamini–Yekutieli FDR correction (conservative under arbitrary dependence) of the screening tests and finalists. Every candidate counts in the screening, each with its test over the whole development, whatever the stage where it was left; these tests look for a gain only, since a proven loss is no proof of a gain; Deflated Sharpe Ratio through probabilistic Sharpe and approximate expected maximum; PBO through CSCV when the sample size and number of finalists allow it.
-- In the final test, a signal must also do better than holding the stock all along in the same mean proportion (`timing`): a stock that rises by itself makes any signal that mostly buys look good. The harder of the two proofs enters the correction.
+- In the final test, a signal must also do better than holding the stock all along in the same mean proportion (`timing`): a stock that rises by itself makes any signal that mostly buys look good. The harder of the two proofs enters the correction. The choices must be spread over twenty periods at least: a signal that is fully invested but once proves nothing.
 - Stability counts all the folds: one that could not be trained has proved nothing. The PBO needs two finalists at least, that is ten candidates or more.
 - The HAC Newey–West test uses an asymptotic normal reference: it is a diagnostic, not a perfect small-sample inference. The DSR and PBO do not replace replication on truly independent data.
 
@@ -73,10 +73,10 @@ A candidate can be a "candidate for human review" only if its features are point
 |---|---|
 | no signal | 0 of 700 |
 | no signal, a stock that rises by 0.05, 0.1 or 0.2 % at each session | 0 of 900 |
-| no signal, 0.4 % at each session, that is 170 % a year | 2 of 300 |
-| each session takes back the mean of the last five (correlation of 0.34 with the next five, far above anything published) | 3 of 40 |
-| the same, 1.6 times stronger | 43 of 60 |
-| each session continues 90 % of the mean of the last twenty | 8 of 40 |
+| no signal, 0.3 or 0.4 % at each session, more than doubling every year | 0 of 1,800 |
+| each session takes back the mean of the last five (correlation of 0.34 with the next five, far above anything published) | 30 of 100 |
+| the same, 1.6 times stronger | 68 of 100 |
+| each session continues 90 % of the mean of the last twenty | 26 of 100 |
 
 One stock gives about a hundred independent returns to the final test: only a very strong signal can be told from luck. "No candidate passed" is the normal answer.
 Version 1.0.0 kept nothing at all: the PBO was read at the wrong place, always missing, and required.
