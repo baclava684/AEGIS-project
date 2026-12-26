@@ -27,6 +27,7 @@ const ROWS = [
   ['reason.layers_missing', 'Il manque à au moins une prévision : {items}', 'Missing from at least one forecast: {items}'],
   ['reason.stocks_failed', '{n} élément(s) en échec', '{n} item(s) failed'],
   ['reason.stocks_stopped', '{n} titre(s) suivi(s) sans cours alors que les autres cotent : voir l’accueil', '{n} followed stock(s) without a price while the others have one: see the home page'],
+  ['reason.prices_disputed', 'Les sources se contredisent sur {n} cours', 'The sources disagree on {n} price(s)'],
   ['reason.series_failed', '{n} série(s) manquante(s) ou qui n’avance(nt) plus', '{n} series missing or no longer updated'],
   ['reason.price_awaited', '{n} prévision(s) échue(s) sans cours de clôture confirmé', '{n} forecast(s) due without a confirmed closing price'],
   ['reason.notes_waiting', '{n} note(s) en attente d’écriture', '{n} note(s) waiting to be written'],
