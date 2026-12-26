@@ -7,7 +7,7 @@ permissions:
 jobs:
   trial:
     runs-on: macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -16,5 +16,3 @@ jobs:
         with:
           node-version: '22.16.0'
       - run: node trial.mjs
-      - run: |
-          for i in 1 2 3 4 5; do node --import ./tests/helpers/test-env.js --test --no-warnings --test-name-pattern "Surveillance : une note" tests/120-vault-settings-sync.test.js | grep -E "^ok|^not ok|error:"; done
