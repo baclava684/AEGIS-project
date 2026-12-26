@@ -63,8 +63,12 @@ export function initializeRealWorkspace(db, { adminApiKey, watchlistFile = DEFAU
  */
 /** Seconds each, and they do not depend on the list of the Paris market, whose 500 stocks take several minutes. */
 const QUICK_SOURCES = Object.freeze(['ingest_macro', 'ingest_regulatory', 'ingest_news']);
-/** Before everything else, on the followed stocks alone: prices, then rates and news. The forecasts are made with the prices, again with the news, and again at the end with everything. */
-const FIRST_RESULTS_JOBS = Object.freeze(['ingest_quote_history', 'ingest_dividends', 'forecast_run', 'intelligence_refresh', ...QUICK_SOURCES, 'forecast_run', 'intelligence_refresh']);
+/**
+ * Before everything else, on the followed stocks alone: prices, then rates and news. The forecasts are made with the prices, again with the news, and again at the end with everything.
+ * The model is replayed on the ten years of these stocks first, a second and a half: without it the ranges shown for the first ten minutes were about 15 % wider, then shrank under the
+ * eyes of the reader. The forecasts of the end, made with all the stocks of the market, replace them the same day.
+ */
+const FIRST_RESULTS_JOBS = Object.freeze(['ingest_quote_history', 'model_validation', 'ingest_dividends', 'forecast_run', 'intelligence_refresh', ...QUICK_SOURCES, 'forecast_run', 'intelligence_refresh']);
 
 export const INITIAL_LOAD_JOBS = Object.freeze([
   'ingest_universe', 'ingest_reference', 'ingest_quote_history', 'model_validation', 'ingest_dividends', 'ingest_fundamentals', 'ingest_macro',
