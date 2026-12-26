@@ -212,3 +212,6 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `7cc0ce9` | desktop-update-tries | 1703 | 1702 | 1 | 0 |
 | `c238e56` | testing-recent-limits | 1706 | 1705 | 1 | 0 |
 | `38d83fb` | security-webhook-addresses | 1710 | 1709 | 1 | 0 |
+| `eb47cd0` | data-dividend-year | 1714 | 1713 | 1 | 0 |
+| `0d863c8` | testing-split-days | 1719 | 1718 | 1 | 0 |
+| `65e612b` | security-rights-at-the-end | 1722 | 1721 | 1 | 0 |

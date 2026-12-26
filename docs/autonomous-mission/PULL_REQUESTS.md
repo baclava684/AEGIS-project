@@ -187,4 +187,5 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [252](https://github.com/baclava684/AEGIS-project/pull/252) | A source out of reach is not a doubt about the price | Merged 21:45 (`c2740f9`) |
 | [253](https://github.com/baclava684/AEGIS-project/pull/253) | Updates of the desktop application: the version being checked is not removed any more | Merged 21:56 (`57132f8`) |
 | [254](https://github.com/baclava684/AEGIS-project/pull/254) | Tests: the exact limits of the rules written these last two days | Merged 22:06 (`c9598e7`) |
-| [255](https://github.com/baclava684/AEGIS-project/pull/255) | A webhook only reaches public addresses, however they are written, behind a proxy too | Open, merged as soon as its checks are green |
+| [255](https://github.com/baclava684/AEGIS-project/pull/255) | A webhook only reaches public addresses, however they are written, behind a proxy too | Merged 02:53 (`e4dfbd4`) |
+| [256](https://github.com/baclava684/AEGIS-project/pull/256) | The financial year of a dividend is only said when its source gives it | Merged 03:03 (`e24e2ca`) |
