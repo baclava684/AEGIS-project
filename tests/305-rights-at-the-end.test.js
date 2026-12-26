@@ -37,6 +37,13 @@ test('A key revoked, demoted or signed out while its request arrives does nothin
   const [open] = await send('/api/v1/admin/api-keys', { name: 'n', role: 'viewer' }, cookie, () => {}); assert.equal(open, 201); before = keys(); const [closed] = await send('/api/v1/admin/api-keys', { name: 'n', role: 'owner' }, cookie, () => security.revokeOtherSessions(payload.sub, 'none')); assert.equal(closed, 401); assert.equal(keys(), before);
 });
 
+test('The HTTP bridge of MCP too: neither a revoked key nor one that lost the right writes a note', async (t) => {
+  const { ctx, security, actor, send } = await setup(t); const written = () => ctx.vault.storage.list().then((files) => files.filter((file) => file.includes('planted')).length); const call = { tool: 'write_vault_note', arguments: { id: 'planted', type: 'knowledge', filename: 'planted.md', autoBody: '# x' } };
+  const headers = (key) => ({ Authorization: `Bearer ${key.key}` }); const revoked = security.createApiKey({ name: 'r', role: 'researcher' }); const [status] = await send('/api/v1/mcp/call', call, headers(revoked), () => security.revokeApiKey(revoked.id, { actor })); assert.equal(status, 401);
+  const demoted = security.createApiKey({ name: 'd', role: 'researcher' }); const [refused] = await send('/api/v1/mcp/call', call, headers(demoted), () => security.setApiKeyRole(demoted.id, 'viewer', { actor })); assert.equal(refused, 403); assert.equal(await written(), 0);
+  const kept = security.createApiKey({ name: 'k', role: 'researcher' }); const [ok, answer] = await send('/api/v1/mcp/call', call, headers(kept), () => {}); assert.equal(ok, 200, JSON.stringify(answer)); assert.ok(await written() > 0, JSON.stringify(answer));
+});
+
 test('The command for a lost key gives back the rights of an owner, whatever was done to the key', (t) => {
   const db = freshDb(); t.after(() => db.close()); const security = new SecurityManager({ db, sessionSecret: 's'.repeat(40) }); let key; const deliver = (given) => { key = given; return { file: null }; };
   ensureAdminKey(db, { deliver }); const first = security.verifyApiKey(key); const second = security.createApiKey({ name: 'second', role: 'owner' }); security.setApiKeyRole(first.id, 'viewer', { actor: security.verifyApiKey(second.key) }); assert.equal(security.verifyApiKey(key).role, 'viewer');
