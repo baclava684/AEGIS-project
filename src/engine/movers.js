@@ -6,6 +6,13 @@ import { withoutDividend } from './dividends.js';
 // elle donne l'heure de collecte. Une attestation importée ou manuelle n'en dit rien (null).
 const collectedAt = (r) => (typeof r.close_verification === 'string' && /^(?:Daily bar retrieved from|Barre journalière relevée auprès de) /.test(r.close_verification) ? r.close_verified_at : null);
 
+/** Money exchanged during the session. By the number of shares, a stock at two cents came before the largest companies. */
+const tradedValue = ({ volume, close }) => (volume !== null && volume >= 0 && Number.isFinite(volume * close) ? Math.round(volume * close) : null);
+/** The currency of most of the stocks: the money exchanged in two currencies does not compare. */
+function mainCurrency(rows) {
+  const counted = Map.groupBy(rows, (r) => r.currency); return [...counted.keys()].sort((a, b) => counted.get(b).length - counted.get(a).length)[0] ?? null;
+}
+
 /** Classement descriptif local : même date, pas de seed/legacy ni données futures. */
 export function computeMovers(db, { date = new Date().toISOString().slice(0, 10), limit = 20, country = null } = {}) {
   if (!isValidCivilDate(date) || !Number.isInteger(limit) || limit < 1 || limit > 100 || (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)))) throw new Error('Invalid date, limit or country.');
@@ -44,6 +51,7 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
       ticker:r.ticker,name:r.name,country:r.country,currency:r.currency,
       date:r.date,previous_date:r.previous_date,close:r.close,previous_close:r.previous_close,
       change_pct:changePct,volume:Number.isFinite(r.volume)&&r.volume>=0?r.volume:null,
+      traded_value:tradedValue(r),
       source:r.source,previous_source:r.previous_source,
       retrieved_at:collectedAt(r),stored_at:r.created,updated_at:r.updated,retrieval_basis:collectedAt(r)?'automatic_close_attestation':'unknown',
       close_attested:currentAttested,previous_close_attested:previousAttested,
@@ -53,12 +61,13 @@ export function computeMovers(db, { date = new Date().toISOString().slice(0, 10)
   }
   const rank = (values, fn) => [...values].sort((a, b) => fn(a, b) || a.ticker.localeCompare(b.ticker)).slice(0, limit)
     .map((r) => ({ ...r, dividend: withoutDividend(db, r.ticker, r.previous_date, r.date, r) }));
+  const main = mainCurrency(data);
   return {
     as_of: asOf, more_recent: lastDates.filter((last) => last > asOf).length, requested_date: date, universe: 'local_companies_non_demo',
     coverage: { observations: rows.length, comparable: data.length, excluded: rows.length - data.length, excluded_by_reason: excludedByReason, whole_market: false, source_policy:'exclude_marked_demo_unverified_or_blank_v1' },
     gainers: rank(data.filter((r) => r.change_pct > 0), (a,b) => b.change_pct-a.change_pct),
     losers: rank(data.filter((r) => r.change_pct < 0), (a,b) => a.change_pct-b.change_pct),
-    active: rank(data.filter((r) => r.volume !== null), (a,b) => b.volume-a.volume),
+    active: rank(data.filter((r) => r.traded_value !== null && r.currency === main), (a,b) => b.traded_value-a.traded_value), active_currency: main,
     warnings: ['Local ranking, not an exhaustive market league table.', 'A source without a demo or rejection marker is not thereby certified or independently validated.', 'Raw change not corrected for splits/dividends; compare the dates and sources.', 'Storage and update dates do not prove when a price was collected: the collection time is missing when it is unknown.', 'Attestation of the current close does not amount to attestation of the comparison; check both observations.', 'Volumes in shares, not in value; no comparison of economic liquidity across securities.'],
   };
 }

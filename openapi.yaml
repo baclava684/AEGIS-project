@@ -632,8 +632,8 @@ paths:
         "400": { description: "Invalid, unknown or repeated parameter, or future date" }
   /api/v1/movers:
     get:
-      summary: Gainers, losers and volumes over the non-fictitious local universe
-      description: Raw observations at a common date, the latest one that at least half of the stocks have reached, not an exhaustive screener or real time. more_recent counts the stocks that already have a later price. Change against the previous available observation, not necessarily the previous session. retrieved_at is null if the external retrieval is unknown; stored_at and updated_at describe storage. Current and previous attestations are separate; the comparison is attested only if both are. Non-finite changes excluded with counters by reason.
+      summary: Gainers, losers and most traded stocks over the non-fictitious local universe
+      description: Raw observations at a common date, the latest one that at least half of the stocks have reached, not an exhaustive screener or real time. more_recent counts the stocks that already have a later price. Change against the previous available observation, not necessarily the previous session. retrieved_at is null if the external retrieval is unknown; stored_at and updated_at describe storage. Current and previous attestations are separate; the comparison is attested only if both are. Non-finite changes excluded with counters by reason. active is ranked by traded_value (volume times close) among the stocks of active_currency.
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
         - { name: country, in: query, description: Company country, schema: { type: string, pattern: '^[A-Z]{2}$' } }
