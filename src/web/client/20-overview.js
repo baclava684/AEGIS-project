@@ -32,8 +32,8 @@
                 <td class="t-mono" data-label="${esc(t('dashboard.ticker'))}"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                 <td data-label="${esc(t('dashboard.company'))}">${esc(c.name)}</td>
                 <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${storedLabel(c.sector)}</td>
-                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${fmt(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
-                <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
+                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${price(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${price(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
               </tr>`).join('')}
             </tbody>
@@ -70,8 +70,8 @@
                 <td>${esc(c.name)}<br><span class="t-micro">${esc(c.isin || t('analyses.isinMissing'))}</span></td>
                 <td style="color:var(--text-low);">${storedLabel(c.sector)}</td>
                 <td class="t-mono">${esc(c.country || t('common.dash'))}</td>
-                <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
-                <td class="is-num t-accent">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
+                <td class="is-num">${c.latest_close !== null ? `${price(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num t-accent">${c.latest_p50 !== null ? `${price(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}</td>
                 <td>${c.latest_review_flagged ? `<span class="c-chip c-chip--warn">${t('common.review')}</span>` : `<span class="t-micro">${t('common.dash')}</span>`}</td>
                 <td class="is-num"><a class="c-btn c-btn--ghost c-btn--sm" href="/analyses/${encodeURIComponent(c.ticker)}" data-link>${t('analyses.open')}</a></td>
@@ -133,7 +133,7 @@
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${fmt(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
+            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${price(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
             ${rec ? `<span class="c-chip c-chip--estimation">${storedLabel(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
             <button type="button" class="c-btn c-btn--primary c-btn--sm" id="run-analysis-btn">${t('company.restart')}</button>
           </div>
@@ -157,9 +157,9 @@
               <div class="c-card__label">${t('company.forecastTitle')} ${reviewChip(fc)}</div>
               ${fc ? `
                 <div class="c-grid-3">
-                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} ${esc(c.currency)}</div></div>
-                  <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
-                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${price(fc.p10)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${price(fc.p50)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${price(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
                 ${shares === 1 ? '' : `<div class="t-micro" id="forecast-split">${t('company.beforeSplit', { n: fmt(shares, Number.isInteger(shares) ? 0 : 4) })}</div>`}
                 ${reviewReasons(fc).length ? `<div class="t-micro">${t('company.reviewWhy', { list: reviewReasons(fc).join(', ') })}</div>` : ''}

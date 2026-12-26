@@ -10,11 +10,14 @@
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
 
+  /** A limit as it was set: 7.5 is not 8. Positions are counted, not measured. */
+  const againstLimit = (rule, observed, limit) => { const counted = rule === 'position_count' || rule === 'order_rate'; return `${val(observed, counted ? 0 : 1)} / ${fmt(limit, Number.isInteger(Number(limit)) ? 0 : Number.isInteger(Number(limit) * 10) ? 1 : 2)}`; };
+
   function limitBars(limits) {
     return `<ul class="c-bars">${limits.map((l) => barRow({
       label: t(`rule.${l.rule}`), value: num(l.usage_pct) ?? 0, max: 120, limit: 100,
       tone: l.breached ? 'var(--down)' : l.usage_pct >= 80 ? 'var(--warn)' : 'var(--cat-1)',
-      text: `${val(l.observed, 1)} / ${fmt(l.limit, 0)}`,
+      text: againstLimit(l.rule, l.observed, l.limit),
     })).join('')}</ul>`;
   }
 
@@ -84,7 +87,7 @@
     const locked = cc.portfolio_locked ? emptyState(t('cc.private'), '', `<a href="/admin" data-link class="c-btn c-btn--sm">${t('cc.loginToRead')}</a>`) : '';
     const r = regimePayload?.regime;
     const alertText = (a) => (a.code === 'stock_stopped' ? t('alert.stock_stopped', { ticker: esc(a.detail), date: dateFr(a.at) })
-      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}`);
+      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${againstLimit(a.detail, a.observed, a.limit)}` : jobLabel(a.detail)}` : ''}`);
     const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${alertText(a)}</span></span><span class="t-micro">${a.at && a.code !== 'stock_stopped' ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([

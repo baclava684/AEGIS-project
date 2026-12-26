@@ -73,7 +73,7 @@
         ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
         ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}
       </div>
-        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
+        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${(num(p.price) === null ? missingTag() : price(p.price))}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
       ${view === 'exposure' ? `<div class="c-grid-2">
         ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
         ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct })))}
@@ -99,14 +99,14 @@
     document.getElementById('sim-process').addEventListener('click', () => act(() => api('/api/v1/paper/process', { method: 'POST', body: '{}' }), (o) => `${t('sim.processed', { n: o.sessions })}${o.waiting_for?.length ? ` ${t('sim.waiting', { tickers: o.waiting_for.join(', ') })}` : ''}`));
     document.getElementById('sim-archive').addEventListener('click', () => { if (window.confirm(t('sim.archiveConfirm'))) act(() => api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ action: 'archive' }) }), () => t('sim.archive')); });
     const form = document.getElementById('sim-order');
-    const price = document.getElementById('so-price');
+    const priceField = document.getElementById('so-price');
     let key = orderKey();
-    form.addEventListener('change', () => { price.disabled = choiceValue(form, 'so-type') === 'market'; });
+    form.addEventListener('change', () => { priceField.disabled = choiceValue(form, 'so-type') === 'market'; });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const type = choiceValue(form, 'so-type');
       const body = { ticker: document.getElementById('so-ticker').value.trim().toUpperCase(), side: choiceValue(form, 'so-side'), type, quantity: Number(document.getElementById('so-qty').value), time_in_force: choiceValue(form, 'so-tif'), client_order_id: key };
-      if (type !== 'market') body[`${type}_price`] = Number(price.value);
+      if (type !== 'market') body[`${type}_price`] = Number(priceField.value);
       const result = document.getElementById('so-result');
       try {
         const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
@@ -125,7 +125,7 @@
       host.innerHTML = panel(`${esc(order.ticker)} · ${t(`sim.${order.side}`)} ${fmt(order.quantity, 0)}`, `<div class="c-grid-3">
         <div class="l-stack" style="gap:8px;"><h3>${t('sim.events')}</h3><ol class="c-timeline">${events.map((ev) => `<li><div>${orderChip(ev.to_status)}</div><span class="t-micro">${dateTimeFr(ev.at)}${ev.session_date ? ` · ${esc(ev.session_date)}` : ''}${ev.detail ? ` · ${orderReason(ev.detail)}` : ''}</span></li>`).join('')}</ol></div>
         <div class="l-stack" style="gap:8px;"><h3>${t('sim.checks')}</h3><dl class="c-kv">${checks.map((k) => `<dt>${t(`rule.${k.rule}`)}</dt><dd class="${k.ok ? '' : 't-down'}">${k.missing ? t('kind.missing') : num(k.observed) === null ? (k.ok ? t('models.pass') : t('models.fail')) : `${fmt(k.observed)}${num(k.limit) === null ? '' : ` / ${fmt(k.limit)}`}`}</dd>`).join('')}</dl></div>
-        <div class="l-stack" style="gap:8px;"><h3>${t('sim.fills')}</h3>${fills.length ? `<dl class="c-kv">${fills.map((x) => `<dt>${esc(x.session_date)} · ${fmt(x.quantity, 0)} × ${fmt(x.price)}</dt><dd>${t('sim.costs')} ${fmt(x.fee + (x.tax ?? 0) + x.slippage)}</dd>`).join('')}</dl>` : `<p>${t('common.dash')}</p>`}</div></div>`, { tag: kindTag('simulated') });
+        <div class="l-stack" style="gap:8px;"><h3>${t('sim.fills')}</h3>${fills.length ? `<dl class="c-kv">${fills.map((x) => `<dt>${esc(x.session_date)} · ${fmt(x.quantity, 0)} × ${price(x.price)}</dt><dd>${t('sim.costs')} ${fmt(x.fee + (x.tax ?? 0) + x.slippage)}</dd>`).join('')}</dl>` : `<p>${t('common.dash')}</p>`}</div></div>`, { tag: kindTag('simulated') });
       host.focus();
       host.scrollIntoView({ block: 'nearest' });
     } catch (err) { notify(err.message, 'error'); }

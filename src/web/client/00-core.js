@@ -47,6 +47,14 @@
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
     ? t('common.dash')
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
+  /** Decimals that a price of this size needs: a share of 0.0116 euro read “0.01”, and one of 0.0008 “0.00”. */
+  const priceDigits = (n) => { const size = Math.abs(Number(n)); return !(size > 0) || size >= 1 ? 2 : size >= 0.01 ? 4 : 6; };
+  /** A price: two decimals, more when it has them, or when it is below one. The noise of the providers (1.590000033) is not a decimal. */
+  const price = (n) => {
+    const value = Number(n); if (n === null || n === undefined || Number.isNaN(value)) return fmt(n);
+    let digits = 2; while (digits < (Math.abs(value) >= 1 ? 4 : 6) && Math.abs(value - Number(value.toFixed(digits))) > Math.abs(value) * 2e-6) digits += 1;
+    return fmt(value, digits);
+  };
   /** Amount for one share: two decimals, four when it has more. A payment of 0.0158 pounds is not 0.02. */
   const perShare = (n) => fmt(n, Math.abs(Number(n) * 100 - Math.round(Number(n) * 100)) < 1e-6 ? 2 : 4);
   // Display label of a value stored in French (action, status, sector…): translated when known, shown as is otherwise.
@@ -183,8 +191,22 @@
     return async (...args) => { if (window.location.pathname === address) await draw(...args); };
   };
 
+  /**
+   * A double click on "Create" made two alerts, or two strategies: the second click gets the answer of the first. The browser says which click is the second
+   * of a double click, and which key is held down. The same action asked again on purpose, once the first is finished, is a new one.
+   */
+  let lastAction = null; let repeated = false;
+  document.addEventListener('click', (e) => { if (e.detail) repeated = e.detail > 1; }, true);
+  document.addEventListener('keydown', (e) => { repeated = e.repeat; }, true);
+  function api(url, options = {}) {
+    const method = String(options.method || 'GET').toUpperCase(); if (method === 'GET' || method === 'HEAD') return request(url, options);
+    const key = `${method} ${url} ${options.body ?? ''}`; if (lastAction?.key === key && (lastAction.running || repeated)) return lastAction.answer;
+    const action = { key, running: true, answer: request(url, options) }; lastAction = action; const finished = () => { action.running = false; };
+    action.answer.then(finished, finished); return action.answer;
+  }
+
   /** `background: true` : appel indépendant de la page affichée (badges, santé). */
-  async function api(url, { background = false, ...opts } = {}) {
+  async function request(url, { background = false, ...opts } = {}) {
     const mine = navigationId;
     const method = String(opts.method || 'GET').toUpperCase();
     const headers = { ...(opts.headers || {}) };
@@ -221,6 +243,7 @@
     if (!res.ok && !unchanged) {
       const err = new Error(data.error ? storedSentence(String(data.error)) : t('common.apiError', { status: res.status }));
       err.status = res.status;
+      if (res.status === 401 && !background) refreshSessionBadge(); // the session has ended: the header still named it
       throw err;
     }
     return data;

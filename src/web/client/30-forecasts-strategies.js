@@ -88,8 +88,8 @@
           <thead><tr><th>${t('registry.colTicker')}</th><th>${t('registry.colHorizon')}</th><th>${t('registry.colIssued')}</th><th class="is-num">P10</th><th class="is-num">P50</th><th class="is-num">P90</th><th class="is-num">${t('registry.colOutcome')}</th><th>${t('registry.colBand')}</th></tr></thead>
           <tbody>${live.recent.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a></td><td>${esc(r.horizon)}</td>
             <td>${esc(dateFr(r.issued_at) || r.issued_at)}<br><span class="t-micro">→ ${esc(dateFr(r.outcome_date) || r.outcome_date || '')}</span></td>
-            <td class="is-num" data-value="${r.p10}">${fmt(r.p10, 2)}</td><td class="is-num" data-value="${r.p50}">${fmt(r.p50, 2)}</td><td class="is-num" data-value="${r.p90}">${fmt(r.p90, 2)}</td>
-            <td class="is-num" data-value="${r.outcome_price}">${fmt(r.outcome_price, 2)}</td>
+            <td class="is-num" data-value="${r.p10}">${price(r.p10)}</td><td class="is-num" data-value="${r.p50}">${price(r.p50)}</td><td class="is-num" data-value="${r.p90}">${price(r.p90)}</td>
+            <td class="is-num" data-value="${r.outcome_price}">${price(r.outcome_price)}</td>
             <td><span class="c-chip ${r.side === 'inside' ? 'c-chip--up' : 'c-chip--warn'}">${t(`registry.side.${r.side}`)}</span></td></tr>`).join('')}</tbody></table></div>
       </section>` : ''}
       <section class="c-card" aria-labelledby="registry-replay">
@@ -130,10 +130,10 @@
                 <td class="t-mono" style="white-space:nowrap;">${esc(String(f.issued_at).slice(0, 10))}</td>
                 <td class="t-mono"><a href="/analyses/${encodeURIComponent(f.ticker)}" data-link style="color:var(--accent);">${esc(f.ticker)}</a></td>
                 <td class="t-mono">${esc(f.horizon)}</td>
-                <td class="is-num">${fmt(f.reference_price)}</td>
-                <td class="is-num t-accent">${fmt(f.p50)}</td>
+                <td class="is-num">${price(f.reference_price)}</td>
+                <td class="is-num t-accent">${price(f.p50)}</td>
                 <td class="t-micro">${f.model ? `${esc(String(f.model.version || t('common.dash')))} · ν ${fmt(f.model.degrees_of_freedom, 1)} · ${calibrationText(f.model.calibration_scope)}` : t('common.dash')}</td>
-                <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : f.status === 'open' ? `<span class="t-micro">${t('forecasts.due', { date: dateFr(f.target_date) })}</span>` : t('common.missing')}</td>
+                <td class="is-num">${f.outcome_price !== null ? `${price(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : f.status === 'open' ? `<span class="t-micro">${t('forecasts.due', { date: dateFr(f.target_date) })}</span>` : t('common.missing')}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : t('common.dash')}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : t('common.dash')}</td>
                 <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${storedLabel(f.status)}</span>${reviewChip(f)}</td>

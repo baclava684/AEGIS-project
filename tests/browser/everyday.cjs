@@ -1,0 +1,42 @@
+// What a person does every day, and that went wrong: `EVERYDAY_UI_BASE_URL=http://127.0.0.1:3097 EVERYDAY_UI_KEY=… node tests/browser/everyday.cjs` (isolated demo instance).
+// A double click made two alerts; a price of 0.0116 euro read 0.01; "airbus" in the direct access led to an error; the export of Excel in French had points; the notice kept its language.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { launch, settled } = require('./support.cjs');
+
+const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_UI_KEY; if (!base || !key) throw new Error('EVERYDAY_UI_BASE_URL and EVERYDAY_UI_KEY required (isolated instance).');
+
+(async () => {
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', reducedMotion: 'reduce', acceptDownloads: true });
+    assert.equal((await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key } })).status(), 200);
+    const page = await context.newPage(); const errors = []; page.on('pageerror', (err) => errors.push(err.message)); const open = async (address) => { await page.goto(base + address); await settled(page); }; const read = async (route) => (await context.request.get(base + route)).json();
+
+    // A double click is one action.
+    await open('/alertes'); await page.locator('#alert-form [name="name"]').fill('Once'); await page.locator('#alert-form [name="ticker"]').fill('AIR.PA'); await page.locator('#alert-form [type="submit"]').dblclick(); await page.waitForTimeout(600); await settled(page);
+    const rules = (await read('/api/v1/alerts/rules')).rules.filter((rule) => rule.name === 'Once'); assert.equal(rules.length, 1, `${rules.length} alerts`); await context.request.fetch(`${base}/api/v1/alerts/rules/${rules[0].id}`, { method: 'DELETE', headers: { 'X-Requested-With': 'aegis-spa' } });
+    console.log('ok - a double click on "Create" makes one alert');
+
+    // The direct access: by name, by the beginning of a code, and nothing that does not exist.
+    const goTo = async (words) => { await open('/methode'); await page.keyboard.press('Control+K'); await page.locator('.c-finder input').fill(words); await page.keyboard.press('Enter'); await page.waitForURL((url) => url.pathname !== '/methode', { timeout: 5000 }); await settled(page); return [new URL(page.url()).pathname, await page.locator('h1').first().innerText()]; };
+    for (const words of ['airbus', 'air', 'AIR.PA', 'Airbus SE']) { const [address, title] = await goTo(words); assert.equal(address, '/analyses/AIR.PA', words); assert.match(title, /Airbus/); } assert.match((await goTo('lvmh'))[0], /MC\.PA$/);
+    await open('/methode'); await page.keyboard.press('Control+K'); await page.locator('.c-finder input').fill('NOTHING.XX'); await page.waitForTimeout(200); assert.equal(await page.locator('.c-finder [data-href]').count(), 0); await page.keyboard.press('Escape'); console.log('ok - direct access: a company by its name or the beginning of its code, and only those that exist');
+
+    // A share of a few thousandths of a euro.
+    const small = (value) => (value === null ? null : Number((value / 20_000).toPrecision(3))); const shrink = (row) => ({ ...row, ...Object.fromEntries(['open', 'high', 'low', 'close', 'p10', 'p50', 'p90', 'reference_price'].filter((name) => name in row).map((name) => [name, small(row[name])])) });
+    await page.route('**/api/v1/companies/AIR.PA**', async (route) => { const answer = await route.fetch(); const data = await answer.json(); for (const list of ['quotes', 'forecasts', 'bars']) if (data[list]) data[list] = data[list].map(shrink); return route.fulfill({ response: answer, json: data }); });
+    await open('/analyses/AIR.PA'); await page.locator('[data-chart-canvas] canvas').first().waitFor(); const text = await page.locator('#app-main').innerText(); const close = (await read('/api/v1/companies/AIR.PA')).quotes[0].close; assert.ok(text.includes(`${small(close)} EUR`), `${small(close)}: ${text.slice(0, 200)}`); assert.doesNotMatch(text, /\b0\.0[01] EUR/); assert.match(await page.locator('[data-chart-legend]').innerText(), /C 0\.0\d{3}/);
+    await page.unroute('**/api/v1/companies/AIR.PA**'); console.log(`ok - a share of ${small(close)} euro is not shown as ${small(close).toFixed(2)}`);
+
+    // The files hold what the page shows, in the numbers of Excel in French.
+    const file = async (address, label, format) => { await open(address); const table = page.locator('table.c-table').first(); await table.waitFor(); const wait = page.waitForEvent('download'); await page.getByRole('button', { name: format }).first().click(); return { label, text: fs.readFileSync(await (await wait).path(), 'utf8') }; };
+    const decisions = await file('/decisions', 'decisions', /Excel/); assert.match(decisions.text, /;-?\d+,\d+/, 'a decimal comma'); assert.doesNotMatch(decisions.text, /;-?\d+\.\d+[;\r]/, decisions.text.slice(0, 300)); const overview = await file('/', 'overview', /CSV/); assert.doesNotMatch(overview.text, /[A-Z]{3}\d{4}-\d{2}-\d{2}/, 'the price and its date are apart'); console.log('ok - exports: a decimal comma for Excel, and one line for each thing in a cell');
+
+    // The language changes everywhere, and the header knows when the session has ended.
+    await open('/parametres'); const [notice, footer] = [page.locator('#degraded-banner-text'), page.locator('#footer-health')]; const before = [await notice.innerText(), await footer.innerText()]; await page.locator('[data-locale="fr-FR"]').click(); await page.waitForFunction(([a, b]) => document.getElementById('degraded-banner-text').innerText !== a && document.getElementById('footer-health').innerText !== b, before, { timeout: 5000 });
+    assert.match(await page.locator('#session-badge').innerText(), /Session/); await page.locator('[data-locale="en"]').click(); await page.waitForFunction((a) => document.getElementById('degraded-banner-text').innerText === a, before[0], { timeout: 5000 });
+    await open('/alertes'); const badge = page.locator('#session-badge'); const signedIn = await badge.innerText(); await context.request.post(`${base}/api/v1/auth/logout`, { headers: { 'X-Requested-With': 'aegis-spa' } }); await page.locator('#alerts-evaluate').click(); await page.waitForFunction((a) => document.getElementById('session-badge').textContent !== a, signedIn, { timeout: 5000 });
+    assert.deepEqual(errors, []); console.log('ok - the notice, the footer and the session follow the language and the end of the session');
+  } finally { await browser.close(); }
+})().catch((err) => { console.error(err); process.exit(1); });
