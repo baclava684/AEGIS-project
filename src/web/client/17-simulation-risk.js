@@ -88,7 +88,7 @@
       ${pf.protection.state !== 'active' ? `<div class="c-card" role="alert" style="border-color:var(--down);"><strong>${t(`risk.protection.${pf.protection.state}`)}</strong><span>${esc(storedSentence(pf.protection.reason || ''))}</span></div>` : ''}
       ${strip([
         { k: t('sim.equity'), v: `${val(pf.equity, 0)} ${cur}`, n: kindTag('simulated') },
-        { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: `${t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` })}${basket ? `<br>${t('sim.marketReturn', { change: signed(basket.change, 2, ' %') })}` : ''}` },
+        { k: t('sim.return'), v: `<span class="${signedClass(pf.return_pct)}">${signed(pf.return_pct, 2, ' %')}</span>`, n: `${t('sim.returnNote', { capital: `${fmt(pf.initial_cash, 0)} ${cur}` })}${basket ? `<br>${t('sim.marketReturn', { change: signed(basket.change, 2, '\u00a0%') })}` : ''}` },
         { k: t('sim.drawdown'), v: val(pf.drawdown_pct, 2, ' %') },
         { k: t('sim.cash'), v: `${val(pf.cash, 0)} ${cur}` },
         { k: t('sim.costs'), v: `${val(pf.costs.fees + pf.costs.taxes + pf.costs.slippage)} ${cur}`,

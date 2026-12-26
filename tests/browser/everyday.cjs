@@ -70,7 +70,7 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     const days = (from, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10)); let basketFrom = '2026-03-01';
     await page.route(/\/api\/v1\/paper$/, one((data) => { data.portfolio.curve = days('2026-03-02', 20).map((date, i) => ({ ...data.portfolio.curve[0], date, equity: 10_000 + i })); }));
     await page.route(/\/api\/v1\/regime$/, one((data) => { data.regime = { ...data.regime, index: days(basketFrom, 40).map((date, i) => [date, 200 + i]) }; }));
-    await open('/portefeuille'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /basket of reference: \+9\.45 %/); assert.match(shown, /Basket of reference, same start/);
+    await open('/portefeuille'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /basket of reference: \+9\.45\s%/); assert.match(shown, /Basket of reference, same start/);
     basketFrom = '2026-03-12'; await page.reload(); await page.waitForSelector('#app-main h1'); await page.waitForLoadState('networkidle'); assert.doesNotMatch(await page.locator('#app-main').innerText(), /basket of reference/i);
     await page.unroute(/\/api\/v1\/paper$/); await page.unroute(/\/api\/v1\/regime$/);
     console.log('ok - the portfolio is compared with the market over the same days');
@@ -87,6 +87,8 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
       await open(address); await page.waitForTimeout(100);
       cut.push(...await page.evaluate((where) => [...document.querySelectorAll('.c-table-wrap')].filter((x) => x.clientWidth > 0 && x.scrollWidth > x.clientWidth + 1).map((x) => `${where} ${x.getAttribute('aria-label')} +${x.scrollWidth - x.clientWidth}`), address));
     }
+    await page.setViewportSize({ width: 390, height: 800 }); await page.route(/\/api\/v1\/decisions(\?|$)/, one((data) => { for (const d of data.decisions) d.reasons = [{ code: 'evidence_negative', value: -0.49 }]; })); await open('/decisions'); await page.waitForTimeout(100);
+    cut.push(...await page.evaluate(() => [...document.querySelectorAll('.c-table-wrap')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => `phone +${x.scrollWidth - x.clientWidth}`))); await page.unroute(/\/api\/v1\/decisions(\?|$)/);
     assert.deepEqual(cut, []); await page.setViewportSize(usual);
     console.log('ok - no table is cut at 1280 pixels');
 

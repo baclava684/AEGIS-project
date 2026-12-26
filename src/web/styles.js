@@ -342,7 +342,7 @@ const RULES = `
       .c-table--cards thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
       .c-table--cards tbody tr { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px 14px; padding:12px 14px; border-bottom:1px solid var(--line-subtle); }
       .c-table--cards tbody tr:last-child { border-bottom:0; }
-      .c-table--cards tbody :is(th, td), .c-table--cards tbody td.is-num { display:block; min-width:0; padding:0; border:0; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+      .c-table--cards tbody :is(th, td), .c-table--cards tbody td.is-num { display:block; min-width:0 !important; padding:0; border:0; text-align:left; white-space:normal; overflow-wrap:anywhere; }
       .c-table--cards tbody [data-wide], .c-table--cards tbody [colspan] { grid-column:1 / -1; }
       .c-table--cards tbody [data-label]::before { content:attr(data-label); display:block; margin-bottom:1px; font-family:var(--font-ui); font-size:12px; font-weight:400; color:var(--text-low); }
       .c-table--cards tbody [data-label]:empty { display:none; }
