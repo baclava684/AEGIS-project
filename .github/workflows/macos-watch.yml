@@ -16,4 +16,5 @@ jobs:
         with:
           node-version: '22.16.0'
       - run: node trial.mjs
-      - run: for i in 1 2 3 4 5; do node --import ./tests/helpers/test-env.js --test --no-warnings --test-name-pattern "Surveillance : une note" tests/120-vault-settings-sync.test.js | grep -E "^ok|^not ok|error:"; done
+      - run: |
+          for i in 1 2 3 4 5; do node --import ./tests/helpers/test-env.js --test --no-warnings --test-name-pattern "Surveillance : une note" tests/120-vault-settings-sync.test.js | grep -E "^ok|^not ok|error:"; done
