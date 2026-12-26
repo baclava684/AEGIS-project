@@ -56,4 +56,7 @@ linux:
 mac:
   icon: build/icon.png
   category: public.app-category.finance
+  # Signed on this computer, without a certificate of Apple. Not signed at all, a downloaded copy is said to be "damaged" and cannot be opened by any means.
+  identity: '-'
+  hardenedRuntime: false
   target: [dmg]

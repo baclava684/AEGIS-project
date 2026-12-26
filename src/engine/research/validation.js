@@ -110,7 +110,7 @@ function labelRegime(sample, contextFeatures, thresholds) {
     if (/volatility/i.test(name)) labels.push(value > threshold ? 'volatilite_haute' : 'volatilite_basse');
     else if (/momentum|trend/i.test(name)) labels.push(value >= 0 ? 'tendance_positive' : 'tendance_negative');
   }
-  return labels.length ? labels.join('+') : 'unknown';
+  return labels.length === 2 ? labels.join('+') : 'unknown'; // one of the two is not known yet at that date
 }
 
 function summarize(records, horizon) {
@@ -281,7 +281,8 @@ export function evaluateFactorWalkForward({
     folds: foldResults,
     metrics: summarize(records, horizon),
     regime_metrics: aggregateRegimes(records, horizon),
-    stable_positive_folds: successfulFolds.length ? successfulFolds.filter((fold) => (fold.metrics.annualized_net_sharpe ?? -Infinity) > 0).length / successfulFolds.length : null,
+    // Of all the folds: one that could not be trained, for want of history, has proved nothing. Counted apart, a single good fold of four made a stable signal.
+    stable_positive_folds: foldResults.length ? successfulFolds.filter((fold) => (fold.metrics.annualized_net_sharpe ?? -Infinity) > 0).length / foldResults.length : null,
     fold_sharpe_dispersion: foldSharpes.length >= 2 ? sampleStandardDeviation(foldSharpes) : null,
     return_series: records.map((row) => row.net_return),
     return_dates: records.map((row) => row.date),
@@ -363,6 +364,7 @@ export function evaluateLockedOutOfSample({
     };
   }
   const metrics = summarize(baseRecords, horizon);
+  const meanPosition = numericMean(positions.map((row) => row.position));
   return {
     status: 'evaluated',
     date_start: positions[0]?.date ?? null,
@@ -377,6 +379,8 @@ export function evaluateLockedOutOfSample({
       buy_and_hold: summarize(benchmarkRecords, horizon),
     },
     return_series: baseRecords.map((row) => row.net_return),
+    // What the moments chosen add to holding the stock all along in the same mean proportion: a stock that rises by itself makes any signal that mostly buys look good.
+    timing_series: baseRecords.map((row) => row.net_return - meanPosition * row.forward_return),
     return_dates: baseRecords.map((row) => row.date),
     raw_records: baseRecords,
   };
