@@ -40,9 +40,15 @@ test('Equal shares of risk: always reached, also when stocks have nothing in com
   assert.equal(equalRiskContributionWeights({ tickers: [], matrix: [] }).method, 'empty');
 });
 
-test('Limits by stock and by sector: respected whenever it is possible, and said when they are raised', () => {
+/** The smallest cap by sector, not below `asked`, that leaves room for everything: looked for by halves, with no formula. */
+function roomiest(counts, positionCap, asked) {
+  const room = (cap) => counts.reduce((sum, count) => sum + Math.min(cap, count * positionCap), 0); if (room(asked) >= 1 - 1e-12) return asked;
+  let [low, high] = [asked, 1]; for (let i = 0; i < 60; i += 1) { const middle = (low + high) / 2; if (room(middle) >= 1 - 1e-12) high = middle; else low = middle; } return high;
+}
+
+test('Limits by stock and by sector: always respected, the one by sector raised as little as possible when both cannot be, and said', () => {
   const next = mulberry32(9);
-  let possible = 0;
+  let raised = 0;
   for (let k = 0; k < 120; k += 1) {
     const { tickers, returnsByTicker } = named(Array.from({ length: 4 + (k % 11) }, () => Array.from({ length: 30 }, () => (next() - 0.5) * 0.04)));
     const sectors = Object.fromEntries(tickers.map((ticker) => [ticker, `S${Math.floor(next() * 4)}`]));
@@ -50,12 +56,11 @@ test('Limits by stock and by sector: respected whenever it is possible, and said
     const { weights, diagnostics: d } = constrainedScoreTiltedHrp({ returnsByTicker, tickers, sectors, scores: Object.fromEntries(tickers.map((ticker) => [ticker, next() * 100])), positionCap, sectorCap });
     assert.equal(Math.round(weights.reduce((sum, weight) => sum + weight, 0) * 1000), 1000);
     const members = groupExposures(tickers.map(() => 1), tickers, sectors);
-    assert.deepEqual([d.position_cap, d.sector_cap], [positionCap, sectorCap].map((cap, i) => Number(Math.max(cap, 1 / [tickers.length, members.length][i]).toFixed(4))));
-    if (members.reduce((room, { weight: count }) => room + Math.min(d.sector_cap, count * d.position_cap), 0) < 1.001) continue;
-    possible += 1;
+    const byStock = Math.max(positionCap, 1 / tickers.length); const bySector = roomiest(members.map(({ weight }) => weight), byStock, sectorCap); if (bySector > Math.max(sectorCap, 1 / members.length) + 1e-6) raised += 1;
+    close([d.position_cap, d.sector_cap], [byStock, bySector], 1e-4);
     assert.ok(Math.max(...weights) <= d.position_cap + 0.0011 && groupExposures(weights, tickers, sectors)[0].weight <= d.sector_cap + 0.0021, JSON.stringify({ weights, d }));
   }
-  assert.ok(possible > 60, `${possible} portfolios`);
+  assert.ok(raised > 10, `${raised} portfolios whose two limits could not be respected together`);
 });
 
 test('Small calculations of the allocation, worked out by hand', () => {

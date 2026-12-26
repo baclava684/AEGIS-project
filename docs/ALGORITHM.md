@@ -157,7 +157,12 @@ mu = [ tanh(1.6 × score) × 0.11 × (h/90)^0.72
    projections** onto the intersection (simplex ∩ individual bounds ∩ sector
    caps). The final residuals are measured and exposed in
    `constraint_residuals`; a single sequential pass could previously leave a
-   sector at 57% for a 55% target.
+   sector at 57% for a 55% target. When the two caps leave no room for the whole
+   portfolio (one stock alone in its sector and three in another, 25% each and
+   45% per sector, hold 70%), the cap per position comes first and the cap per
+   sector is raised to the smallest feasible value, which the report states.
+   Until 26 December 2026 the rest went to the lone stock: 50% of a "low risk"
+   portfolio, under a report that announced 25%.
 6. **Diagnostics**: HRP order, HRP weights, effective number of bets, HHI, risk
    contributions, sector exposures, estimated portfolio volatility and
    comparison with the target (without invented leverage), **diversification

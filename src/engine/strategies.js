@@ -430,7 +430,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
     run.methodology.limitations.push(`Requested position cap ${(positionCap * 100).toFixed(2)}% infeasible with ${selectedTickers.length} positions: raised to ${(portfolio.diagnostics.position_cap * 100).toFixed(2)}% (1 / number of positions).`);
   }
   if (sectorCapRaised) {
-    run.methodology.limitations.push(`Requested sector cap ${(sectorCap * 100).toFixed(2)}% infeasible with ${new Set(Object.values(sectorByTicker)).size} distinct sectors: raised to ${(portfolio.diagnostics.sector_cap * 100).toFixed(2)}%.`);
+    run.methodology.limitations.push(`Requested sector cap ${(sectorCap * 100).toFixed(2)}% infeasible with ${new Set(Object.values(sectorByTicker)).size} distinct sectors and at most ${(portfolio.diagnostics.position_cap * 100).toFixed(2)}% per position: raised to ${(portfolio.diagnostics.sector_cap * 100).toFixed(2)}%.`);
   }
   run.methodology.risk_constraints = {
     requested: { risk_level, max_drawdown_pct: maxDrawdownTarget, target_volatility_pct: targetVolatility, position_cap_pct: Number((positionCap * 100).toFixed(2)), sector_cap_pct: Number((sectorCap * 100).toFixed(2)) },
