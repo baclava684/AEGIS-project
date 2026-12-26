@@ -81,6 +81,12 @@ function endsAfter(dataset, horizon, cutoff) {
   return (index) => { const end = dataset.rows[index].labels?.[`h${horizon}`]?.end_date; return Boolean(cutoff && end && end >= cutoff); };
 }
 
+/** Rows of a test, day by day, without those that read beyond. On the last days, only the stocks that stop soon do not: they must not be left alone, and the day goes. */
+function rowsBefore(testDays, readsBeyond) {
+  const kept = testDays.flatMap((rows) => { const left = rows.filter((index) => !readsBeyond(index)); return left.length * 2 > rows.length ? left : []; });
+  return { kept, purged: testDays.reduce((sum, rows) => sum + rows.length, 0) - kept.length };
+}
+
 /**
  * Walk-forward de panel : chaque pli teste un bloc de dates postérieur à son
  * entraînement. Les lignes dont l'étiquette finit dans le test sont purgées ;
@@ -126,13 +132,7 @@ export function panelWalkForwardSplits(dataset, {
       : (fold === folds - 1 ? dates.length : Math.min(dates.length, (fold + 2) * block));
     if (testStartIndex >= testEndIndex) continue;
     const testDates = (testStartDate ? testPool : dates).slice(testStartIndex, testEndIndex);
-    const test = [];
-    let candidates = 0;
-    for (const date of testDates) {
-      const rows = rowsByDate.get(date) || []; candidates += rows.length; const kept = rows.filter((index) => !readsBeyond(index));
-      // On the last days, only the stocks that stop soon have no return beyond: they must not be left alone.
-      if (kept.length * 2 > rows.length) test.push(...kept);
-    }
+    const { kept: test, purged: testPurged } = rowsBefore(testDates.map((date) => rowsByDate.get(date) || []), readsBeyond);
     const testStartGlobal = dateToIndex.get(testDates[0]);
     const gapStart = Math.max(0, testStartGlobal - Math.max(0, embargo));
     const train = [];
@@ -163,7 +163,7 @@ export function panelWalkForwardSplits(dataset, {
       test_start: testDates[0],
       test_end: testDates.at(-1),
       purged,
-      test_purged: candidates - test.length,
+      test_purged: testPurged,
       embargoed,
       horizon,
       embargo,
