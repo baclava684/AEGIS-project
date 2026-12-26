@@ -80,6 +80,7 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     assert.equal(init.result.serverInfo.name, 'aegis-mcp');
     assert.ok(typeof init.result.protocolVersion === 'string' && init.result.protocolVersion.length > 0);
     assert.deepEqual(init.result.capabilities, { tools: {} });
+    assert.match(init.result.instructions, /No real order is possible/);
     assert.equal(list.id, 2);
     assert.equal(list.result.tools.length, 27);
     const tools = list.result.tools;
@@ -156,6 +157,8 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     assert.equal(badHorizon.error.data.code, 'MCP_INVALID_ARGUMENTS');
     assert.equal(missingAutoBody.error.code, -32602);
     assert.equal(missingAutoBody.error.data.code, 'MCP_INVALID_ARGUMENTS');
+    // "Are you still there?": a client can stop a server that does not answer.
+    const before = messages.length; send({ jsonrpc: '2.0', id: 'ping-1', method: 'ping' }); await waitFor(before + 1); assert.deepEqual(byId('ping-1'), { jsonrpc: '2.0', id: 'ping-1', result: {} });
   } finally {
     await stop(child);
     fs.rmSync(tmp, { recursive: true, force: true });
