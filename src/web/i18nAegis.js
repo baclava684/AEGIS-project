@@ -159,7 +159,6 @@ const ROWS = [
   ['ai.state.misconfigured', 'Réglage refusé', 'Setting refused'],
   ['ai.state.failing', 'En pause après des échecs', 'Paused after failures'],
   ['source.primary', 'Source principale', 'Primary source'],
-  ['source.local', 'Base locale', 'Local database'],
   ['cc.sourcesOk', 'Toutes disponibles', 'All available'],
   ['sim.byUser', 'Annulé à votre demande', 'Cancelled at your request'],
   ['desktop.title', 'Application de bureau', 'Desktop application'],
@@ -313,7 +312,6 @@ const ROWS = [
   ['lab.signal.rsi', 'RSI sur {n} séances', 'RSI over {n} sessions'],
   ['lab.signal.volatility_ratio_5_20', 'Volatilité de 5 séances contre celle de 20', 'Volatility of 5 sessions against that of 20'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
-  ['nav.system', 'Système', 'System'],
   ['nav.landing', 'Présentation', 'Overview page'],
 
   // Nature de la donnée
@@ -326,7 +324,6 @@ const ROWS = [
 
   // Communs
   ['cc.asOf', 'au {date}', 'as of {date}'],
-  ['cc.never', 'Jamais calculé', 'Never computed'],
   ['cc.see', 'Ouvrir', 'Open'],
   ['cc.yes', 'Oui', 'Yes'],
   ['cc.no', 'Non', 'No'],
@@ -426,7 +423,6 @@ const ROWS = [
   ['market.kicker', 'Marché {date}', 'Market {date}'],
   ['market.title', 'Conditions de marché', 'Market conditions'],
   ['market.measures', 'Mesures utilisées', 'Measures used'],
-  ['market.votes', 'Votes', 'Votes'],
   ['market.vote.trend', 'Tendance', 'Trend'],
   ['market.vote.return_63', 'Rendement 63 séances', '63-session return'],
   ['market.vote.breadth', 'Largeur', 'Breadth'],
@@ -460,14 +456,12 @@ const ROWS = [
   ['market.period', 'Période', 'Period'],
   ['market.news', 'Actualités récentes', 'Recent news'],
   ['market.newsEmpty', 'Aucune actualité réelle en base.', 'No real news stored.'],
-  ['market.history', 'Régimes enregistrés', 'Recorded regimes'],
   ['market.historyNote', '{n} calcul(s) enregistré(s). L’historique se construit à chaque séance, il n’est pas reconstitué.', '{n} recorded run(s). History builds up each session, it is not reconstructed.'],
 
   // Décisions
   ['decisions.kicker', 'Aide à la décision {date}', 'Decision support {date}'],
   ['decisions.title', 'Centre de décision', 'Decision center'],
   ['decisions.refresh', 'Recalculer', 'Recompute'],
-  ['decisions.refreshing', 'Calcul en cours', 'Computing'],
   ['decisions.refreshed', 'Calcul terminé : {n} titre(s).', 'Done: {n} security(ies).'],
   ['decisions.empty', 'Aucune décision enregistrée', 'No decision recorded'],
   ['decisions.emptyHint', 'Le calcul se lance chaque soir de séance. Une session autorisée peut aussi le lancer maintenant.', 'Decisions run every trading evening. An authorised session can also run them now.'],
@@ -527,7 +521,6 @@ const ROWS = [
   ['decision.scenario.adverse', 'Défavorable (P10)', 'Adverse (P10)'],
   ['decision.scenario.central', 'Central (P50)', 'Central (P50)'],
   ['decision.scenario.favourable', 'Favorable (P90)', 'Favourable (P90)'],
-  ['decision.gross', 'Brut', 'Gross'],
   ['decision.net', 'Net de frais', 'Net of costs'],
   ['decision.price', 'Prix', 'Price'],
   ['decision.uncertaintyParts', 'D’où vient l’incertitude', 'Where uncertainty comes from'],
@@ -547,7 +540,6 @@ const ROWS = [
   ['decision.riskOk', 'Aucune limite atteinte pour un ordre type.', 'No limit reached for a standard order.'],
   ['decision.riskNone', 'Non évalué : aucun portefeuille simulé n’était ouvert lors de ce calcul.', 'Not evaluated: no simulated portfolio was open when this was computed.'],
   ['decision.history', 'Évolution des conclusions', 'Conclusion history'],
-  ['decision.trace', 'Trace', 'Trace'],
   ['decision.traceNote', 'Moteur {engine}. Empreinte des données d’entrée : {hash}', 'Engine {engine}. Input data fingerprint: {hash}'],
   ['decision.simulate', 'Préparer un ordre simulé', 'Prepare a simulated order'],
   ['module.technical', 'Analyse technique', 'Technical analysis'],
@@ -726,7 +718,6 @@ const ROWS = [
   ['risk.protectionNote', 'Suspendre ou arrêter est ouvert à toute session d’analyse. Reprendre demande un droit d’administration.', 'Any analysis session can suspend or stop. Resuming needs an administration permission.'],
   ['risk.limits', 'Utilisation des limites', 'Limit usage'],
   ['risk.limitsEmpty', 'Les limites se mesurent sur un portefeuille simulé ouvert.', 'Limits are measured on an open simulated portfolio.'],
-  ['risk.usage', '{pct} % de la limite', '{pct} % of limit'],
   ['risk.exposure', 'Exposition par secteur', 'Exposure by sector'],
   ['risk.unknownSector', 'Secteur inconnu', 'Unknown sector'],
   ['risk.var', 'Perte à 1 jour (VaR 95 %)', '1-day loss (95 % VaR)'],
