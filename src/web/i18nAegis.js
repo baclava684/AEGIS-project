@@ -260,7 +260,7 @@ const ROWS = [
   ['lab.reason.sharpe_may_be_luck', 'Sharpe explicable par le nombre d’essais', 'Sharpe explained by the number of tries'],
   ['lab.reason.unstable', 'Gagnant sur moins de trois quarts de la mise au point', 'Wins in less than three quarters of the development'],
   ['lab.reason.overfitting', 'Risque de surajustement trop élevé', 'Risk of overfitting too high'],
-  ['lab.reason.overfitting_unknown', 'Risque de surajustement non mesurable : essayez au moins 10 signaux', 'Risk of overfitting not measurable: try at least 10 signals'],
+  ['lab.reason.overfitting_unknown', 'Risque de surajustement non mesurable : trop peu de signaux, ou historique trop court', 'Risk of overfitting not measurable: too few signals, or too short a history'],
   ['lab.reason.no_better_than_holding', 'Ne fait pas mieux que garder le titre', 'No better than holding the stock'],
   ['lab.reason.not_better_than_momentum', 'Ne fait pas mieux que suivre la tendance', 'No better than following the trend'],
   ['lab.reference.buyAndHold', 'Acheter et garder', 'Buy and hold'],
