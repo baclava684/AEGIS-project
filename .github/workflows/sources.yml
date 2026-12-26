@@ -6,6 +6,13 @@ on:
   schedule:
     - cron: '41 4 * * 3' # every Wednesday
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Collectors whose name contains this text (all by default)'
+        default: ''
+      reports:
+        description: 'Accounts to read: "TICKER LEI, TICKER LEI" (two companies by default)'
+        default: ''
 
 permissions:
   contents: read
@@ -27,4 +34,7 @@ jobs:
           node-version: '22.16.0'
       # No package to install: AEGIS has no runtime dependency.
       - name: Call each source once
-        run: node scripts/check-sources.js
+        env:
+          ONLY: ${{ inputs.only }}
+          AEGIS_CHECK_REPORTS: ${{ inputs.reports }}
+        run: node scripts/check-sources.js --only "$ONLY"

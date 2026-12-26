@@ -22,7 +22,8 @@ const indexUrl = (lei) => {
  * the beginning of the list do not use up the downloads of every day.
  */
 export async function fetchFollowedEsef({ db, fetchImpl, timeoutMs, pause = () => new Promise((resolve) => { setTimeout(resolve, 3_000); }) }) {
-  const leis = new Map(db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' ORDER BY ticker").all().map((c) => [c.ticker, c.lei]));
+  // A stock whose reports come from the official French archive (`frenchReports.js`) is not asked for here: they are the same documents.
+  const leis = new Map(db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND lei IS NOT NULL AND lei <> '' AND ticker NOT IN (SELECT ticker FROM earnings WHERE source LIKE 'live:esef:%:DILA-%') ORDER BY ticker").all().map((c) => [c.ticker, c.lei]));
   const known = new Set(db.prepare("SELECT source FROM earnings WHERE source LIKE 'live:esef:%'").all().map((r) => r.source.split(':').slice(3).join(':')));
   const tickers = startingAt([...leis.keys()], readIngestionCheckpoint(db, SOURCE)?.nextTicker ?? null);
   const result = { rows: [], failed: [], skipped: 0, downloads: 0, postponed: 0 };
