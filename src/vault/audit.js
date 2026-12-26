@@ -4,23 +4,11 @@
  * N'utilise que `storage.list()` et `storage.read()` : aucun verrou, aucun index, aucune
  * écriture, même en mode REST. Le rapport est purement informatif.
  */
+import { isAttachment, linkedNotes, NoteTargets } from './noteLinks.js';
 import { parseFrontmatter } from './vaultClient.js';
 import { HOME_NOTE, NAV_FOLDER, STANDARD_FRONTMATTER_KEYS, TEMPLATES_FOLDER, noteBasename } from './organisation.js';
 
 const LIST_LIMIT = 200;
-
-function linkTargets(meta, body) {
-  const refs = Array.isArray(meta?.links) ? meta.links.map(String) : [];
-  // Les exemples dans un bloc ou un segment de code ne sont pas des liens.
-  const markdown = body.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
-  for (const match of markdown.matchAll(/\[\[([^[\]]+)\]\]/g)) refs.push(match[1]);
-  const out = new Set();
-  for (const ref of refs) {
-    const target = String(ref || '').split('|')[0].split('#')[0].split('^')[0].trim().replace(/\.md$/i, '');
-    if (target) out.add(target);
-  }
-  return [...out];
-}
 
 function isEmptyBody(body) {
   const rest = body
@@ -70,19 +58,8 @@ export async function auditVault(storage) {
     });
   }
 
-  // Cibles résolubles : chemin sans extension, nom de fichier, alias déclarés.
-  const targets = new Map();
-  const addTarget = (name, rel) => {
-    const key = String(name).trim();
-    if (!key) return;
-    if (!targets.has(key)) targets.set(key, new Set());
-    targets.get(key).add(rel);
-  };
-  for (const doc of docs) {
-    addTarget(doc.rel.slice(0, -3), doc.rel);
-    addTarget(noteBasename(doc.rel), doc.rel);
-    if (Array.isArray(doc.meta?.aliases)) for (const alias of doc.meta.aliases) addTarget(alias, doc.rel);
-  }
+  const targets = new NoteTargets();
+  for (const doc of docs) targets.addNote(doc.rel, doc.meta?.aliases);
 
   const brokenLinks = [];
   const inbound = new Map();
@@ -94,9 +71,9 @@ export async function auditVault(storage) {
 
   for (const doc of docs) {
     if (doc.template) continue; // placeholders `{{title}}` : ni identifiant réel ni contenu attendu
-    for (const target of linkTargets(doc.meta, doc.body)) {
-      const resolved = targets.get(target);
-      if (!resolved) { brokenLinks.push({ from: doc.rel, target }); continue; }
+    for (const target of linkedNotes(doc.meta?.links, doc.body)) {
+      const resolved = targets.find(target, doc.rel);
+      if (!resolved) { if (!isAttachment(target)) brokenLinks.push({ from: doc.rel, target }); continue; }
       for (const rel of resolved) if (rel !== doc.rel) inbound.set(rel, (inbound.get(rel) || 0) + 1);
     }
     if (!doc.meta || !doc.meta.id) missingFrontmatter.push(doc.rel);

@@ -6,6 +6,7 @@ import { FsVaultStorage, RestVaultStorage, isAbandonedLock, isLockFromHere, newL
 import { escapeVaultStructuralMarkers } from './structural.js';
 import { linkNames, sortNotes } from './companyContext.js';
 import { MANAGED_PROPERTIES, autoMarkers, composeManagedNote, conflictNote, extractBlock, isUnchanged, noteLists, noteMeta, sha256, slugify, splitManagedNote } from './managedNote.js';
+import { isAttachment, linkedNotes, NoteTargets } from './noteLinks.js';
 import { AI_NOTE_TYPE } from './noteNames.js';
 import { COMPANY_INDEX_ID, NOTE_SECTIONS, readVaultSource } from './dbNotes.js';
 import {
@@ -1284,21 +1285,14 @@ Space reserved for the user: never modified by the engine.
     const malformedHumanBlocks = [];
     const missingIndexEntries = [];
     const seenIds = new Map();
-    const targets = new Map();
-    const addTarget = (name, rel) => {
-      if (!targets.has(name)) targets.set(name, new Set());
-      targets.get(name).add(rel);
-    };
+    const targets = new NoteTargets();
     const documents = [];
 
     const listed = (await this.storage.list({ excludeDirs: ['14_Attachments', 'conflicts'] }))
       .filter((rel) => rel.endsWith('.md'));
     // Les modèles ne sont pas des notes indexées, mais restent des cibles de lien valides (carte « Modèles »).
     const templatePrefix = `${TEMPLATES_FOLDER}/`;
-    for (const rel of listed.filter((r) => r.startsWith(templatePrefix))) {
-      addTarget(path.posix.basename(rel, '.md'), rel);
-      addTarget(rel.slice(0, -3), rel);
-    }
+    for (const rel of listed.filter((r) => r.startsWith(templatePrefix))) targets.addNote(rel, null);
     const files = listed.filter((rel) => !rel.startsWith(templatePrefix));
     for (const rel of files) {
       if (this.batchExclusive) await this.#breathe();
@@ -1306,9 +1300,7 @@ Space reserved for the user: never modified by the engine.
       if (content === null) continue;
       const { meta, body } = parseFrontmatter(content);
       documents.push({ rel, content, meta, body });
-      addTarget(path.posix.basename(rel, '.md'), rel);
-      addTarget(rel.slice(0, -3), rel);
-      if (Array.isArray(meta?.aliases)) for (const alias of meta.aliases) addTarget(String(alias), rel);
+      targets.addNote(rel, meta?.aliases);
     }
 
     for (const { rel, content, meta, body } of documents) {
@@ -1329,14 +1321,10 @@ Space reserved for the user: never modified by the engine.
       const auto = autoMatch ? extractBlock(body, autoMatch[0], `<!-- AUTO:END:${autoMatch[1]} -->`) : null;
       if (meta.auto_hash && (auto === null || sha256(auto.trim()) !== meta.auto_hash) && !hashMismatches.includes(rel)) hashMismatches.push(rel);
 
-      const refs = Array.isArray(meta.links) ? [...meta.links] : [];
-      // Ne pas interpréter les exemples littéraux contenus dans un bloc de code comme des liens.
-      const markdown = body.replace(/```[\s\S]*?```/g, '');
-      for (const match of markdown.matchAll(/\[\[([^\[\]]+)\]\]/g)) refs.push(match[1]);
-      for (const ref of new Set(refs)) {
-        const target = String(ref || '').split('|')[0].split('#')[0].trim().replace(/\.md$/i, '');
-        if (target && !targets.has(target)) brokenLinks.push({ from: rel, target });
-        else if (target && targets.get(target).size > 1) ambiguousLinks.push({ from: rel, target, files: [...targets.get(target)] });
+      for (const target of linkedNotes(meta.links, body)) {
+        const found = targets.find(target, rel);
+        if (!found) { if (!isAttachment(target)) brokenLinks.push({ from: rel, target }); }
+        else if (found.size > 1) ambiguousLinks.push({ from: rel, target, files: [...found] });
       }
     }
 

@@ -8,6 +8,8 @@
  * - Ignorés : `.obsidian/`, `.git/`, `.trash/`, tout segment caché, le verrou, l'index, les fichiers temporaires
  *   d'écriture atomique et tout ce qui n'est pas une note `.md`.
  * - Les écritures du moteur lui-même sont filtrées en aval par `refreshFromExternalChanges()` (empreinte de l'index).
+ * - A folder that is renamed, moved or thrown away gives one event, with its own name and nothing of its notes: everything is read again.
+ * - The notes folder itself may leave and come back (a drive, a synchronized folder put back): the system then says nothing more, so its identity is looked at from time to time.
  * - Aucune écriture de note : le rappel ne fait que reconstruire l'index (les blocs HUMAN restent intacts).
  */
 import fs from 'node:fs';
@@ -28,18 +30,32 @@ export function watchedRelPath(filename) {
   return rel;
 }
 
+/** Path below the notes folder, when it may be the one of a folder; `null` for a hidden one, or a file of AEGIS. */
+function possibleFolder(filename) {
+  const parts = String(filename).split(path.sep).join('/').replace(/^\/+/, '').split('/');
+  return parts.some((part) => part.startsWith('.')) || IGNORED_FILES.has(parts.at(-1)) || /\.md$|\.tmp/i.test(parts.at(-1)) ? null : parts.join('/');
+}
+
+/** Tells a folder from another one put in its place; `null` when there is none. */
+function identityOf(folder) {
+  try { const { dev, ino } = fs.statSync(folder, { bigint: true }); return `${dev}:${ino}`; } catch { return null; }
+}
+
 export class VaultWatcher {
   /**
    * @param {{ rootPath: string, onChange: (paths: string[]) => Promise<unknown>, debounceMs?: number,
-   *   maxWaitMs?: number, logger?: any, watchImpl?: typeof fs.watch }} opts
+   *   maxWaitMs?: number, folderCheckMs?: number, logger?: any, watchImpl?: typeof fs.watch }} opts
    */
-  constructor({ rootPath, onChange, debounceMs = 2000, maxWaitMs = 15_000, logger = null, watchImpl = fs.watch }) {
+  constructor({ rootPath, onChange, debounceMs = 2000, maxWaitMs = 15_000, folderCheckMs = 15_000, logger = null, watchImpl = fs.watch }) {
     this.rootPath = path.resolve(rootPath);
     this.onChange = onChange;
     this.debounceMs = Math.max(10, debounceMs);
     this.maxWaitMs = Math.max(this.debounceMs, maxWaitMs);
     this.logger = logger;
     this.watchImpl = watchImpl;
+    this.folderCheckMs = folderCheckMs;
+    this.folderTimer = null;
+    this.folder = null;
     this.handle = null;
     this.timer = null;
     this.firstPendingAt = null;
@@ -57,8 +73,10 @@ export class VaultWatcher {
 
   start() {
     if (this.handle) return this.status();
+    if (!this.folderTimer) { this.folderTimer = setInterval(() => this.checkFolder(), this.folderCheckMs); this.folderTimer.unref?.(); }
+    this.folder = identityOf(this.rootPath);
     try {
-      this.handle = this.watchImpl(this.rootPath, { recursive: true, persistent: false }, (_event, filename) => this.#onEvent(filename));
+      this.handle = this.watchImpl(this.rootPath, { recursive: true, persistent: false }, (event, filename) => this.#onEvent(event, filename));
       this.handle.on?.('error', (err) => this.#fail(err));
       this.state = 'watching';
       this.lastError = null;
@@ -66,6 +84,23 @@ export class VaultWatcher {
       this.#fail(err);
     }
     return this.status();
+  }
+
+  /** The notes folder left, came back, or was replaced: watched again, and read in full since nothing was said in the meantime. */
+  checkFolder() {
+    const now = identityOf(this.rootPath);
+    if (this.state === 'stopped' || now === this.folder) return;
+    this.#closeHandle();
+    this.folder = now;
+    if (now === null) {
+      this.state = 'error';
+      this.lastError = 'The notes folder is not there: watching starts again when it is back.';
+      this.logger?.warn?.('Vault folder missing: watching stopped until it is back', { job: 'vault_watch', errorClass: 'transient' });
+      return;
+    }
+    if (this.start().state !== 'watching') return;
+    this.fullScan = true;
+    this.#schedule();
   }
 
   #fail(err) {
@@ -77,8 +112,13 @@ export class VaultWatcher {
     this.#closeHandle();
   }
 
-  #onEvent(filename) {
-    const rel = watchedRelPath(filename);
+  #onEvent(event, filename) {
+    let rel = watchedRelPath(filename);
+    // Only `rename`: on Windows, a folder also says `change` each time one of its files is written.
+    if (rel === null && event === 'rename') {
+      const folder = possibleFolder(filename); if (folder === null) return;
+      const found = fs.statSync(path.join(this.rootPath, folder), { throwIfNoEntry: false }); if (!found || found.isDirectory()) rel = '';
+    }
     if (rel === null) return;
     this.events += 1;
     this.lastEventAt = new Date().toISOString();
@@ -129,6 +169,8 @@ export class VaultWatcher {
         return null;
       } finally {
         this.flushing = null;
+        // What was saved in the meantime: its timer found this refresh still going on, and did nothing.
+        if (this.pending.size || this.fullScan) this.#schedule();
       }
     })();
     return this.flushing;
@@ -142,6 +184,8 @@ export class VaultWatcher {
   /** Arrêt propre (arrêt serveur, reconfiguration, tests) : attend un rafraîchissement en cours. */
   async close() {
     this.state = 'stopped';
+    clearInterval(this.folderTimer);
+    this.folderTimer = null;
     clearTimeout(this.timer);
     this.timer = null;
     this.pending.clear();
