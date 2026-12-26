@@ -81,7 +81,7 @@ test('contrainte de drawdown : une cible plus serrée réduit le plafond de posi
   const db = createDatabase();
   setupPool(db);
   const caps = [];
-  for (const maxDrawdown of [5, 10, 15, 25, 35]) {
+  for (const maxDrawdown of [5, 10, 14, 15, 25, 35]) {
     const strategy = await proposeStrategy(db, null, { risk_level: 'moderee', max_drawdown_pct: maxDrawdown, yield_ratio: 40 });
     const constraints = strategy.run.methodology.risk_constraints;
     assert.equal(constraints.requested.max_drawdown_pct, maxDrawdown);
