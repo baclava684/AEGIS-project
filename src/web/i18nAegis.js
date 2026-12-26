@@ -662,6 +662,7 @@ const ROWS = [
   ['risk.weight', 'Poids actuel', 'Current weight'],
   ['risk.calmWeight', 'Poids le plus calme', 'Calmest weight'],
   ['risk.sharesNote', 'À exposition égale, les poids les plus calmes ramèneraient la volatilité estimée de {now} à {calm}. Attendez-vous à moins : dans nos tests, avec 20 titres, 18 % de baisse estimée ont donné 12 % de baisse réelle. Le rendement par unité de risque n’est pas meilleur que celui de la référence. C’est un repère, pas un conseil d’achat.', 'At equal exposure, the calmest weights would bring estimated volatility from {now} to {calm}. Expect less: in our tests with 20 stocks, an estimated reduction of 18% gave a real one of 12%. Return per unit of risk is no better than the benchmark. It is a guide, not buying advice.'],
+  ['risk.uncovered', 'Non comptés dans la perte, la volatilité et les parts de risque : {list}. Ces titres n’ont plus de cours depuis plus de dix séances, ou en ont moins de cent.', 'Not counted in the loss, the volatility and the shares of risk: {list}. These securities have had no price for more than ten sessions, or have fewer than a hundred.'],
   ['risk.sharesPartial', 'Titres sans historique suffisant exclus.', 'Securities without enough history are excluded.'],
   ['risk.worstGap', 'Pire écart d’ouverture', 'Worst opening gap'],
   ['risk.liquidate', 'Jours pour vendre', 'Days to sell'],
