@@ -232,7 +232,7 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     assert.ok(ui.root.innerHTML.includes('Brier moyen'));
     await ui.navigate('/recommandations', 'Recommandations datées');
     await ui.navigate('/strategies', 'Stratégies d’investissement');
-    assert.ok(ui.root.innerHTML.includes('Générer &amp; persister'));
+    assert.ok(ui.root.innerHTML.includes('Créer et écrire dans les notes'));
     await ui.navigate('/calendrier', 'Calendrier boursier enrichi');
     assert.ok(ui.root.innerHTML.includes('Publications de résultats'));
     await ui.navigate('/insider', 'Transactions d’initiés');
