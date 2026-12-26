@@ -11,9 +11,10 @@
  */
 
 import { directionalMetrics, regressionMetrics } from './models.js';
-import { deflatedSharpeRatio, neweyWestTest, probabilisticSharpeRatio, sharpeRatio } from './statistics.js';
+import { deflatedSharpeRatio, neweyWestTest, overlappingMeanTest, probabilisticSharpeRatio, sharpeRatio } from './statistics.js';
 import { mean } from '../statistics.js';
 import { spearman, standardDeviationDdof } from './canonical.js';
+import { extremes } from './ties.js';
 
 /** Sépare les dates de développement du holdout final (dernières dates). */
 export function assignFinalHoldout(dataset, { fraction = 0.2, startDate = null, minDates = 20 } = {}) {
@@ -75,10 +76,22 @@ export function assignValidationWindow(dataset, { fraction = 0.2, startDate = nu
   };
 }
 
+/** Tells the rows whose return, `horizon` days ahead, ends on the first day of the reserved window or later. End dates are days of the data set. */
+function endsAfter(dataset, horizon, cutoff) {
+  return (index) => { const end = dataset.rows[index].labels?.[`h${horizon}`]?.end_date; return Boolean(cutoff && end && end >= cutoff); };
+}
+
+/** Rows of a test, day by day, without those that read beyond. On the last days, only the stocks that stop soon do not: they must not be left alone, and the day goes. */
+function rowsBefore(testDays, readsBeyond) {
+  const kept = testDays.flatMap((rows) => { const left = rows.filter((index) => !readsBeyond(index)); return left.length * 2 > rows.length ? left : []; });
+  return { kept, purged: testDays.reduce((sum, rows) => sum + rows.length, 0) - kept.length };
+}
+
 /**
  * Walk-forward de panel : chaque pli teste un bloc de dates postérieur à son
  * entraînement. Les lignes dont l'étiquette finit dans le test sont purgées ;
- * un embargo additionnel peut retirer les dates juste avant le test.
+ * un embargo additionnel peut retirer les dates juste avant le test. The rows of the test whose return
+ * ends at `holdoutStart` or later are left out too: they would read the prices of a window said to be untouched.
  *
  * `testStartDate` restreint les blocs test à une fenêtre de validation
  * postérieure : l'entraînement peut utiliser tout le passé, mais aucun pli de
@@ -103,6 +116,7 @@ export function panelWalkForwardSplits(dataset, {
     : Math.floor(dates.length / (folds + 1));
   if (block < 2) throw new RangeError('Test blocks too small.');
   const dateToIndex = new Map(dataset.dates.map((date, index) => [date, index]));
+  const readsBeyond = endsAfter(dataset, horizon, cutoff);
   const rowsByDate = new Map();
   for (let index = 0; index < dataset.rows.length; index += 1) {
     const row = dataset.rows[index];
@@ -118,8 +132,7 @@ export function panelWalkForwardSplits(dataset, {
       : (fold === folds - 1 ? dates.length : Math.min(dates.length, (fold + 2) * block));
     if (testStartIndex >= testEndIndex) continue;
     const testDates = (testStartDate ? testPool : dates).slice(testStartIndex, testEndIndex);
-    const test = [];
-    for (const date of testDates) test.push(...(rowsByDate.get(date) || []));
+    const { kept: test, purged: testPurged } = rowsBefore(testDates.map((date) => rowsByDate.get(date) || []), readsBeyond);
     const testStartGlobal = dateToIndex.get(testDates[0]);
     const gapStart = Math.max(0, testStartGlobal - Math.max(0, embargo));
     const train = [];
@@ -150,6 +163,7 @@ export function panelWalkForwardSplits(dataset, {
       test_start: testDates[0],
       test_end: testDates.at(-1),
       purged,
+      test_purged: testPurged,
       embargoed,
       horizon,
       embargo,
@@ -182,12 +196,6 @@ export function assertSplitIntegrity(split, dataset, horizon = 1) {
   };
 }
 
-function quantileMembers(rows, fraction) {
-  if (!rows.length) return [];
-  const count = Math.max(1, Math.floor(rows.length * fraction));
-  return rows.slice(0, count);
-}
-
 /**
  * Métriques de prédictions hors échantillon appariées par date.
  * `predictions` : {date,date_index,symbol,actual,predicted,fold}.
@@ -208,6 +216,7 @@ export function evaluatePredictions(predictions, {
     byDate.get(row.date).push(row);
   }
   const icSeries = [];
+  const icByFold = new Map();
   const longReturns = [];
   const longShortReturns = [];
   const topTurnoverProxies = [];
@@ -215,14 +224,15 @@ export function evaluatePredictions(predictions, {
   for (const [date, rows] of [...byDate].sort(([left], [right]) => left.localeCompare(right))) {
     if (rows.length >= 4) {
       const ic = spearman(rows.map((row) => row.predicted), rows.map((row) => row.actual));
-      if (Number.isFinite(ic)) icSeries.push({ date, ic, n: rows.length });
+      if (Number.isFinite(ic)) {
+        icSeries.push({ date, ic, n: rows.length });
+        icByFold.set(rows[0].fold, [...(icByFold.get(rows[0].fold) ?? []), ic]);
+      }
     }
-    const ranked = rows.slice().sort((left, right) => right.predicted - left.predicted);
-    const top = quantileMembers(ranked, topFraction);
-    const bottom = quantileMembers(ranked.slice().reverse(), topFraction);
-    longReturns.push(mean(top.map((row) => row.actual)) ?? 0);
-    longShortReturns.push((mean(top.map((row) => row.actual)) ?? 0) - (mean(bottom.map((row) => row.actual)) ?? 0));
-    const topSet = new Set(top.map((row) => row.symbol));
+    const { best, worst, chosen } = extremes(rows, Math.max(1, Math.floor(rows.length * topFraction)), (row) => row.predicted, (row) => row.actual);
+    longReturns.push(best);
+    longShortReturns.push(best - worst);
+    const topSet = new Set(chosen.map((row) => row.symbol));
     if (previousTop.size) {
       const union = new Set([...previousTop, ...topSet]);
       let changed = 0;
@@ -232,7 +242,8 @@ export function evaluatePredictions(predictions, {
     previousTop = topSet;
   }
   const icValues = icSeries.map((item) => item.ic);
-  const icTest = neweyWestTest(icValues, { lag: Math.min(Math.max(0, horizon - 1), Math.max(0, Math.floor(icValues.length / 4))) });
+  // One figure a day, each looking `horizon` days ahead: neighbours share most of their days.
+  const icTest = horizon > 1 ? overlappingMeanTest(icValues, horizon) : neweyWestTest(icValues, { lag: 0 });
   const regression = regressionMetrics(valid.map((row) => row.actual), valid.map((row) => row.predicted));
   const direction = directionalMetrics(valid.map((row) => row.actual), valid.map((row) => row.predicted));
   const actualMean = mean(valid.map((row) => row.actual)) ?? 0;
@@ -249,11 +260,12 @@ export function evaluatePredictions(predictions, {
     n: rows.length,
     mean_actual: mean(rows.map((row) => row.actual)),
     mean_predicted: mean(rows.map((row) => row.predicted)),
-    rank_ic: rows.length >= 4 ? spearman(rows.map((row) => row.predicted), rows.map((row) => row.actual)) : null,
+    // Mean of the days, as for the whole: ranking all the days of a fold together measured mostly which days went up.
+    rank_ic: mean(icByFold.get(fold) ?? []) ?? null,
   }));
   const foldIcs = folds.map((fold) => fold.rank_ic).filter(Number.isFinite);
-  const psr = probabilisticSharpeRatio(longShortReturns);
-  const dsr = deflatedSharpeRatio(longShortReturns, { trialSharpes, trialCount: trialCount ?? trialSharpes.length });
+  const psr = probabilisticSharpeRatio(longShortReturns, { overlap: horizon });
+  const dsr = deflatedSharpeRatio(longShortReturns, { trialSharpes, trialCount: trialCount ?? trialSharpes.length, overlap: horizon });
   return {
     status: 'ok',
     n: valid.length,
@@ -265,7 +277,10 @@ export function evaluatePredictions(predictions, {
       ? icTest.mean / standardDeviationDdof(icValues, { ddof: 1 }) : null,
     ic_t_statistic: icTest.t_statistic,
     p_value: icTest.p_value,
-    hac_lag: icTest.lag,
+    ic_test: icTest.method ?? 'newey_west',
+    ic_degrees_of_freedom: icTest.degrees_of_freedom ?? null,
+    // Fewer than four independent returns: nothing can be told, and no candidate can pass.
+    window_too_short: horizon > 1 && !icTest.degrees_of_freedom,
     positive_ic_rate: icValues.length ? icValues.filter((value) => value > 0).length / icValues.length : null,
     regression,
     directional: direction,

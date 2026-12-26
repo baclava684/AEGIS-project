@@ -237,7 +237,7 @@ function renderReport({ options, provenance, result, config }) {
     lines.push('| Candidate | Decision | q-value | Rank IC | Sharpe | Checks |');
     lines.push('| --- | --- | --- | --- | --- | --- |');
     for (const item of validation.evaluations) {
-      lines.push(`| ${item.candidate.model?.type ?? '?'} | ${item.decision ?? '?'} | ${format(item.q_value)} | ${format(item.rank_ic)} | ${format(item.portfolio_sharpe)} | ${item.checks ? Object.entries(item.checks).map(([key, value]) => `${key}=${value ? 'oui' : 'non'}`).join(', ') : '—'} |`);
+      lines.push(`| ${item.candidate.model?.type ?? '?'} | ${item.decision ?? '?'}${item.window_too_short ? ' (window too short for this horizon: nothing can be told)' : ''} | ${format(item.q_value)} | ${format(item.rank_ic)} | ${format(item.portfolio_sharpe)} | ${item.checks ? Object.entries(item.checks).map(([key, value]) => `${key}=${value ? 'oui' : 'non'}`).join(', ') : '—'} |`);
     }
   }
   lines.push('');

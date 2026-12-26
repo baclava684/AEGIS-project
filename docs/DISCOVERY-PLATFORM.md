@@ -103,7 +103,8 @@ the naive implementations (max gap < 1e-9, no shift in `null`).
    labels whose real end (execution lag included) overlaps the test,
    configurable embargo. `assertSplitIntegrity` checks the absence of sharing,
    the absence of future data in the train and label overlap, for
-   research as for validation.
+   research as for validation. The rows of a test whose return ends in the window kept
+   for later are left out as well (up to 11 % of the validation at ten days, before 26/12/2026).
 4. **Selection on train only**: coverage, variance, HAC IC, FDR
    (BH), redundancy (rank correlation on the train).
 5. **Independent validation**: window never used by research,
@@ -114,13 +115,36 @@ the naive implementations (max gap < 1e-9, no shift in `null`).
    dispersion of the Sharpes of all research trials. A DSR computed with
    only the finalist would underestimate the expected maximum under the null hypothesis.
    BY FDR on the validation p-values; `minDsr` threshold distinct from `minPsr`.
+   The Sharpe ratios of the trials are brought back to one day before they are compared: horizons go from one to ten days.
+   **Returns that overlap**: with one return of ten days for each day, neighbours share nine days. The p-value of the IC, PSR and DSR then use the
+   variance of `overlappingVariance` (projection on the first cosines, Student: Lazarus, Lewis, Stock and Watson, 2018). On noise, 120 days and 16 stocks, tests that pass
+   at 10 %:
+
+   | Horizon | IC before | IC after | PSR ≥ 0.9 before | PSR ≥ 0.9 after | Reality check before | after |
+   |---|---|---|---|---|---|---|
+   | 1 day | 10.5 % | 10.5 % | 13.0 % | 13.0 % | 12.7 % | 12.7 % |
+   | 5 days | 15.5 % | 9.0 % | 21.8 % | 7.0 % | 18.0 % | 16.7 % |
+   | 10 days | 19.7 % | 11.3 % | 28.7 % | 8.7 % | 23.3 % | 16.3 % |
 7. **PBO**: probability of backtest overfitting by block recombination
    (4 partitions), interpreted as `risque_non_dominant` below 0.5.
 8. **White reality check**: block bootstrap on the best candidate
-   against the distribution of candidates.
+   against the distribution of candidates, with blocks at least twice as long as the returns. It stays a little too kind on short windows (table above): it is one check among
+   several, never alone.
 9. **Sealed holdout**: `HoldoutVault` reserves access in the database; a failure
    during evaluation still consumes the single access. A second call
    raises an error.
+
+### Portfolio of a candidate
+
+- **Days of the market**: those on which at least half of the stocks alive that day are quoted. The days shared by *all* the stocks were used before 26/12/2026: one stock that had stopped, or
+  arrived late, took them away, and every candidate was rejected without a word (527 stocks of Paris over ten years share no day at all).
+- A stock that is not quoted keeps its last price and its place; it is neither bought nor sold. A delisting is therefore neither a loss nor a gain.
+- Every row of a test gets a forecast, also when its result will never be known: a stock without one was sold some days before its last quote, as if its end were known. A stock held
+  and absent for a day keeps its last score.
+- `long_short` really sells short. Its sales were wiped out before, and only its purchases were measured.
+- Equal scores share the places. The constant forecast, the reference of the study, bought the first names of the alphabet before.
+- The reference "equal weight, buy and hold" is bought once. It was put back to equal weights every day before, without any cost.
+- A second run on the same research base takes up the validations already done, with the number of trials of the day.
 
 ## 6. Multi-objective search and resource management
 

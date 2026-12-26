@@ -102,7 +102,8 @@ export class SearchSpace {
         }
         result[name] = Math.min(specification.max, Math.max(specification.min, result[name]));
       } else if (specification.type === 'int') {
-        const delta = Math.max(1, Math.round(normalFromRandom(random) * scale * (specification.max - specification.min)));
+        const drawn = normalFromRandom(random) * scale * (specification.max - specification.min);
+        const delta = (drawn < 0 ? -1 : 1) * Math.max(1, Math.round(Math.abs(drawn))); // at least one step, in either direction
         result[name] = Math.min(specification.max, Math.max(specification.min, value + delta));
       } else if (specification.type === 'bool') {
         result[name] = !value;

@@ -12,11 +12,15 @@
  * marché. Les dividendes, impôts et changements de composition ne sont pas
  * modélisés et sont déclarés dans `methodology.limitations`.
  *
+ * A bar marked `stale` repeats the last known price of a stock that is not quoted that day: it counts
+ * in the value of the portfolio, and nothing is bought nor sold at it.
+ *
  * @module engine/discovery/backtest
  */
 
 import { RATIO_DEFINITION, annualizedSharpe, annualizedSortino, mean, periodicRate, quantileLerp } from '../statistics.js';
 import { clamp, standardDeviationDdof } from './canonical.js';
+import { sharedPlaces } from './ties.js';
 
 const TRADING_DAYS = 252;
 
@@ -81,6 +85,8 @@ export function constrainWeights(rawWeights, {
 /**
  * Convertit des scores en poids cibles alignés sur `dates`.
  * `scoresBySymbol` : Map/objet symbole → tableau de scores aligné sur dates.
+ * `isAbsent(symbol, index)`: not quoted that day. A stock held then keeps its last score: it was sold the
+ * day after and bought back, which cost 28 times more on a stock absent one day in ten.
  */
 export function scoresToTargetWeights(scoresBySymbol, dates, {
   mode = 'top_k',
@@ -91,40 +97,45 @@ export function scoresToTargetWeights(scoresBySymbol, dates, {
   grossLeverage = 1,
   positiveScoresOnly = false,
   rebalanceEvery = 1,
+  isAbsent = () => false,
 } = {}) {
   const scoreEntries = scoresBySymbol instanceof Map ? [...scoresBySymbol.entries()] : Object.entries(scoresBySymbol || {});
   const symbols = scoreEntries.map(([symbol]) => symbol).sort();
   const scoreMap = new Map(scoreEntries.map(([symbol, values]) => [symbol, values]));
   const target = new Map(symbols.map((symbol) => [symbol, new Array(dates.length).fill(0)]));
   let previous = Object.fromEntries(symbols.map((symbol) => [symbol, 0]));
+  const lastScore = new Map();
+  const scoreOn = (symbol, index) => {
+    const score = scoreMap.get(symbol)?.[index];
+    if (Number.isFinite(score)) lastScore.set(symbol, score);
+    return !Number.isFinite(score) && previous[symbol] !== 0 && isAbsent(symbol, index) ? lastScore.get(symbol) : score;
+  };
   for (let index = 0; index < dates.length; index += 1) {
     if (index % rebalanceEvery !== 0) {
       for (const symbol of symbols) target.get(symbol)[index] = previous[symbol];
       continue;
     }
-    const values = symbols.map((symbol) => ({ symbol, score: scoreMap.get(symbol)?.[index] }));
+    const values = symbols.map((symbol) => ({ symbol, score: scoreOn(symbol, index) }));
     const finite = values.filter((item) => Number.isFinite(item.score));
     let weights = Object.fromEntries(symbols.map((symbol) => [symbol, 0]));
     if (finite.length) {
       if (mode === 'top_k') {
         const eligible = finite.filter((item) => !positiveScoresOnly || item.score > 0)
           .sort((left, right) => right.score - left.score || left.symbol.localeCompare(right.symbol));
-        const selected = eligible.slice(0, Math.max(1, Math.min(topK, eligible.length)));
-        if (selected.length) {
-          const each = grossLeverage / selected.length;
-          for (const item of selected) weights[item.symbol] = each;
-        }
+        const places = Math.max(1, Math.min(topK, eligible.length));
+        sharedPlaces(eligible.map((item) => item.score), places).forEach((part, position) => { weights[eligible[position].symbol] = part * grossLeverage / places; });
       } else if (mode === 'long_short') {
         const count = Math.max(1, Math.floor(finite.length * topFraction));
         const ranked = finite.slice().sort((left, right) => right.score - left.score || left.symbol.localeCompare(right.symbol));
-        const longs = ranked.slice(0, count);
-        const shorts = ranked.slice(-count);
-        for (const item of longs) weights[item.symbol] += grossLeverage / (2 * count);
-        for (const item of shorts) weights[item.symbol] -= grossLeverage / (2 * count);
+        const reversed = ranked.slice().reverse();
+        sharedPlaces(ranked.map((item) => item.score), count).forEach((part, position) => { weights[ranked[position].symbol] += part * grossLeverage / (2 * count); });
+        sharedPlaces(reversed.map((item) => item.score), count).forEach((part, position) => { weights[reversed[position].symbol] -= part * grossLeverage / (2 * count); });
       } else if (mode === 'rank') {
         const ranked = finite.slice().sort((left, right) => right.score - left.score || left.symbol.localeCompare(right.symbol));
         const denominator = ranked.length * (ranked.length + 1) / 2;
-        ranked.forEach((item, position) => {
+        ranked.forEach((item) => {
+          // Mean position of the rows that have the same score.
+          const position = (ranked.findIndex((other) => other.score === item.score) + ranked.findLastIndex((other) => other.score === item.score)) / 2;
           const weight = longOnly ? ranked.length - position : (ranked.length - 1) / 2 - position;
           weights[item.symbol] = weight / denominator * grossLeverage;
         });
@@ -197,6 +208,23 @@ export function performanceMetrics(dates, equity, { riskFreeRatePct = 0, turnove
   };
 }
 
+/** What is not quoted today can neither be bought nor sold: it stays, takes its place, and the others share the rest. */
+function keepUnquoted(desired, current, isStale, grossLeverage) {
+  const symbols = Object.keys(desired); const kept = symbols.filter(isStale); if (!kept.length) return desired;
+  const total = (list, weights) => list.reduce((sum, symbol) => sum + Math.abs(weights[symbol]), 0); const free = symbols.filter((symbol) => !isStale(symbol));
+  const room = Math.max(0, grossLeverage - total(kept, current)); const wanted = total(free, desired); const scale = wanted > room ? room / wanted : 1;
+  return Object.fromEntries(symbols.map((symbol) => [symbol, isStale(symbol) ? current[symbol] : desired[symbol] * scale]));
+}
+
+/**
+ * Equal amounts on the first day, then nothing more. It was put back to equal amounts every day before, without any cost, under the same name: on prices that jump and come back, that alone
+ * earns a lot. Stocks not quoted on the first day are left out.
+ */
+function buyAndHold(symbols, bars, dates, initialCapital) {
+  const held = symbols.filter((symbol) => !bars.get(symbol)[0].stale);
+  return dates.map((_, index) => initialCapital * (held.length ? mean(held.map((symbol) => bars.get(symbol)[index].close / bars.get(symbol)[0].close)) : 1));
+}
+
 /**
  * Exécute un backtest. `targetWeights` est une Map symbole → poids cible
  * aligné sur les dates communes, où l'indice `i` est le signal connu à la
@@ -247,6 +275,7 @@ export function runBacktest({ barsBySymbol, targetWeights, ...options } = {}) {
       const currentNotional = symbols.reduce((sum, symbol) => sum + units[symbol] * prices[symbol], 0);
       const equityBefore = cash + currentNotional;
       const currentWeights = Object.fromEntries(symbols.map((symbol) => [symbol, equityBefore > 0 ? units[symbol] * prices[symbol] / equityBefore : 0]));
+      desired = keepUnquoted(desired, currentWeights, (symbol) => bars.get(symbol)[index].stale === true, config.grossLeverage);
       let oneWayTurnover = symbols.reduce((sum, symbol) => sum + Math.abs(desired[symbol] - currentWeights[symbol]), 0) / 2;
       if (config.maxTurnoverPerRebalance !== null && oneWayTurnover > config.maxTurnoverPerRebalance && oneWayTurnover > 0) {
         const blend = config.maxTurnoverPerRebalance / oneWayTurnover;
@@ -262,14 +291,14 @@ export function runBacktest({ barsBySymbol, targetWeights, ...options } = {}) {
       // Ventes d'abord : elles financent les achats sans levier implicite.
       tradePlan.sort((left, right) => left.delta - right.delta);
       for (const plan of tradePlan) {
-        if (Math.abs(plan.delta) < 1e-8) continue;
+        if (Math.abs(plan.delta) < 1e-8 || bars.get(plan.symbol)[index].stale) continue;
         const adv = (() => {
           const start = Math.max(0, index - config.advWindow);
           if (index <= start) return null;
           const values = [];
           for (let position = start; position < index; position += 1) {
             const bar = bars.get(plan.symbol)[position];
-            if (Number.isFinite(bar.volume) && Number.isFinite(bar.close) && bar.close > 0) values.push(bar.volume * bar.close);
+            if (!bar.stale && Number.isFinite(bar.volume) && Number.isFinite(bar.close) && bar.close > 0) values.push(bar.volume * bar.close);
           }
           return values.length ? mean(values) : null;
         })();
@@ -338,12 +367,8 @@ export function runBacktest({ barsBySymbol, targetWeights, ...options } = {}) {
   metrics.average_gross_exposure = mean(daily.map((row) => row.gross_exposure));
   metrics.average_net_exposure = mean(daily.map((row) => row.net_exposure));
 
-  // Benchmark sans coût : équipondération buy-and-hold sur les dates communes.
-  const benchmarkEquity = [config.initialCapital];
-  for (let index = 1; index < dates.length; index += 1) {
-    const assetReturns = symbols.map((symbol) => bars.get(symbol)[index].close / bars.get(symbol)[index - 1].close - 1);
-    benchmarkEquity.push(benchmarkEquity.at(-1) * (1 + (mean(assetReturns) ?? 0)));
-  }
+  // Benchmark sans coût.
+  const benchmarkEquity = buyAndHold(symbols, bars, dates, config.initialCapital);
   const benchmarkMetrics = performanceMetrics(dates, benchmarkEquity, { riskFreeRatePct: config.riskFreeRatePct });
 
   return {
@@ -373,6 +398,7 @@ export function runBacktest({ barsBySymbol, targetWeights, ...options } = {}) {
       limitations: [
         'Closes only: no order book, no historical spread, no intraday latency.',
         'Dividends, taxes, FX and corporate actions are not modeled.',
+        'A stock that stops being quoted keeps its last price: the loss or the gain of a delisting is not counted.',
         'ADV is computed on strictly earlier trading sessions; missing volumes lift the participation cap and are flagged by the data.',
         'Execution at the next close does not guarantee an achievable price; cost scenarios must be compared.',
         'No real orders: historical and paper simulation only.',
