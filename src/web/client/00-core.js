@@ -69,7 +69,9 @@
     const list = known.filter((key) => key.includes('{0}')).map((key) => ({
       text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),
     }));
-    sentences = { locale, list, values: new Map(known.map((key) => [String(english[key] ?? key.slice(6)).toLowerCase(), shown[key]])) };
+    // A word that is stored as the page writes it ('Industrie') has no text of its own in its language: only its English one says how to recognise it.
+    const words = new Set([...known, ...Object.keys(english).filter((key) => key.startsWith('value.'))]);
+    sentences = { locale, list, values: new Map([...words].map((key) => [String(english[key] ?? key.slice(6)).toLowerCase(), shown[key] ?? key.slice(6)])) };
     return sentences;
   }
   /** A name, a number or a date held by a sentence, as the page writes them. */

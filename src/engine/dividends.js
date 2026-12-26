@@ -246,6 +246,18 @@ export function epsOfTwelveMonths(db, ticker, asOf, { only = null } = {}) {
   return { ...eps, declared: [...new Set(used.map((r) => filingCurrency(r.source)))], ordinary: used.some((r) => PER_ORDINARY_SHARE.test(r.guidance || '')) };
 }
 
+/**
+ * Price of a share over its earnings of twelve months, both in the shares of today; or why there is none. A loss has no ratio, and earnings in another currency are not converted.
+ * @returns {{ value: number | null, reason: string | null, eps: number | null, periods: string[] }}
+ */
+export function priceToEarnings(db, { ticker, currency }, { asOf, price }) {
+  const eps = epsOfTwelveMonths(db, ticker, asOf); const found = { value: null, eps: eps.value, periods: eps.periods };
+  if (eps.value === null) return { ...found, reason: 'no_earnings' };
+  if (eps.ordinary || eps.declared.some((declared) => declared !== null && declared !== currency)) return { ...found, reason: 'other_share_or_currency' };
+  if (!(eps.value > 0)) return { ...found, reason: 'loss' };
+  return price > 0 ? { ...found, value: price / eps.value, reason: null } : { ...found, reason: 'no_price' };
+}
+
 function validateCommon({ asOf, country, currency, ticker, limit, offset }) {
   if (!isValidCivilDate(asOf)) throw invalid('Invalid reference date (YYYY-MM-DD).');
   if (country !== null && (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country))) throw invalid('Invalid country (two-letter ISO code).');

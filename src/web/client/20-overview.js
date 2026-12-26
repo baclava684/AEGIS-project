@@ -3,6 +3,11 @@
   // ---------------------------------------------------------------------------
   // Vue globale & analyses
   // ---------------------------------------------------------------------------
+  /** What the followed companies published officially in the last two weeks. Nothing at all when there is none. */
+  const releasesPanel = (releases) => (!releases.length ? '' : panel(t('cc.releases'), `<ul class="c-reg-list" style="margin:0;">${releases.map((r) => `<li>
+    <span class="t-micro"><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a> · <time datetime="${esc(r.date)}">${dateFr(r.date)}</time></span>
+    ${externalLink(r.url, `${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span>`, { otherwise: `<span>${esc(r.title)}</span>` })}</li>`).join('')}</ul>`, { foot: t('cc.releasesNote') }));
+
   async function renderDashboard() {
     const [overview, health, cc, regimePayload] = await Promise.all([api('/api/v1/overview'), refreshHealth(), api('/api/v1/command-center'), api('/api/v1/regime').catch(() => null)]);
     const sc = overview.scorecard;
@@ -16,11 +21,13 @@
         ${collectionNotice(cc)}
         ${commandSections(cc, regimePayload)}
 
+        ${releasesPanel(overview.releases?.[locale] ?? [])}
+
         ${panel(t('cc.forecastRecord'), strip([
           { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')}${t('common.colon')}${sc.n_open} · ${t('dashboard.attested')}${t('common.colon')}${sc.n_verified} · ${t('dashboard.excluded')}${t('common.colon')}${sc.n_unverified}` },
           { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')}${t('common.colon')}${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
           { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
-          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${esc(health?.vault?.integrity || 'ok')}` },
+          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${t(`health.${['ok', 'degraded'].includes(health?.vault?.integrity) ? health.vault.integrity : 'unchecked'}`)}` },
         ]), { flush: true, link: seeLink('/registre') })}
 
         <h2>${t('cc.companies')}</h2>
@@ -118,8 +125,6 @@
     const missingLayers = parseJson(fc?.missing_layers_json, []).filter((layer) => layer !== 'secteur'); // withdrawn for every stock (ADR-013)
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
-    const earn = data.earnings[0] || null;
-    const billions = (v) => (Number.isFinite(v) ? t('company.billions', { v: fmt(v / 1e9), currency: esc(earn.currency) }) : t('common.missing'));
     const dividendStatus = (status) => { const key = `dividends.status.${status}`; const label = t(key); return !status || label === key ? t('common.unknownStatus') : label; };
     const args = rec ? parseJson(rec.arguments_json, []) : [];
     const risks = rec ? parseJson(rec.risks_json, []) : [];
@@ -202,17 +207,9 @@
           <div data-factors-body></div>
         </section>
 
-        <div class="c-grid-3">
-          <div class="c-card">
-            <div class="c-card__label">${t('company.fundamentals', { period: esc(earn?.period || t('common.na')) })}</div>
-            <div style="font-size:13px;display:grid;gap:6px;">
-              <div>${t('company.revenue')} <strong class="t-num">${billions(earn?.revenue)}</strong></div>
-              <div>${t('company.fcf')} <strong class="t-num">${billions(earn?.fcf)}</strong></div>
-              <div>${t('company.ebitMargin')} <strong class="t-num">${earn?.ebit_margin_pct !== null && earn?.ebit_margin_pct !== undefined ? `${fmt(earn.ebit_margin_pct, 1)} %` : t('common.missing')}</strong></div>
-              <div>${t('company.per')} <strong class="t-num">${earn?.per ? `${fmt(earn.per, 1)}x` : t('common.missing')}</strong></div>
-              <p style="margin-top:6px;">${esc(earn?.guidance || '')}</p>
-            </div>
-          </div>
+        ${accountsPanel(data)}
+
+        <div class="c-grid-2">
           <div class="c-card">
             <div class="c-card__label">${t('company.risks')}</div>
             ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(storedSentence(r.description))}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
@@ -247,7 +244,7 @@
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(([e], observer) => {
         if (!e.target.isConnected) observer.disconnect();
-        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) paintCandles();
+        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) requestAnimationFrame(paintCandles);
       }).observe(document.getElementById('candle-chart'));
     }
     const bindCandleToggle = (id, key) => {

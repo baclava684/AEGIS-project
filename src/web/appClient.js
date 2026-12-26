@@ -64,7 +64,8 @@
     const list = known.filter((key) => key.includes('{0}')).map((key) => ({
       text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),
     }));
-    sentences = { locale, list, values: new Map(known.map((key) => [String(english[key] ?? key.slice(6)).toLowerCase(), shown[key]])) };
+    const words = new Set([...known, ...Object.keys(english).filter((key) => key.startsWith('value.'))]);
+    sentences = { locale, list, values: new Map([...words].map((key) => [String(english[key] ?? key.slice(6)).toLowerCase(), shown[key] ?? key.slice(6)])) };
     return sentences;
   }
   function heldValue(value) {
@@ -1072,7 +1073,7 @@
     nodes.forEach(drawViz);
     if (typeof ResizeObserver !== 'function' || !nodes.length) return;
     const widths = new Map(nodes.map((n) => [n, n.clientWidth]));
-    vizObserver = new ResizeObserver((entries) => entries.forEach(({ target }) => { if (Math.abs(target.clientWidth - widths.get(target)) > 1) { widths.set(target, target.clientWidth); drawViz(target); } }));
+    vizObserver = new ResizeObserver((entries) => requestAnimationFrame(() => entries.forEach(({ target }) => { if (target.isConnected && Math.abs(target.clientWidth - widths.get(target)) > 1) { widths.set(target, target.clientWidth); drawViz(target); } }))); // drawn at the next image: drawing now would change the size that is being told
     nodes.forEach((n) => vizObserver.observe(n));
   }
 
@@ -1308,7 +1309,7 @@
     const scale = Math.max(5, ...d.scenarios.map((s) => Math.abs(num(s.net_pct) ?? 0)));
     const facts = [['price', `${(num(f.price) === null ? missingTag() : price(f.price))} ${esc(f.currency || '')}`], ['data_age_sessions', val(f.data_age_sessions, 0)], ['history_sessions', val(f.history_sessions, 0)], ['median_turnover', num(f.median_turnover) === null ? missingTag() : `${fmt(f.median_turnover / 1e6, 1)} M ${esc(f.currency || '')}`], ['annual_volatility_pct', val(f.annual_volatility_pct, 1, ' %')], ['last_move_pct', signed(f.last_move_pct, 2, ' %')]];
     root.innerHTML = `<div class="l-stack">
-      ${pageHeader(`<a href="/decisions" data-link>${t('decision.back')}</a> · ${t('cc.asOf', { date: dateFr(d.as_of) })}`, esc(d.ticker), `<a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="c-btn c-btn--ghost c-btn--sm">${t('decision.company')}</a>${d.state === 'simulation_candidate' ? `<a href="/simulation" data-link class="c-btn c-btn--primary c-btn--sm">${t('decision.simulate')}</a>` : ''}`)}
+      ${pageHeader(`<a href="/decisions" data-link>${t('decision.back')}</a> · ${t('cc.asOf', { date: dateFr(d.as_of) })}`, `${esc(d.ticker)}${d.name ? ` — ${esc(d.name)}` : ''}`, `<a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="c-btn c-btn--ghost c-btn--sm">${t('decision.company')}</a>${d.state === 'simulation_candidate' ? `<a href="/simulation" data-link class="c-btn c-btn--primary c-btn--sm">${t('decision.simulate')}</a>` : ''}`)}
       ${strip([{ k: t('decisions.state'), v: stateChip(d.state), n: t(`stateHelp.${d.state}`), text: true }, { k: t('decisions.score'), v: signed(d.score) }, { k: t('decisions.uncertainty'), v: val(d.uncertainty * 100, 0, ' %') }, { k: t('decisions.confidence'), v: val(d.confidence * 100, 0, ' %') }, { k: t('decisions.coverage'), v: val(d.coverage * 100, 0, ' %') }, { k: t('decisions.contradiction'), v: val(d.contradiction * 100, 0, ' %') }])}
       <div class="c-asym">
         <div class="l-stack" style="gap:12px;">
@@ -1565,7 +1566,29 @@
       try { await api(`/api/v1/models/${encodeURIComponent(b.dataset.model)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.status }) }); notify(t('models.statusSaved'), 'ok'); await again(); } catch (err) { notify(err.message, 'error'); }
     }));
   }
+  // ===== src/web/client/19-accounts.js =====
+  const ACCOUNTS_SHOWN = 4;
+  const accountsPeriod = (period, { inside = false } = {}) => {
+    const year = /^(?:FY(\d{4})|(\d{4})-FY)$/.exec(period); if (year) return t(inside ? 'accounts.yearInside' : 'accounts.year', { n: year[1] ?? year[2] });
+    const quarter = /^(\d{4})-Q([1-4])$/.exec(period); return quarter ? t('accounts.quarter', { q: quarter[2], n: quarter[1] }) : esc(period);
+  };
+
+  function accountsPanel({ earnings, price_to_earnings: ratio }) {
+    const rows = earnings.slice(0, ACCOUNTS_SHOWN); if (!rows.length) return panel(t('accounts.title'), `<p>${t('accounts.none')}</p>`);
+    const none = t('common.dash'); const amount = (value, currency) => { const n = num(value); return n === null ? none : t('company.billions', { v: fmt(n / 1e9), currency: esc(currency) }); };
+    const cells = (e) => [amount(e.revenue, e.currency), num(e.revenue_change_pct) === null ? none : signed(e.revenue_change_pct, 1, ' %'), num(e.ebit_margin_pct) === null ? none : `${fmt(e.ebit_margin_pct, 1)} %`, num(e.eps_today) === null ? none : `${fmt(e.eps_today, 2)} ${esc(e.currency)}`, amount(e.fcf, e.currency)];
+    const periods = (ratio?.periods ?? []).map((period) => accountsPeriod(period, { inside: true })).join(', '); const said = ratio?.value ? t('accounts.per', { per: fmt(ratio.value, 1), periods }) : ['loss', 'other_share_or_currency'].includes(ratio?.reason) ? t(`accounts.per.${ratio.reason}`, { periods }) : '';
+    return panel(t('accounts.title'), `${said ? `<p><strong>${said}</strong></p>` : ''}
+      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('accounts.title')}"><table class="c-table">
+        <thead><tr><th>${t('accounts.period')}</th>${['revenue', 'change', 'margin', 'eps', 'fcf'].map((key) => `<th class="is-num">${t(`accounts.${key}`)}</th>`).join('')}<th>${t('accounts.published')}</th><th>${t('accounts.source')}</th></tr></thead>
+        <tbody>${rows.map((e) => `<tr><td style="white-space:nowrap;"><strong>${accountsPeriod(e.period)}</strong></td>${cells(e).map((cell) => `<td class="is-num">${cell}</td>`).join('')}<td style="white-space:nowrap;">${dateFr(e.date_publication)}</td><td>${sourceLabel(e.source)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="t-micro">${t('accounts.note')}</p>`);
+  }
   // ===== src/web/client/20-overview.js =====
+  const releasesPanel = (releases) => (!releases.length ? '' : panel(t('cc.releases'), `<ul class="c-reg-list" style="margin:0;">${releases.map((r) => `<li>
+    <span class="t-micro"><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link class="t-mono">${esc(r.ticker)}</a> · <time datetime="${esc(r.date)}">${dateFr(r.date)}</time></span>
+    ${externalLink(r.url, `${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span>`, { otherwise: `<span>${esc(r.title)}</span>` })}</li>`).join('')}</ul>`, { foot: t('cc.releasesNote') }));
+
   async function renderDashboard() {
     const [overview, health, cc, regimePayload] = await Promise.all([api('/api/v1/overview'), refreshHealth(), api('/api/v1/command-center'), api('/api/v1/regime').catch(() => null)]);
     const sc = overview.scorecard;
@@ -1579,11 +1602,13 @@
         ${collectionNotice(cc)}
         ${commandSections(cc, regimePayload)}
 
+        ${releasesPanel(overview.releases?.[locale] ?? [])}
+
         ${panel(t('cc.forecastRecord'), strip([
           { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')}${t('common.colon')}${sc.n_open} · ${t('dashboard.attested')}${t('common.colon')}${sc.n_verified} · ${t('dashboard.excluded')}${t('common.colon')}${sc.n_unverified}` },
           { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')}${t('common.colon')}${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
           { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
-          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${esc(health?.vault?.integrity || 'ok')}` },
+          { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${t(`health.${['ok', 'degraded'].includes(health?.vault?.integrity) ? health.vault.integrity : 'unchecked'}`)}` },
         ]), { flush: true, link: seeLink('/registre') })}
 
         <h2>${t('cc.companies')}</h2>
@@ -1677,8 +1702,6 @@
     const missingLayers = parseJson(fc?.missing_layers_json, []).filter((layer) => layer !== 'secteur'); // withdrawn for every stock (ADR-013)
     const rec = data.recommendations[0] || null;
     const div = data.dividends[0] || null;
-    const earn = data.earnings[0] || null;
-    const billions = (v) => (Number.isFinite(v) ? t('company.billions', { v: fmt(v / 1e9), currency: esc(earn.currency) }) : t('common.missing'));
     const dividendStatus = (status) => { const key = `dividends.status.${status}`; const label = t(key); return !status || label === key ? t('common.unknownStatus') : label; };
     const args = rec ? parseJson(rec.arguments_json, []) : [];
     const risks = rec ? parseJson(rec.risks_json, []) : [];
@@ -1761,17 +1784,9 @@
           <div data-factors-body></div>
         </section>
 
-        <div class="c-grid-3">
-          <div class="c-card">
-            <div class="c-card__label">${t('company.fundamentals', { period: esc(earn?.period || t('common.na')) })}</div>
-            <div style="font-size:13px;display:grid;gap:6px;">
-              <div>${t('company.revenue')} <strong class="t-num">${billions(earn?.revenue)}</strong></div>
-              <div>${t('company.fcf')} <strong class="t-num">${billions(earn?.fcf)}</strong></div>
-              <div>${t('company.ebitMargin')} <strong class="t-num">${earn?.ebit_margin_pct !== null && earn?.ebit_margin_pct !== undefined ? `${fmt(earn.ebit_margin_pct, 1)} %` : t('common.missing')}</strong></div>
-              <div>${t('company.per')} <strong class="t-num">${earn?.per ? `${fmt(earn.per, 1)}x` : t('common.missing')}</strong></div>
-              <p style="margin-top:6px;">${esc(earn?.guidance || '')}</p>
-            </div>
-          </div>
+        ${accountsPanel(data)}
+
+        <div class="c-grid-2">
           <div class="c-card">
             <div class="c-card__label">${t('company.risks')}</div>
             ${risks.map((r) => `<div style="font-size:13px;"><strong>${esc(storedSentence(r.description))}</strong><br><span class="t-micro">${t('company.probability')} ${Number.isFinite(r.probability) ? `${Math.round(r.probability * 100)} %` : t('company.notEstimated')} · ${t('company.impact')} ${storedLabel(r.impact)}</span></div>`).join('') || t('common.missing')}
@@ -1802,7 +1817,7 @@
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(([e], observer) => {
         if (!e.target.isConnected) observer.disconnect();
-        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) paintCandles();
+        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) requestAnimationFrame(paintCandles);
       }).observe(document.getElementById('candle-chart'));
     }
     const bindCandleToggle = (id, key) => {

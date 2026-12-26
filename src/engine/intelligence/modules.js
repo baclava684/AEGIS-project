@@ -85,16 +85,18 @@ const fundamental = {
 };
 
 const news = {
-  id: 'news', version: VERSION, role: 'context',
+  id: 'news', version: '1.1.0', role: 'context',
   analyse(ctx) {
-    if (!ctx.news.length) return unavailable('no_recent_news');
+    // What the company itself published through the regulator counts as news of it. Its tone does not: a company speaks well of itself, so the sentiment module leaves it out.
+    const all = [...ctx.news, ...(ctx.releases ?? [])].sort((a, b) => b.date.slice(0, 10).localeCompare(a.date.slice(0, 10)));
+    if (!all.length) return unavailable('no_recent_news');
     const counts = { fort: 0, moyen: 0, faible: 0 };
     for (const n of ctx.news) counts[n.impact] += 1;
-    const latest = ctx.news[0];
+    const latest = all[0];
     return {
       status: 'ok',
-      metrics: { items_30d: ctx.news.length, high_impact: counts.fort, sources: new Set(ctx.news.map((n) => n.source)).size, regulatory: ctx.news.filter((n) => n.regulation).length },
-      evidence: ctx.news.slice(0, 5).map((n) => evidence('headline', n.title, { source: n.source, observed_at: n.date.slice(0, 10), kind: 'observed' })),
+      metrics: { items_30d: all.length, high_impact: counts.fort, sources: new Set(all.map((n) => n.source)).size, regulatory: ctx.news.filter((n) => n.regulation).length + (ctx.releases?.length ?? 0) },
+      evidence: all.slice(0, 5).map((n) => evidence('headline', n.title, { source: n.source, observed_at: n.date.slice(0, 10), kind: 'observed' })),
       warnings: daysBetween(latest.date.slice(0, 10), ctx.asOf) > 7 ? ['news_not_recent'] : [],
     };
   },

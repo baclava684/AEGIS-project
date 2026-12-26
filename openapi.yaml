@@ -833,7 +833,7 @@ paths:
         "400": { description: "No parameter is accepted" }
   /api/v1/overview:
     get:
-      summary: Overview (companies, calibration scorecard, upcoming dividends)
+      summary: Overview (companies, calibration scorecard, upcoming dividends, official releases of the last two weeks)
       responses:
         "200": { description: "Summary returned" }
   /api/v1/companies:
