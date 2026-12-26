@@ -6,6 +6,8 @@ on:
   schedule:
     - cron: '23 5 * * 1' # every Monday
   workflow_dispatch:
+  push:
+    branches: [improvement/desktop-macos]
 
 permissions:
   contents: read
@@ -40,3 +42,36 @@ jobs:
       - name: Start the application
         if: always()
         run: npm run smoke
+
+  mac-application:
+    name: Desktop application on macOS
+    # The pull requests build and drive the application on Windows and Linux, the two systems that have an installer. On macOS, everyone builds their own.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      PLAYWRIGHT_MODULE: ${{ github.workspace }}/desktop/node_modules/playwright-core
+      AEGIS_UPDATE_SOURCE: 'off'
+      AEGIS: /Applications/AEGIS.app/Contents/MacOS/AEGIS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+      - name: Build it as the guide says
+        run: |
+          npm run desktop:setup
+          printf '%s' "$GITHUB_SHA" > desktop/build/commit
+          npm run desktop:build
+      - name: Install it from the disk image, and check its signature
+        run: |
+          hdiutil attach dist/desktop/*.dmg -mountpoint /tmp/aegis -nobrowse -quiet
+          cp -R /tmp/aegis/AEGIS.app /Applications/
+          hdiutil detach /tmp/aegis -quiet
+          codesign --verify --deep --strict --verbose=2 /Applications/AEGIS.app
+      - name: Drive the installed application
+        run: node tests/browser/desktop-app.cjs "$AEGIS"
+      - name: Automatic updates of the installed application
+        run: node tests/browser/desktop-updates.cjs "$AEGIS"

@@ -63,7 +63,8 @@ const step = (name) => console.log(`ok - ${name}`);
   await stop(a); step('new commit: downloaded, tried, offered');
 
   a = await start(); await served('9.0.0'); await until(() => state().current === good && state().trial === null, 'version confirmed');
-  assert.equal(await a.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].label), 'File 9', 'the code of the window is updated too');
+  // On macOS, the first menu has the name of the application.
+  assert.equal(await a.app.evaluate(({ Menu }, at) => Menu.getApplicationMenu().items[at].label, process.platform === 'darwin' ? 1 : 0), 'File 9', 'the code of the window is updated too');
   await a.page.goto(`http://127.0.0.1:${PORT}/settings`); await a.page.locator('[data-desk="update-check"]').click(); await until(async () => /up to date/.test(await a.page.locator('#desk-update').textContent()), 'up to date');
   step('next start: new service and new window code');
 
