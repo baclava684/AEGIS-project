@@ -108,6 +108,11 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     // "Bullish" is a description: said so on the first page until the study finds that it tells what follows.
     let trend = 'rejected'; await page.route(/\/api\/v1\/regime$/, one((data) => { data.regime = { ...data.regime, regime: 'bull' }; data.validation = [{ name: 'aegis-regime-trend', status: trend }]; })); const caveat = page.getByText('this trend does not tell what comes next');
     await open('/'); await caveat.waitFor({ timeout: 5000 }); trend = 'validated'; await page.reload(); await page.waitForSelector('#app-main h1'); await page.waitForLoadState('networkidle'); assert.equal(await caveat.count(), 0); await page.unroute(/\/api\/v1\/regime$/);
+    // A source that is down is named, on the first page as elsewhere.
+    await page.route('**/api/v1/command-center', one((data) => { data.alerts = [{ code: 'sources_down', level: 'warning', detail: 'quotes_primary, news_rss_1, quotes_fallback, macro_ecb' }]; })); await open('/'); await page.getByText('First source of prices, News feed 1, Yahoo Finance, ECB').waitFor({ timeout: 5000 }); await page.unroute('**/api/v1/command-center');
+    // The report, read as a page: tags and dates; its codes stay as they are.
+    await page.route(/\/api\/v1\/reports\?/, one((data) => { data.reports[0].markdown = '## 1. Highlight\n\n[FACT] From 2026-12-18 to 2026-12-24, over 2026-11.\n\n- 2026-12-21 — news\n- `NEWS--2026-12-21--x.md` and [FACT] later, fc_2026-12-21_X\n\n| Due |\n|---|\n| 2027-03-25 |'; })); await open('/rapports');
+    shown = await page.locator('#report-body').innerText(); assert.match(shown, /^1\. Highlight\s+Fact From Dec 18, 2026 to Dec 24, 2026, over Nov 2026\.\s+Dec 21, 2026 — news\s+NEWS--2026-12-21--x\.md and \[FACT\] later, fc_2026-12-21_X\s+Due\s+Mar 25, 2027$/); assert.equal(await page.locator('#report-body .c-chip--fait').count(), 1); await page.unroute(/\/api\/v1\/reports\?/);
     console.log('ok - reasons and dates are in words');
 
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.

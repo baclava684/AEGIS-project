@@ -244,7 +244,8 @@
   }
   function sourceLabel(code) {
     if (!code) return t('common.sourceUnknown');
-    const name = publisherOf(code) || (String(code).split(':')[0] === 'quotes_primary' ? t('source.primary') : null);
+    const [own] = String(code).split(':'); const feed = /^news_rss_(\d+)$/.exec(own);
+    const name = publisherOf(code) || (own === 'quotes_primary' ? t('source.primary') : feed ? t('source.feed', { n: feed[1] }) : null);
     return name ? `<span title="${esc(code)}">${esc(name)}</span>` : esc(code);
   }
 
@@ -1200,7 +1201,7 @@
     const locked = cc.portfolio_locked ? emptyState(t('cc.private'), '', `<a href="/admin" data-link class="c-btn c-btn--sm">${t('cc.loginToRead')}</a>`) : '';
     const r = regimePayload?.regime;
     const alertText = (a) => (a.code === 'stock_stopped' ? t('alert.stock_stopped', { ticker: esc(a.detail), date: dateFr(a.at) })
-      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${againstLimit(a.detail, a.observed, a.limit)}` : jobLabel(a.detail)}` : ''}`);
+      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${againstLimit(a.detail, a.observed, a.limit)}` : a.code === 'sources_down' ? sourceNames(a.detail.split(', ')) : jobLabel(a.detail)}` : ''}`);
     const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${alertText(a)}</span></span><span class="t-micro">${a.at && a.code !== 'stock_stopped' ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([
@@ -3353,6 +3354,16 @@
       </div>`;
   }
 
+  const REPORT_KINDS = { FACT: 'fait', FAIT: 'fait', ESTIMATE: 'estimation', ESTIMATION: 'estimation', HYPOTHESIS: 'hypothese', 'HYPOTHÈSE': 'hypothese' };
+  function reportHtml(markdown) {
+    let kept = '';
+    return renderMarkdown(markdown).split(/(<[^>]+>)/).map((part) => {
+      if (part.startsWith('<')) { const tag = /^<(\/?)(code|pre|a)\b/.exec(part); if (tag) kept = tag[1] ? '' : tag[2]; return part; }
+      return kept ? part : part.replace(/^\[([A-ZÈ]+)\]/, (text, word) => (REPORT_KINDS[word] ? `<span class="c-chip c-chip--${REPORT_KINDS[word]}">${word[0]}${word.slice(1).toLowerCase()}</span>` : text))
+        .replace(/(?<=^|[\s(])\d{4}-\d{2}(?:-\d{2})?(?=$|[\s.,;:)])/g, periodText);
+    }).join('');
+  }
+
   async function renderReports(week = null) {
     const again = drawAgain(renderReports);
     const data = await api(`/api/v1/reports?language=${locale}`);
@@ -3360,9 +3371,9 @@
     const sections = latest ? [...latest.markdown.matchAll(/^## (.+)$/gm)].map((x) => x[1].trim()) : [];
     root.innerHTML = `
       <div class="l-stack">
-        ${pageHeader(t('reports.antiBanality'), t('reports.title'), `${latest ? `<a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown?language=${locale}" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>` : ''}<button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>`)}
+        ${pageHeader(t('reports.kicker'), t('reports.title'), `${latest ? `<a class="c-btn c-btn--ghost c-btn--sm" href="/api/v1/reports/${encodeURIComponent(latest.week_iso)}/markdown?language=${locale}" download="RAPPORT--${esc(latest.week_iso)}.md">${t('reports.download')}</a>` : ''}<button type="button" class="c-btn c-btn--primary c-btn--sm" id="gen-rep-btn">${t('reports.generate')}</button>`)}
         ${latest ? `<div class="c-doc">
-          <article class="c-panel c-prose" id="report-body">${renderMarkdown(latest.markdown)}</article>
+          <article class="c-panel c-prose" id="report-body">${reportHtml(latest.markdown)}</article>
           <aside class="l-stack" style="gap:12px;">
             ${panel(esc(latest.week_iso), `<dl class="c-kv"><dt>${t('reports.statusCol')}</dt><dd>${storedLabel(latest.status)}</dd><dt>${t('reports.lengthCol')}</dt><dd>${t('reports.words', { n: fmt(latest.word_count, 0) })}</dd></dl>`)}
             ${panel(t('reports.contents'), `<nav aria-label="${t('reports.contents')}"><ol class="c-toc">${sections.map((s, i) => `<li><a href="#section-${i + 1}" data-toc="${i}">${esc(s.replace(/^\d+\.\s*/, ''))}</a></li>`).join('')}</ol></nav>`)}

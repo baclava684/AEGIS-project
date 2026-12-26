@@ -290,7 +290,8 @@
   }
   function sourceLabel(code) {
     if (!code) return t('common.sourceUnknown');
-    const name = publisherOf(code) || (String(code).split(':')[0] === 'quotes_primary' ? t('source.primary') : null);
+    const [own] = String(code).split(':'); const feed = /^news_rss_(\d+)$/.exec(own);
+    const name = publisherOf(code) || (own === 'quotes_primary' ? t('source.primary') : feed ? t('source.feed', { n: feed[1] }) : null);
     return name ? `<span title="${esc(code)}">${esc(name)}</span>` : esc(code);
   }
 

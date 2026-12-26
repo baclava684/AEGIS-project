@@ -403,7 +403,7 @@ const FR = {
   'discord.target': 'cible',
 
   'reports.title': 'Rapports hebdomadaires',
-  'reports.antiBanality': 'Validateur anti-banalité actif (min 1200 mots · 9 sections)',
+  'reports.kicker': 'Écrit chaque lundi matin avec ce qui est enregistré',
   'reports.generate': 'Générer le rapport de la semaine',
   'reports.words': '{n} mots',
   'reports.download': 'Télécharger .md',
@@ -2166,7 +2166,7 @@ const EN = {
   'discord.target': 'target',
 
   'reports.title': 'Weekly reports',
-  'reports.antiBanality': 'Anti-cliché validator active (min 1200 words · 9 sections)',
+  'reports.kicker': 'Written each Monday morning with what is recorded',
   'reports.generate': "Generate this week's report",
   'reports.words': '{n} words',
   'reports.download': 'Download .md',

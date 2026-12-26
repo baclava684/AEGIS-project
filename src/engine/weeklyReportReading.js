@@ -206,7 +206,8 @@ function frenchLine(line) {
   return `${tag ? `[${TAGS[tag]}] ` : ''}${text}`;
 }
 
-const names = (codes) => [...new Set(codes.split(', ').map((code) => publisherOf(code) ?? code))].join(', ');
+const ownName = (/** @type {string} */ code) => (code === 'quotes_primary' ? 'première source des cours' : code.replace(/^news_rss_(\d+)$/, 'fil d’actualités $1'));
+const names = (codes) => [...new Set(codes.split(', ').map((code) => publisherOf(code) ?? ownName(code)))].join(', ');
 const withNames = (markdown) => markdown.replace(/(\bsource:? )([a-z][\w.:+/-]*[\w])/g, (whole, before, code) => `${before}${names(code)}`)
   .replace(/((?:Degraded sources|Unverified sources|Optional sources that are not configured): )([\w, ]+\w)/g, (whole, before, codes) => `${before}${names(codes)}`)
   .replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):[\d.]+Z/g, '$1 $2 UTC');
