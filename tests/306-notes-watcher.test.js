@@ -10,7 +10,7 @@ import { VaultWatcher } from '../src/vault/watcher.js';
 
 const until = async (check, label) => { const end = Date.now() + 8000; while (!check()) { if (Date.now() > end) assert.fail(label); await new Promise((resolve) => { setTimeout(resolve, 15); }); } };
 function folder(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-notes-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); const root = path.join(dir, 'vault'); fs.mkdirSync(path.join(root, 'A'), { recursive: true }); fs.writeFileSync(path.join(root, 'A', 'one.md'), '1'); return { dir, root }; }
-function watch(t, root, more = {}) { const seen = []; const watcher = new VaultWatcher({ rootPath: root, debounceMs: 20, folderCheckMs: 40, onChange: async (paths) => { seen.push(paths); }, ...more }); t.after(() => watcher.close()); assert.equal(watcher.start().state, 'watching'); return { watcher, seen }; }
+function watch(t, root, more = {}) { const seen = []; const watcher = new VaultWatcher({ rootPath: root, debounceMs: 20, folderCheckMs: 40, platform: 'linux', onChange: async (paths) => { seen.push(paths); }, ...more }); t.after(() => watcher.close()); assert.equal(watcher.start().state, 'watching'); return { watcher, seen }; }
 
 /** The notes of a folder thrown into the trash stayed in the index: the system says the name of the folder, and nothing of its notes. */
 test('A folder thrown away, renamed or brought in is read again in full; a picture is not', async (t) => {
@@ -32,8 +32,16 @@ test('The notes folder that leaves and comes back is watched again, and read in 
 
 test('What is saved during a long refresh is taken right after it', async (t) => {
   const { root } = folder(t); let release; const seen = []; const { watcher } = watch(t, root, { onChange: async (paths) => { seen.push(paths); if (seen.length === 1) await new Promise((resolve) => { release = resolve; }); } });
+  await new Promise((resolve) => { setTimeout(resolve, 60); }); // macOS: see the next test
   fs.writeFileSync(path.join(root, 'A', 'first.md'), '1'); await until(() => release, 'first refresh'); fs.writeFileSync(path.join(root, 'A', 'second.md'), '2'); await until(() => watcher.status().pending_changes === 1, 'noticed'); await new Promise((resolve) => { setTimeout(resolve, 80); });
   assert.equal(seen.length, 1); release(); await until(() => seen.length === 2, 'the second note'); assert.deepEqual(seen[1], ['A/second.md']); assert.equal(watcher.status().pending_changes, 0);
+});
+
+test('macOS says nothing of a note written at the instant when the watching starts: everything is read once more', async (t) => {
+  const silent = () => ({ close() {}, on() {} }); const { root } = folder(t); const started = Date.now(); const mac = watch(t, root, { platform: 'darwin', watchImpl: silent }); const other = watch(t, root, { watchImpl: silent });
+  await until(() => mac.seen.length === 1, 'the second look'); assert.deepEqual(mac.seen, [[]], 'in full, and once'); assert.ok(Date.now() - started >= 900); await new Promise((resolve) => { setTimeout(resolve, 150); }); assert.equal(mac.seen.length, 1); assert.equal(other.seen.length, 0, 'elsewhere, nothing more is read');
+  // Stopped before the second look: nothing is read.
+  const stopped = watch(t, root, { platform: 'darwin', watchImpl: silent }); await stopped.watcher.close(); await new Promise((resolve) => { setTimeout(resolve, 1150); }); assert.deepEqual(stopped.seen, []);
 });
 
 test('Links are read as Obsidian reads them', () => {
