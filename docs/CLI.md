@@ -20,7 +20,7 @@ node bin/aegis.js forecasts --ticker MC.PA --format csv > forecasts-mc.csv
 | `status` | Database, companies, real prices and last trading session, forecasts (those of the demo are counted apart), jobs in difficulty (last run), SQLite snapshots | `table`, `json` |
 | `forecasts [--ticker T] [--status open\|resolved] [--limit N]` | Published forecasts (demo excluded): P10/P50/P90, outcome, within the band | `table`, `json`, `csv`, `excel` |
 | `track-record` | Public track record: P10–P90 coverage, correct direction next to the constant rule and balanced accuracy, track record fingerprint | `table`, `json` |
-| `company <TICKER>` | Last attested close, open forecasts, next dividend, latest AMF publication | `table`, `json` |
+| `company <TICKER>` (or its usual name: `company Airbus`) | Last attested close, open forecasts, next dividend, latest AMF publication | `table`, `json` |
 | `ask "<text>"` | Deterministic research assistant (`buildProposal`): recognized stocks and sectors, available data, missing items, proposed actions **not executed**, brief of the stocks mentioned | `table`, `json` |
 | `report [--week YYYY-Www]` | Weekly report (latest by default), as on the Reports page; its second line says when it is incomplete | `markdown`, `json` |
 

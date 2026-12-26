@@ -1,9 +1,8 @@
 import { listPolitical } from '../ingestion/political.js';
-import { computeMovers } from '../engine/movers.js';
 import { crossReference } from '../engine/crossref.js';
 import { resolveForecast } from '../engine/learning.js';
 import { proposeStrategy } from '../engine/strategies.js';
-import { computeDividendYields } from '../engine/dividends.js';
+import { stockGiven } from '../engine/ideaStocks.js';
 import { listAlertEvents } from '../engine/alerts.js';
 import { listRegulatoryFilings } from '../ingestion/amfBdif.js';
 import { buildMacroSnapshot } from '../engine/macroSnapshot.js';
@@ -17,7 +16,10 @@ import { buildChartSeries, CHART_SESSIONS } from '../engine/chartSeries.js';
 import { LLM_USAGE_PERIODS, summarizeLlmUsage } from '../engine/aiUsage.js';
 import { PORTFOLIO_TOOL_DEFINITIONS, runPortfolioTool } from './portfolioTools.js';
 import { searchRequest } from '../knowledge/request.js';
-import { companyNotes, dividendEvents, notesRead, openForecasts } from './readings.js';
+import { companyNotes, dividendEvents, dividendYields, movers, notesRead, openForecasts } from './readings.js';
+
+/** Rows of a list: enough for an assistant to answer, few enough for it to read (its clients cut, or refuse, what is longer than some 25,000 words). */
+const ROWS = { dividends: { default: 40, max: 100 }, yields: { default: 25, max: 100 }, movers: { default: 10, max: 20 } };
 
 export const MCP_TOOL_DEFINITIONS = [
   {
@@ -57,13 +59,13 @@ export const MCP_TOOL_DEFINITIONS = [
   },
   {
     name: 'list_dividend_events', requiredScope: 'read:data',
-    description: 'Calendar of eligible dividends (demo excluded): ex-date, payment, announcement, status, source; no invented date, record date always null. Without a ticker or a timing: the last twelve months and what is to come. At most 100 events, the latest ones.',
-    inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, timing: { type: 'string', enum: ['upcoming', 'past', 'undated'] } } },
+    description: `Calendar of eligible dividends (demo excluded): ex-date, payment, announcement, status, source; no invented date, record date always null. Without a ticker or a timing: the last twelve months and what is to come. The latest ones: \`limit\`, ${ROWS.dividends.default} by default, ${ROWS.dividends.max} at most.`,
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, timing: { type: 'string', enum: ['upcoming', 'past', 'undated'] }, limit: { type: 'number' } } },
   },
   {
     name: 'get_dividend_yields', requiredScope: 'read:data',
-    description: 'Trailing 12-month yield recomputed with its calculation, or the reason it is absent; a high yield is flagged, never presented as better.',
-    inputSchema: { type: 'object', properties: { ticker: { type: 'string' } } },
+    description: `Trailing 12-month yield, or the reason it is absent; a high yield is flagged, never presented as better. With a ticker: its whole calculation. Without: the highest first (\`limit\`, ${ROWS.yields.default} by default, ${ROWS.yields.max} at most).`,
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string' }, limit: { type: 'number' } } },
   },
   {
     name: 'list_alert_events', requiredScope: 'read:data',
@@ -77,8 +79,8 @@ export const MCP_TOOL_DEFINITIONS = [
   },
   {
     name: 'get_market_movers', requiredScope: 'read:data',
-    description: 'Descriptive ranking of local non-fictitious prices; not a ranking of the whole market.',
-    inputSchema: { type: 'object', properties: {} },
+    description: `Descriptive ranking of local non-fictitious prices; not a ranking of the whole market. \`limit\` rows in each list, ${ROWS.movers.default} by default, ${ROWS.movers.max} at most.`,
+    inputSchema: { type: 'object', properties: { limit: { type: 'number' } } },
   },
   {
     name: 'cross_reference_sources', requiredScope: 'read:data',
@@ -198,6 +200,8 @@ export const MCP_TOOL_DEFINITIONS = [
   },
   ...PORTFOLIO_TOOL_DEFINITIONS,
 ];
+// What only reads says so: an assistant can then use it without asking its user each time.
+for (const definition of MCP_TOOL_DEFINITIONS) definition.annotations ??= { readOnlyHint: definition.requiredScope.startsWith('read:') };
 
 
 function invalidArguments(message) {
@@ -239,6 +243,20 @@ export function validateMcpToolArguments(definition, args) {
   return args;
 }
 
+/** The symbol of a stock given by its symbol, its usual name ("Airbus") or its symbol without the exchange ("AIR"). What is not known here goes on as it is. */
+function withKnownStock(db, toolName, args) {
+  const given = args.ticker; if (!given || toolName === 'write_vault_note') return args;
+  const found = stockGiven(given, db.prepare('SELECT ticker, name, aliases_json FROM companies ORDER BY ticker').all());
+  if (found.length > 1) throw invalidArguments(`several stocks answer to "${given.trim().slice(0, 60)}": ${found.slice(0, 8).join(', ')}. Give the symbol.`);
+  return { ...args, ticker: found[0] ?? given.trim().toUpperCase() };
+}
+
+const rows = (value, { default: usual, max }) => {
+  if (value === undefined || value === null) return usual;
+  if (!Number.isInteger(value) || value < 1 || value > max) throw invalidArguments(`limit must be an integer between 1 and ${max}.`);
+  return value;
+};
+
 export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   const def = MCP_TOOL_DEFINITIONS.find((t) => t.name === toolName);
   if (!def) {
@@ -251,7 +269,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
     err.statusCode = 403;
     throw err;
   }
-  args = validateMcpToolArguments(def, args);
+  args = withKnownStock(ctx.db, toolName, validateMcpToolArguments(def, args));
 
   let result;
   const today = () => marketDate(new Date(), ctx.config.timezone);
@@ -285,10 +303,10 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       result = { usage: getProviderUsageSummary(ctx.db) };
       break;
     case 'list_dividend_events':
-      result = dividendEvents(ctx.db, { asOf: today(), ticker: symbol(args.ticker), timing: args.timing ?? null });
+      result = dividendEvents(ctx.db, { asOf: today(), ticker: symbol(args.ticker), timing: args.timing ?? null, limit: rows(args.limit, ROWS.dividends) });
       break;
     case 'get_dividend_yields':
-      result = computeDividendYields(ctx.db, { asOf: today(), ticker: symbol(args.ticker), limit: 100 });
+      result = dividendYields(ctx.db, { asOf: today(), ticker: symbol(args.ticker), limit: rows(args.limit, ROWS.yields) });
       break;
     case 'list_alert_events':
       // Propriété par clé : jamais les alertes d'une autre clé, même pour un administrateur.
@@ -298,7 +316,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
       result = listPolitical(ctx.db, { ticker: args.ticker, personId: args.person_id, country: args.country });
       break;
     case 'get_market_movers':
-      result = computeMovers(ctx.db);
+      result = movers(ctx.db, { limit: rows(args.limit, ROWS.movers) });
       break;
     case 'cross_reference_sources':
       result = crossReference(ctx.db, args.ticker);

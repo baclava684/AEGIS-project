@@ -71,6 +71,12 @@ if (!base || !key) throw new Error('ASSISTANT_UI_BASE_URL and ASSISTANT_UI_KEY r
           await page.getByRole('button', { name: 'Delete' }).click();
           await page.getByRole('heading', { name: 'Idée navigateur' }).waitFor();
           assert.equal(await page.getByText('To delete').count(), 0);
+          // The same conversation in French: the answers, the reasons and the result of an experiment, no English sentence nor code.
+          const french = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', locale: 'fr-FR' }); await french.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); assert.equal((await french.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
+          const fr = await french.newPage(); fr.on('pageerror', (e) => errors.push(e.message)); await fr.route(/\/assistant\/conversations\/[^/]+$/, async (route) => { const answer = await route.fetch(); const body = await answer.json(); const { conversation: c } = body; const { id, message_id: message } = c.actions[0]; c.actions.push({ id: `${id}x`, message_id: message, kind: 'run_experiment', status: 'executed', payload: { ticker: 'AIR.PA', windows: [20, 60, 120] }, result: { experiment_id: 'exp_x', decision: 'no_candidate_passed', candidates_generated: 64 } }); await route.fulfill({ response: answer, json: body }); });
+          await fr.goto(`${base}/assistant`); const said = fr.locator('section[aria-labelledby="assistant-thread-title"]'); await said.getByText('Compris : Airbus').or(said.getByText('Compris : AIR.PA')).first().waitFor(); const words = await said.innerText();
+          for (const part of ['Pistes : Suivi de tendance.', 'faite(s) seulement après votre accord', 'AIR.PA : 0 cours vérifiés, il en faut 301 : expérience non proposée.', 'aucun ordre réel, aucun courtier', 'horizon 3 ans', 'Expérience terminée : Rien de retenu. 64 signaux essayés.']) assert.ok(words.replace(/[\u202f\u00a0]/g, ' ').includes(part), `${part}\n${words}`);
+          assert.doesNotMatch(words, /Understood|Proposed configuration|needed|no_candidate|moderee|\b3A\b/); assert.equal(await said.getByRole('link', { name: 'Voir le résultat' }).getAttribute('href'), '/recherche/exp_x'); await french.close();
           mutated = true;
         }
         await page.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });

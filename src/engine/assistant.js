@@ -1,5 +1,7 @@
 import { displayValue } from '../valueLabels.js';
 import crypto from 'node:crypto';
+import { hasVerifiedClose } from './marketQuotes.js';
+import { pricesNeeded } from './research/engine.js';
 import { registerSourcePolicy } from './sourcePolicy.js';
 import { extractDiscordMessage, validateDiscordImport } from './discordImport.js';
 import { excludedStocks, namesStock, stocksNamed } from './ideaStocks.js';
@@ -18,7 +20,7 @@ import { rollBack } from '../db/transaction.js';
  */
 
 const MAX_MESSAGE = 2000;
-const MIN_QUOTES_FOR_RESEARCH = 120;
+const RESEARCH_HORIZON = 5;
 
 function httpError(statusCode, message) {
   const err = new Error(message);
@@ -71,9 +73,10 @@ function dataAvailability(db, tickers) {
   const quotes = db.prepare(`SELECT COUNT(*) AS n, MIN(date) AS first, MAX(date) AS last FROM quotes_daily
     WHERE ticker = ? AND aegis_source_eligible(source) = 1 AND close > 0`);
   const all = db.prepare('SELECT COUNT(*) AS n FROM quotes_daily WHERE ticker = ?');
+  const closes = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 10000');
   const dividends = db.prepare('SELECT COUNT(*) AS n FROM dividends WHERE ticker = ? AND aegis_source_eligible(source) = 1');
   return tickers.map((ticker) => {
-    const q = quotes.get(ticker);
+    const q = quotes.get(ticker); const verified = closes.all(ticker).filter((quote) => hasVerifiedClose(quote)).length; // what the laboratory counts
     return {
       ticker,
       eligible_quotes: q.n,
@@ -81,7 +84,8 @@ function dataAvailability(db, tickers) {
       first_date: q.first ?? null,
       last_date: q.last ?? null,
       eligible_dividends: dividends.get(ticker).n,
-      research_ready: q.n >= MIN_QUOTES_FOR_RESEARCH,
+      verified_closes: verified,
+      research_ready: verified >= pricesNeeded(RESEARCH_HORIZON),
     };
   });
 }
@@ -128,13 +132,13 @@ export function buildProposal(db, text) {
   const researchFamilies = idea.families.filter((f) => HYPOTHESIS_FAMILIES[f].windows);
   for (const a of availability) {
     if (!a.research_ready) {
-      missing.push(`${a.ticker}: ${a.eligible_quotes} eligible quotes (< ${MIN_QUOTES_FOR_RESEARCH}), experiment not proposed.`);
+      missing.push(`${a.ticker}: ${a.verified_closes} verified closes, ${pricesNeeded(RESEARCH_HORIZON)} needed: experiment not proposed.`);
       continue;
     }
     for (const family of researchFamilies) {
       actions.push({
         kind: 'run_experiment',
-        payload: { ticker: a.ticker, family, hypothesis: `${HYPOTHESIS_FAMILIES[family].label}: features with windows ${HYPOTHESIS_FAMILIES[family].windows.join('/')} of ${a.ticker} predict the 5-session return after costs.`, windows: HYPOTHESIS_FAMILIES[family].windows, horizon: 5, candidate_limit: 64, costs_bps: 10 },
+        payload: { ticker: a.ticker, family, hypothesis: `${HYPOTHESIS_FAMILIES[family].label}: features with windows ${HYPOTHESIS_FAMILIES[family].windows.join('/')} of ${a.ticker} predict the ${RESEARCH_HORIZON}-session return after costs.`, windows: HYPOTHESIS_FAMILIES[family].windows, horizon: RESEARCH_HORIZON, candidate_limit: 64, costs_bps: 10 },
         requires_scope: 'research:run',
       });
     }
