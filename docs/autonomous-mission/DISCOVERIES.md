@@ -253,4 +253,4 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 - **Model Context Protocol**: the official client (`@modelcontextprotocol/sdk` 1.32.3) is the right tool to check a server. A test of our own had accepted the refusal of `ping`.
 ### 26 December, 14:00
 
-- **Model Context Protocol, official TypeScript client 1.32.3**: used as a real client, not added to the project. Adopted from its specification: refusals of a tool in the result (`isError`), the negotiation of the version. Not adopted: several requests in one message (version 2025-03-26), which no known client sends.
+- **Model Context Protocol, official TypeScript client 1.32.3**: used as a real client, not added to the project. Adopted from its specification: refusals of a tool in the result (`isError`), the negotiation of the version. Not adopted: several requests in one message (version 2025-03-26); which clients send some was not checked.
