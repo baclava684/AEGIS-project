@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -86,7 +87,7 @@ test('Rétention : inspection fichier read-only, schéma/contenu inchangés et a
 test('Rétention CLI : succès JSON, erreurs fermées, aucun --apply/--delete et chemin non divulgué',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aegis-retention-cli-')),file=path.join(dir,'fixture.sqlite');
   const db=openDatabase(file);fixture(db);db.close();
-  const command=new URL('../scripts/db-retention-report.js',import.meta.url).pathname;
+  const command=fileURLToPath(new URL('../scripts/db-retention-report.js',import.meta.url));
   const run=(args)=>spawnSync(process.execPath,[command,...args],{encoding:'utf8'});
   try {
     const before=hash(file),result=run(['--db',file,'--as-of','2026-12-14','--older-than-days','10']);
