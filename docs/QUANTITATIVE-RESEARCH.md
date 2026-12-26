@@ -89,7 +89,7 @@ No experiment or negative evaluation is purged automatically. List requests are 
 
 ## 7. Launching and consulting
 
-All research routes are private and require `admin:jobs` (or a session holding this scope):
+All research routes are private and require `research:run` (or a session holding this scope). The page “Quantitative laboratory” does the same and shows the result in words:
 
 ```http
 POST /api/v1/admin/research/run
