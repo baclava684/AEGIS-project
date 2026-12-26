@@ -125,6 +125,26 @@ function releasesOfWeek(db, companies, { weekStart, today, knownAt }) {
   return { of: (ticker) => found.get(ticker) ?? [], titles: [...found.values()].flat().map(({ title }) => title), text: lines.length ? `[FACT] Official releases of the followed companies, filed with the AMF between ${weekStart} and ${today}:\n${lines.join('\n')}\n\n` : '' };
 }
 
+/** A week of prices: the last close of each followed company against the one of a week before, the largest rise first. Stored closes are all in the shares of today (ADR-041). */
+export function weekOfPrices(db, companies, { weekStart, today }) {
+  const close = db.prepare('SELECT date, close FROM quotes_daily WHERE ticker = ? AND date <= ? AND close > 0 ORDER BY date DESC LIMIT 1'); const oldest = addCalendarDays(weekStart, -7);
+  const detached = db.prepare("SELECT amount, currency, ex_date FROM dividends WHERE ticker = ? AND ex_date > ? AND ex_date <= ? AND status <> 'cancelled' ORDER BY ex_date DESC LIMIT 1");
+  return companies.flatMap(({ ticker, currency }) => {
+    const [from, to] = [close.get(ticker, weekStart), close.get(ticker, today)];
+    // Nothing new since, or nothing close enough to a week before: no figure, rather than the one of another period.
+    return from && to && to.date > from.date && from.date >= oldest ? [{ ticker, currency, from, to, change: (to.close / from.close - 1) * 100, dividend: detached.get(ticker, from.date, to.date) ?? null }] : [];
+  }).sort((a, b) => b.change - a.change || a.ticker.localeCompare(b.ticker));
+}
+
+const MOVES_SHOWN = 12;
+function weekText(moves) {
+  if (!moves.length) return '';
+  const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} %`; const kept = moves.length > MOVES_SHOWN ? [...moves.slice(0, MOVES_SHOWN / 2), ...moves.slice(-MOVES_SHOWN / 2)] : moves;
+  const lines = kept.map(({ ticker, currency, from, to, change, dividend }) => `- **${ticker}**: ${readable(to.close)} ${currency} on ${to.date}, ${signed(change)} since ${from.date}.${dividend ? ` Dividend of ${dividend.amount} ${dividend.currency} detached on ${dividend.ex_date}, not counted.` : ''}`);
+  const [up, down] = [moves.filter((m) => m.change > 0).length, moves.filter((m) => m.change < 0).length];
+  return `[FACT] Closes of the week, the largest rise first${kept === moves ? '' : ` (the ${MOVES_SHOWN / 2} largest and the ${MOVES_SHOWN / 2} smallest of ${moves.length})`}:\n${lines.join('\n')}\n\n[FACT] Over the week, ${up} up and ${down} down; mean change ${signed(moves.reduce((sum, m) => sum + m.change, 0) / moves.length)}.\n\n`;
+}
+
 const pressLines = (news, releases) => news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || `- No ${releases.titles.length ? 'other ' : ''}news collected for the period.`;
 
 /** The news of one stock, its own releases first. */
@@ -274,7 +294,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
 
 ## 1. Key fact of the week
 
-${releases.text}[FACT] News recorded between ${weekStart} and ${today}:
+${weekText(weekOfPrices(db, companies, { weekStart, today }))}${releases.text}[FACT] News recorded between ${weekStart} and ${today}:
 ${newsLines}
 
 [FACT] Latest macro signals available in the database, with their observation period:

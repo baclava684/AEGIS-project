@@ -22,6 +22,9 @@ const FRAME = {
   '## 9. Appendix — Vault notes created or linked this week': '## 9. Annexe — notes créées ou liées cette semaine',
 
   // 1. Key fact
+  'Closes of the week, the largest rise first (the {0} largest and the {1} smallest of {2}):': 'Clôtures de la semaine, de la plus forte hausse à la plus forte baisse (les {0} premières et les {1} dernières sur {2}) :',
+  'Closes of the week, the largest rise first:': 'Clôtures de la semaine, de la plus forte hausse à la plus forte baisse :',
+  'Over the week, {0} up and {1} down; mean change {2}.': 'Sur la semaine : {0} en hausse, {1} en baisse ; variation moyenne {2}.',
   'Official releases of the followed companies, filed with the AMF between {0} and {1}:': 'Communiqués officiels des sociétés suivies, déposés auprès de l’AMF entre le {0} et le {1} :',
   'News recorded between {0} and {1}:': 'Actualités enregistrées entre le {0} et le {1} :',
   'Latest macro signals available in the database, with their observation period:': 'Derniers indicateurs économiques enregistrés, avec leur période d’observation :',
@@ -46,7 +49,7 @@ const FRAME = {
   'The recorded recommendation is “{0}” with a conviction of {1}; its invalidation level is {2} and its review date is {3}.': 'La recommandation enregistrée est « {0} », avec une conviction de {1} ; elle est remise en cause par : {2}. Prochain examen le {3}.',
   'No associated active recommendation is available; no substitute advice or invalidation level is created.': 'Aucune recommandation en cours n’y est liée ; aucun avis ni seuil de remplacement n’est créé.',
   'Price, earnings and dividend data may come from different periods; their dates and sources must be checked separately before any interpretation.': 'Le cours, les résultats et le dividende peuvent venir de périodes différentes ; leurs dates et leurs sources sont à vérifier séparément avant toute interprétation.',
-  'A different development in earnings or in the sector situation may change the thesis associated with {0}. ': 'Une autre évolution des résultats ou du secteur peut changer la thèse sur {0}. ',
+  'A different development in earnings or in the sector situation may change the thesis associated with {0}.': 'Une autre évolution des résultats ou du secteur peut changer la thèse sur {0}.',
   'A review is scheduled for {0}; the invalidation threshold given above describes the recorded rule and is not a guarantee of protection.': 'Un examen est prévu le {0} ; le seuil de remise en cause ci-dessus décrit la règle enregistrée, il ne garantit aucune protection.',
   'Without an active recommendation, no invalidation threshold is assigned automatically.': 'Sans recommandation en cours, aucun seuil de remise en cause n’est fixé automatiquement.',
   'The absence of an event from the database does not prove its absence from the market; it limits this file to the information actually collected.': 'Qu’un événement ne soit pas enregistré ne prouve pas qu’il n’a pas eu lieu ; ce dossier se limite aux informations réellement collectées.',
@@ -98,6 +101,8 @@ const ITEMS = {
   'Closing prices, dividends and earnings may be revised by their providers; the history must be checked before any performance analysis.': 'Les clôtures, les dividendes et les résultats peuvent être corrigés par leurs fournisseurs ; l’historique est à vérifier avant toute analyse de performance.',
   'Forecasts, probabilities and scenarios are conditional estimates: they are not future facts.': 'Les prévisions, les probabilités et les scénarios sont des estimations sous conditions, pas des faits à venir.',
   '{0}: {1}; period {2}; source {3}; internal severity {4}.': '{0} : {1} ; période {2} ; source : {3} ; sévérité interne {4}.',
+  '**{0}**: {1} on {2}, {3} since {4}. Dividend of {5} detached on {6}, not counted.': '**{0}** : {1} le {2}, {3} depuis le {4}. Dividende de {5} détaché le {6}, non compté.',
+  '**{0}**: {1} on {2}, {3} since {4}.': '**{0}** : {1} le {2}, {3} depuis le {4}.',
   '**{0}**: {kind}; period {period}; CAGR {2}; volatility {3}; drawdown {4}.': '**{0}** : {kind} ; période : {period} ; rendement annuel {2} ; volatilité {3} ; perte maximale {4}.',
   '**{0}**: {1}; model probability {her}; impact {3}; invalidation: {4}.': '**{0}** : {1} ; probabilité selon le modèle : {her} ; impact : {3} ; remise en cause : {4}.',
   '{0} — {event}, dividend of {1} FY{2}: {3} (status {4}, source {5}).': '{0} — {event}, dividende de {1}, exercice {2} : {3} (état : {4}, source : {5}).',
@@ -144,12 +149,13 @@ const compiled = (texts, flags, end = '') => Object.entries(texts).map(([english
   const source = english.split(/\{\w+\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*?)');
   return { pattern: new RegExp(source + end, flags), names, french };
 });
-const frame = compiled(FRAME, 'y'); const items = compiled(ITEMS, 'y', '$'); const issues = compiled(ISSUES, 'y', '$');
+// A sentence ends before a space or the end of the line: the point of "+2.36 %" or of "A.PA" ends nothing.
+const frame = compiled(FRAME, 'y', '(?=\\s|$)'); const items = compiled(ITEMS, 'y', '$'); const issues = compiled(ISSUES, 'y', '$');
 const stored = compiled(Object.fromEntries([...frenchOf].filter(([english]) => /\{\d\}/.test(english))), 'y', '$');
 
 /** "16.4 billion EUR" → "16,4 milliards EUR"; "-3.5 %" → "-3,5 %". */
 function frenchNumber(value) {
-  const held = /^(-?[\d,]*\.?\d+)( billion| million)?( [^\s\d][^\s]{0,8}| \(currency not declared\))?$/.exec(value);
+  const held = /^([-+]?[\d,]*\.?\d+)( billion| million)?( [^\s\d][^\s]{0,8}| \(currency not declared\))?$/.exec(value);
   if (!held) return null;
   const [, figure, scale = '', unit = ''] = held; const many = Math.abs(Number(figure.replaceAll(',', ''))) >= 2 ? 's' : '';
   return figure.replaceAll(',', '\u202f').replace('.', ',') + ({ ' billion': ` milliard${many}`, ' million': ` million${many}` }[scale] ?? '') + (unit === ' (currency not declared)' ? ' (devise non déclarée)' : unit);
