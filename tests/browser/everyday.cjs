@@ -56,6 +56,11 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     assert.match(shown, /A\.PA\s+Small one\s+\+23\.33 %\s+81 EUR/); assert.match(shown, /B\.PA\s+Large one\s+0\.00 %\s+50\.2M EUR/); assert.match(shown, /Most traded, in EUR/); assert.equal(await page.locator('td.t-down', { hasText: '0.00 %' }).count(), 0); await page.unroute(/\/api\/v1\/movers\?/);
     console.log('ok - market moves say who moved, and for how much money');
 
+    // A strategy shows its stocks and their weights, and its curve.
+    await open('/strategies'); const first = page.locator('#app-main details.c-details').first(); assert.equal(await first.getAttribute('open'), ''); assert.match(await first.locator('summary').first().innerText(), /: \d+ stock\(s\)$/);
+    const weights = (await first.locator('tbody').first().locator('tr td:nth-child(4)').allInnerTexts()).map((text) => Number.parseFloat(text)); assert.ok(Math.abs(weights.reduce((a, b) => a + b, 0) - 100) < 0.6, `the weights make a whole: ${weights}`); assert.deepEqual(weights, [...weights].sort((a, b) => b - a)); assert.ok(await first.locator('.c-viz svg').count() >= 1);
+    console.log('ok - a strategy shows what it holds');
+
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
     const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).';
     const reader2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce' }); await reader2.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); const stockPage = await reader2.newPage(); await stockPage.route(/\/api\/v1\/companies\/AIR\.PA$/, one((data) => { Object.assign(data, { day_change_pct: 1.25, week_change_pct: -3 }); data.recommendations[0].arguments_json = JSON.stringify([{ tag: 'HYPOTHÈSE', text: state }]); }));
