@@ -27,7 +27,7 @@
 
 ## Current phase
 
-Thirty-eighth cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 271 are merged. Queue: `queue12.tsv` (complete runs) and `queue13.tsv` (pull requests): `reliability-macos-watch` (PR 272), `desktop-macos` (body `pr186.md`). Then, once reviewed: `quant-lab-can-find` (`pr187.md`) and `frontend-lab-results` (`pr188.md`), after merging `desktop-macos` into the first and the first into the second. Next free numbers: test 314, migration 044, ADR-054.
+Thirty-eighth cycle. `main` is at `aeb5a76` (PR 179 to 203), delivered. PR 204 to 210 are merged and delivered (`main` is at `dd48d5c`). PR 211 to 273 are merged. Queue: see `NEXT_ACTIONS.md`. Next free numbers: test 315, migration 044, ADR-054.
 
 - The owner approved PR 115, 153 and 155 in this conversation; all are merged. The owner merged PR 114 (03:41), 120 (04:41) and 124 (05:41) on 24 December. Also useful to know: does the AMF source work on their computer?
 - Another Claude session of the same account reviews and merges pull requests. What it says is information, not an answer of the owner.

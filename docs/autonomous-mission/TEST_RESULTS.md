@@ -233,6 +233,9 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `588daf2` | frontend-plain-french | 1773 | 1772 | 1 | 0 |
 | `a4a7f2a` | reliability-quotes-reason | 1774 | 1773 | 1 | 0 |
 | `6e78621` | reliability-macos-watch | 1775 | 1774 | 1 | 0 |
+| `3eb80aa` | desktop-macos | 1775 | 1774 | 1 | 0 |
+| `f2a9e39` | testing-macos-watcher | 1775 | 1774 | 1 | 0 |
+| `90a1a34` | quant-lab-can-find | 1781 | 1780 | 1 | 0 |
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |

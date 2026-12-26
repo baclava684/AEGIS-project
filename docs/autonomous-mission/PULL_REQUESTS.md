@@ -204,4 +204,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [269](https://github.com/baclava684/AEGIS-project/pull/269) | Strategies: the cap per position holds when both caps cannot be respected | Merged 05:14 |
 | [270](https://github.com/baclava684/AEGIS-project/pull/270) | The French pages speak French, and a thing has one name | Merged 05:24 (`89f79bc`) |
 | [271](https://github.com/baclava684/AEGIS-project/pull/271) | An incomplete collection of prices says why | Merged 09:00 (`fe99198`) |
-| [272](https://github.com/baclava684/AEGIS-project/pull/272) | macOS: a note written as the watching starts is not missed | Open, merged as soon as its checks are green |
+| [272](https://github.com/baclava684/AEGIS-project/pull/272) | macOS: a note written as the watching starts is not missed | Merged 09:10 (`adc2383`) |
+| [273](https://github.com/baclava684/AEGIS-project/pull/273) | The desktop application is built, signed and driven on macOS | Merged 09:19 (`a4d0e0c`) |
+| [274](https://github.com/baclava684/AEGIS-project/pull/274) | The checks of the notes watcher hold on macOS | Open, merged as soon as its checks are green |
