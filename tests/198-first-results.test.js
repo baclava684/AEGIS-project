@@ -14,7 +14,7 @@ test('First collection: prices, forecasts and decisions of the followed stocks b
   await startBackgroundWork({ db, scheduler, logger, config: { enableLiveFetch: true, catchUpMissedJobs: true } });
   const quick = ['ingest_macro', 'ingest_regulatory', 'ingest_news'];
   assert.deepEqual(ran.slice(0, 10), ['ingest_quote_history', 'model_validation', 'ingest_dividends', 'forecast_run', 'intelligence_refresh', ...quick, 'forecast_run', 'intelligence_refresh']);
-  assert.deepEqual(ran.slice(9), INITIAL_LOAD_JOBS.filter((job) => !quick.includes(job)), 'nothing else is left out, and nothing is asked twice');
+  assert.deepEqual(ran.slice(10), INITIAL_LOAD_JOBS.filter((job) => !quick.includes(job)), 'nothing else is left out, and nothing is asked twice');
   const slow = ['ingest_fundamentals', 'ingest_macro_series', 'ingest_news_gdelt', 'ingest_universe']; assert.ok(slow.every((job) => ran.indexOf(job) > ran.indexOf('forecast_run'))); assert.ok(ran.lastIndexOf('forecast_run') > ran.lastIndexOf('ingest_news_gdelt'), 'made again with everything');
 });
 
