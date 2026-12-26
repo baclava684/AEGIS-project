@@ -75,18 +75,18 @@ test('MCP scopes : une clé lecture seule ne peut pas écrire, une clé absente 
     const analyst = ctx.security.createApiKey({ name: 'analyste', scopes: ['read:data', 'write:analyses'] });
     ctx.close();
 
-    // 1) Clé `read:data` : lecture OK, écriture refusée (-32002)
+    // 1) Clé `read:data` : lecture OK, écriture refusée (403)
     const read = await runSession(env, reader.key, [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
       { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_open_forecasts', arguments: {} } },
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'write_vault_note', arguments: { id: 'n1', type: 'news', filename: 'NEWS--test.md', autoBody: 'x' } } },
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_company_context', arguments: { ticker: 'AIR.PA' } } },
     ]);
-    assert.equal(read.byId(2).result.content.length, 1, 'liste des prévisions ouvertes autorisée');
-    assert.equal(read.byId(3).error.code, -32002, 'écriture refusée pour une clé read:data');
-    assert.match(read.byId(3).error.message, /write:vault/);
-    assert.equal(read.byId(4).error.code, -32002, 'contexte vault refusé sans read:vault');
-    assert.match(read.byId(4).error.message, /read:vault/);
+    assert.equal(read.byId(2).result.content.length, 1, 'liste des prévisions ouvertes autorisée'); assert.equal(read.byId(2).result.isError, undefined);
+    assert.equal(read.byId(3).result._meta.status, 403, 'écriture refusée pour une clé read:data');
+    assert.match(read.byId(3).result.content[0].text, /write:vault/);
+    assert.equal(read.byId(4).result._meta.status, 403, 'contexte vault refusé sans read:vault');
+    assert.match(read.byId(4).result.content[0].text, /read:vault/);
 
     // 2) Clé `write:analyses` : résolution d'une prévision ensuite (404 = scope accordé, métier refusé)
     const analystSession = await runSession(env, analyst.key, [
@@ -94,9 +94,9 @@ test('MCP scopes : une clé lecture seule ne peut pas écrire, une clé absente 
       { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'write_vault_note', arguments: { id: 'n2', type: 'news', filename: 'NEWS--test2.md', autoBody: 'x' } } },
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'resolve_forecast', arguments: { forecast_id: 'fc_inexistant', outcome_price: -3 } } },
     ]);
-    assert.equal(analystSession.byId(1).error.data.status, 404, 'scope write:analyses accordé : le refus vient du métier');
-    assert.equal(analystSession.byId(2).error.code, -32002, 'write:vault toujours requis pour écrire une note');
-    assert.equal(analystSession.byId(3).error.data.status, 400, 'prix négatif refusé avant toute écriture');
+    assert.equal(analystSession.byId(1).result._meta.status, 404, 'scope write:analyses accordé : le refus vient du métier');
+    assert.equal(analystSession.byId(2).result._meta.status, 403, 'write:vault toujours requis pour écrire une note');
+    assert.equal(analystSession.byId(3).result._meta.status, 400, 'prix négatif refusé avant toute écriture');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

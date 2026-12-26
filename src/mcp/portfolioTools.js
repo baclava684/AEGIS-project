@@ -33,7 +33,7 @@ const TOOLS = [
       const ticker = args.ticker.trim().toUpperCase();
       if (!TICKER.test(ticker)) throw failure(400, 'Invalid MCP arguments: ticker is not a stock symbol.');
       const detail = decisionDetail(db, ticker, { history: DECISION_HISTORY });
-      if (!detail) throw failure(404, 'No decision recorded for this stock.');
+      if (!detail) throw failure(404, `No decision recorded for ${ticker}: one is made each trading day for the stocks on the watchlist and for those the simulated portfolio holds.`);
       return detail;
     },
   },

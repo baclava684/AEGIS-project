@@ -122,7 +122,7 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
       assert.equal(t.inputSchema?.type, 'object', `schéma JSON exposé pour ${t.name}`);
     }
 
-    // Outil inconnu → erreur JSON-RPC -32000, le serveur reste vivant
+    // Outil inconnu → erreur du protocole, -32602, le serveur reste vivant
     send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'supprimer_tout', arguments: {} } });
     // Résolution d'une prévision inexistante → erreur métier 404, pas un crash
     send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'resolve_forecast', arguments: { forecast_id: 'fc_inexistant', outcome_price: 100 } } });
@@ -143,20 +143,23 @@ test('MCP stdio : parcours JSON-RPC complet sur une instance isolée (initialize
     const missingAutoBody = byId(8);
     assert.equal(unknown.id, 3);
     assert.match(unknown.error.message, /unknown/i);
-    assert.equal(unknown.error.data.status, 404);
+    assert.equal(unknown.error.code, -32602); assert.equal(unknown.error.data.status, 404);
     assert.equal(missing.id, 4);
-    assert.match(missing.error.message, /not found/i);
-    assert.equal(missing.error.data.status, 404);
+    // What a tool answers is in its result, where the assistant reads it, and says that it is an error.
+    const refusal = (m) => { assert.equal(m.error, undefined); assert.equal(m.result.isError, true); return { text: m.result.content[0].text, ...m.result._meta }; };
+    assert.match(refusal(missing).text, /not found/i);
+    assert.equal(refusal(missing).status, 404);
     assert.equal(method.id, 5);
     assert.equal(method.error.code, -32601);
     assert.equal(open.id, 6);
     const payload = JSON.parse(open.result.content[0].text);
     assert.ok(Array.isArray(payload), 'list_open_forecasts renvoie un tableau JSON');
-    assert.equal(badHorizon.error.code, -32602);
-    assert.equal(badHorizon.error.data.status, 400);
-    assert.equal(badHorizon.error.data.code, 'MCP_INVALID_ARGUMENTS');
-    assert.equal(missingAutoBody.error.code, -32602);
-    assert.equal(missingAutoBody.error.data.code, 'MCP_INVALID_ARGUMENTS');
+    assert.deepEqual([refusal(badHorizon).status, refusal(badHorizon).code], [400, 'MCP_INVALID_ARGUMENTS']); assert.match(refusal(badHorizon).text, /horizon must be one of/);
+    assert.equal(refusal(missingAutoBody).code, 'MCP_INVALID_ARGUMENTS'); assert.equal(open.result.isError, undefined);
+    // The version of the protocol: the one that is asked for, or the newest one before it.
+    for (const [n, [asked, given]] of [['2025-11-25', '2025-11-25'], ['2025-06-18', '2025-06-18'], ['2025-03-26', '2024-11-05'], ['2024-11-05', '2024-11-05'], ['2027-01-01', '2025-11-25'], ['2020-01-01', '2024-11-05'], [undefined, '2024-11-05'], [7, '2024-11-05']].entries()) {
+      const count = messages.length; send({ jsonrpc: '2.0', id: `v${n}`, method: 'initialize', params: { protocolVersion: asked, capabilities: {} } }); await waitFor(count + 1); assert.equal(byId(`v${n}`).result.protocolVersion, given, String(asked));
+    }
     // "Are you still there?": a client can stop a server that does not answer.
     const before = messages.length; send({ jsonrpc: '2.0', id: 'ping-1', method: 'ping' }); await waitFor(before + 1); assert.deepEqual(byId('ping-1'), { jsonrpc: '2.0', id: 'ping-1', result: {} });
   } finally {

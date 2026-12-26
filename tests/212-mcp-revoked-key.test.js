@@ -28,9 +28,9 @@ test('MCP: a key revoked or restricted while the server is open stops at the nex
   let calls = 0;
   const call = async (name) => { calls += 1; child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: calls, method: 'tools/call', params: { name, arguments: {} } })}\n`); return JSON.parse((await answers.next()).value); };
 
-  assert.ok((await call('get_market_movers')).result, 'an active key');
+  const allowed = (await call('get_market_movers')).result; assert.ok(allowed && !allowed.isError, 'an active key');
   db.prepare('UPDATE api_keys SET scopes_json = ? WHERE id = ?').run(JSON.stringify(['read:vault']), id);
-  assert.equal((await call('get_market_movers')).error.data.status, 403, 'restricted in the meantime');
+  const refused = (await call('get_market_movers')).result; assert.deepEqual([refused.isError, refused._meta.status, refused.content[0].text], [true, 403, 'Insufficient scope: read:data required.'], 'restricted in the meantime');
   db.prepare('UPDATE api_keys SET active = 0, revoked_at = ? WHERE id = ?').run(new Date().toISOString(), id);
   const { error } = await call('get_market_movers');
   assert.deepEqual([error.code, error.data.status], [-32001, 401]);

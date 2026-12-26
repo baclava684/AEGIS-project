@@ -39,6 +39,8 @@ test('Numbers lose only the digits that come from the computer', () => {
 test('A stock is known by its symbol, its usual name or its symbol without the exchange', async () => {
   const companies = ctx.db.prepare('SELECT ticker, name, aliases_json FROM companies').all(); for (const [given, expected] of [['air.pa', ['AIR.PA']], [' Airbus ', ['AIR.PA']], ['AIRBUS SE', ['AIR.PA']], ['AIR', ['AIR.PA']], ['l’oréal', ['OR.PA']], ['Twin', ['TWA.PA', 'TWB.AS']], ['Twin NV', ['TWB.AS']], ['AAPL', []], ['', []]]) assert.deepEqual(stockGiven(given, companies).sort(), expected, given);
   assert.equal((await call('get_chart_series', { ticker: 'airbus' })).ticker, 'AIR.PA'); await assert.rejects(call('get_dividend_yields', { ticker: 'twin' }), /several stocks answer to "twin": TWA\.PA, TWB\.AS/); assert.deepEqual((await call('list_insider_transactions', { ticker: 'aapl' })), [], 'not known here: asked as it is');
+  await assert.rejects(call('list_dividend_events', { ticker: 'airb' }), { statusCode: 404, code: 'MCP_UNKNOWN_STOCK', message: 'No stock here answers to "airb". Close names: Airbus SE (AIR.PA).' });
+  await assert.rejects(call('get_dividend_yields', { ticker: 'Nowhere Inc' }), /No stock here answers to "Nowhere Inc"\. Give its symbol/); await assert.rejects(call('get_decision', { ticker: 'twin nv' }), /No decision recorded for TWB\.AS: one is made/);
 });
 
 test('What only reads says so', () => {

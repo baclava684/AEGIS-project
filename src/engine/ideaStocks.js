@@ -62,6 +62,13 @@ export function stocksNamed(text, companies) {
   return found;
 }
 
+/** Up to `limit` stocks whose usual name holds what was given ("credit": "Crédit Agricole (ACA.PA)"), to put someone back on the way. The shortest names first. */
+export function closeStocks(given, companies, limit = 5) {
+  const wanted = norm(given).replaceAll('’', "'").trim(); if (wanted.length < 3) return [];
+  return companies.filter((company) => usualNames(company).some((label) => label.includes(wanted))).sort((a, b) => a.name.length - b.name.length || a.ticker.localeCompare(b.ticker))
+    .slice(0, limit).map(({ name, ticker }) => `${name} (${ticker})`);
+}
+
 /** Symbols of the stocks meant by an answer that holds nothing else: a symbol, a symbol without its exchange, or a usual name. The first way that finds something decides. */
 export function stockGiven(given, companies) {
   const wanted = norm(given).replaceAll('’', "'").trim(); if (!wanted) return [];

@@ -2,7 +2,7 @@ import { listPolitical } from '../ingestion/political.js';
 import { crossReference } from '../engine/crossref.js';
 import { resolveForecast } from '../engine/learning.js';
 import { proposeStrategy } from '../engine/strategies.js';
-import { stockGiven } from '../engine/ideaStocks.js';
+import { closeStocks, stockGiven } from '../engine/ideaStocks.js';
 import { listAlertEvents } from '../engine/alerts.js';
 import { listRegulatoryFilings } from '../ingestion/amfBdif.js';
 import { buildMacroSnapshot } from '../engine/macroSnapshot.js';
@@ -243,11 +243,21 @@ export function validateMcpToolArguments(definition, args) {
   return args;
 }
 
-/** The symbol of a stock given by its symbol, its usual name ("Airbus") or its symbol without the exchange ("AIR"). What is not known here goes on as it is. */
+/** Tools whose rows can be about a stock that is not in the list of companies: filings, news. */
+const BEYOND_THE_LIST = new Set(['search_knowledge', 'list_amf_filings', 'list_insider_transactions', 'list_political_disclosures', 'cross_reference_sources']);
+
+/**
+ * The symbol of a stock given by its symbol, its usual name ("Airbus") or its symbol without the exchange ("AIR"). One that is not known is said to be so: an empty list would
+ * read as "no dividend", when the name was not understood.
+ */
 function withKnownStock(db, toolName, args) {
   const given = args.ticker; if (!given || toolName === 'write_vault_note') return args;
-  const found = stockGiven(given, db.prepare('SELECT ticker, name, aliases_json FROM companies ORDER BY ticker').all());
+  const companies = db.prepare('SELECT ticker, name, aliases_json FROM companies ORDER BY ticker').all(); const found = stockGiven(given, companies);
   if (found.length > 1) throw invalidArguments(`several stocks answer to "${given.trim().slice(0, 60)}": ${found.slice(0, 8).join(', ')}. Give the symbol.`);
+  if (!found.length && !BEYOND_THE_LIST.has(toolName)) {
+    const close = closeStocks(given, companies); const err = new Error(`No stock here answers to "${given.trim().slice(0, 60)}". ${close.length ? `Close names: ${close.join(', ')}.` : 'Give its symbol, with the exchange (AIR.PA).'}`);
+    throw Object.assign(err, { statusCode: 404, code: 'MCP_UNKNOWN_STOCK' });
+  }
   return { ...args, ticker: found[0] ?? given.trim().toUpperCase() };
 }
 
@@ -261,7 +271,7 @@ export async function invokeMcpTool({ toolName, args = {}, principal, ctx }) {
   const def = MCP_TOOL_DEFINITIONS.find((t) => t.name === toolName);
   if (!def) {
     const err = new Error(`Unknown MCP tool: ${toolName}`);
-    err.statusCode = 404;
+    err.statusCode = 404; err.code = 'MCP_UNKNOWN_TOOL';
     throw err;
   }
   if (!ctx.security.hasScope(principal, def.requiredScope)) {

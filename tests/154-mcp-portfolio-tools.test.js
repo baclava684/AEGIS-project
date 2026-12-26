@@ -72,8 +72,8 @@ test('a tool gives what the API gives', async () => {
 
 test('refusals: scope, unknown stock, invalid arguments, session cookie', async () => {
   for (const name of NAMES) await assert.rejects(() => invoke(name, { ticker: 'AIR.PA' }, 'vaultOnly'), { statusCode: 403 }, name);
-  await assert.rejects(() => invoke('get_decision', { ticker: 'NONE.PA' }), { statusCode: 404 });
-  for (const [tool, args] of [['get_decision', {}], ['get_decision', { ticker: "x' OR 1=1 --" }], ['get_decision', { ticker: 5 }], ['list_decisions', { state: 'buy' }], ['list_paper_orders', { limit: 0 }], ['list_paper_orders', { limit: 1.5 }], ['list_paper_orders', { limit: 1e9 }]]) {
+  for (const ticker of ['NONE.PA', "x' OR 1=1 --"]) await assert.rejects(() => invoke('get_decision', { ticker }), { statusCode: 404, code: 'MCP_UNKNOWN_STOCK' });
+  for (const [tool, args] of [['get_decision', {}], ['get_decision', { ticker: 5 }], ['list_decisions', { state: 'buy' }], ['list_paper_orders', { limit: 0 }], ['list_paper_orders', { limit: 1.5 }], ['list_paper_orders', { limit: 1e9 }]]) {
     await assert.rejects(() => invoke(tool, args), { statusCode: 400 }, `${tool} ${JSON.stringify(args)}`);
   }
   const call = (headers) => fetch(`${base}/api/v1/mcp/call`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ tool: 'get_paper_portfolio' }) });
