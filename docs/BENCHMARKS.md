@@ -637,8 +637,8 @@ version 1.0.1, run the same day on the same worlds:
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | No signal | default (5 days, long only) | 60 | 2 | **0** | 5 | 1 |
 | No signal | matched (1 day, long and short) | 60 | 1 | **0** | 5 | 1 |
-| Signal | default | 30 | 21 | 20 | 30 | 30 |
-| Signal | matched | 30 | 22 | 22 | 30 | 30 |
+| Signal | default | 30 | 21 | **24** | 30 | 30 |
+| Signal | matched | 30 | 22 | **26** | 30 | 30 |
 
 With 0 of 60, the true rate is below 6 % (Clopper-Pearson, 95 %).
 
