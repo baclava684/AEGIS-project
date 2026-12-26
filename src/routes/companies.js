@@ -77,6 +77,11 @@ async function analyze({ req, res, ctx, security, authorizeWrite }, ticker) {
   return sendJson(res, 201, { ...result, vaultContext: notesFor(result.vaultContext, security.hasScope(principal, 'read:vault')) });
 }
 
+/** What the price did over the last session and over the week. */
+const changesOf = (db, company, today) => ({
+  day_change_pct: changeOfSession(db, company.ticker, today), week_change_pct: weekOfPrices(db, [company], { weekStart: addCalendarDays(today, -7), today })[0]?.change ?? null,
+});
+
 /** Published accounts of a company, the latest first: earnings per share in the shares of today, revenue against the same period a year before, and what the price makes of them. */
 function accountsOf(db, company, { today, quotes }) {
   const price = quotes.find((q) => q.close > 0 && !isUntrustedSource(q.source))?.close ?? null;
@@ -108,8 +113,7 @@ export async function handle(c) {
         latest_date: q?.date ?? null,
         latest_source: q?.source ?? null,
         latest_close_verified: q ? hasVerifiedClose(q, { timezone: config.timezone }) : false,
-        day_change_pct: changeOfSession(db, c.ticker, quoteToday),
-        week_change_pct: weekOfPrices(db, [c], { weekStart: addCalendarDays(quoteToday, -7), today: quoteToday })[0]?.change ?? null,
+        ...changesOf(db, c, quoteToday),
         // In the shares of the price beside it: after a split of 4 for 1, a forecast of 2,500 stood next to a price of 600.
         latest_p50: fc ? Number((fc.p50 / sharesSince(db, { ...fc, ticker: c.ticker })).toFixed(6)) : null,
         latest_action: rec?.action ?? null,
@@ -216,7 +220,8 @@ export async function handle(c) {
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
     const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC, id DESC LIMIT 10').all(ticker);
     const vault_context = await notesOf(ctx.vault, ticker, canReadPrivate(req, 'read:vault'));
-    return sendJson(res, 200, { company, quotes, earnings, price_to_earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
+    const { day_change_pct, week_change_pct } = changesOf(db, company, quoteToday);
+    return sendJson(res, 200, { company, quotes, day_change_pct, week_change_pct, earnings, price_to_earnings, dividends, forecasts, recommendations, lessons, vault_context, intelligence: /^[A-Za-z0-9.^_-]{1,24}$/.test(ticker) ? crossReference(db, ticker, { asOf: today }) : null });
   }
 
   // ---- Graphique OHLC + indicateurs (chandeliers, SMA/EMA/RSI/MACD/Bollinger) ----

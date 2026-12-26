@@ -15,6 +15,6 @@
     return panel(t('accounts.title'), `${said ? `<p><strong>${said}</strong></p>` : ''}
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('accounts.title')}"><table class="c-table">
         <thead><tr><th>${t('accounts.period')}</th>${['revenue', 'change', 'margin', 'eps', 'fcf'].map((key) => `<th class="is-num">${t(`accounts.${key}`)}</th>`).join('')}<th>${t('accounts.published')}</th><th>${t('accounts.source')}</th></tr></thead>
-        <tbody>${rows.map((e) => `<tr><td style="white-space:nowrap;"><strong>${accountsPeriod(e.period)}</strong></td>${cells(e).map((cell) => `<td class="is-num">${cell}</td>`).join('')}<td style="white-space:nowrap;">${dateFr(e.date_publication)}</td><td>${sourceLabel(e.source)}</td></tr>`).join('')}</tbody></table></div>
+        <tbody>${rows.map((e) => `<tr><td style="white-space:nowrap;"><strong>${accountsPeriod(e.period)}</strong></td>${cells(e).map((cell) => `<td class="is-num">${cell}</td>`).join('')}<td style="white-space:nowrap;">${dateFr(e.date_publication)}</td><td style="overflow-wrap:anywhere;">${sourceLabel(e.source)}</td></tr>`).join('')}</tbody></table></div>
       <p class="t-micro">${t('accounts.note')}</p>`);
   }

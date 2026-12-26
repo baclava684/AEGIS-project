@@ -1581,7 +1581,7 @@
     return panel(t('accounts.title'), `${said ? `<p><strong>${said}</strong></p>` : ''}
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('accounts.title')}"><table class="c-table">
         <thead><tr><th>${t('accounts.period')}</th>${['revenue', 'change', 'margin', 'eps', 'fcf'].map((key) => `<th class="is-num">${t(`accounts.${key}`)}</th>`).join('')}<th>${t('accounts.published')}</th><th>${t('accounts.source')}</th></tr></thead>
-        <tbody>${rows.map((e) => `<tr><td style="white-space:nowrap;"><strong>${accountsPeriod(e.period)}</strong></td>${cells(e).map((cell) => `<td class="is-num">${cell}</td>`).join('')}<td style="white-space:nowrap;">${dateFr(e.date_publication)}</td><td>${sourceLabel(e.source)}</td></tr>`).join('')}</tbody></table></div>
+        <tbody>${rows.map((e) => `<tr><td style="white-space:nowrap;"><strong>${accountsPeriod(e.period)}</strong></td>${cells(e).map((cell) => `<td class="is-num">${cell}</td>`).join('')}<td style="white-space:nowrap;">${dateFr(e.date_publication)}</td><td style="overflow-wrap:anywhere;">${sourceLabel(e.source)}</td></tr>`).join('')}</tbody></table></div>
       <p class="t-micro">${t('accounts.note')}</p>`);
   }
   // ===== src/web/client/20-overview.js =====
@@ -1687,7 +1687,12 @@
           <span class="t-micro"><time datetime="${esc(r.published_date)}" title="${esc(r.published_at_raw)}">${esc(r.published_date)}</time> · ${esc(label(r))}${r.update_status && r.update_status !== 'NEW' ? ` · <span class="c-chip c-chip--warn">${esc(r.update_status)}</span>` : ''}</span>
           ${externalLink(r.document_url, `${esc(r.title)}<span class="u-sr-only"> — ${t('company.regOpen')}</span>`, { otherwise: `<span>${esc(r.title)}</span> <span class="t-micro">${t('company.regNoDocument')}</span>` })}
         </li>`).join('')}</ul>` : `<p>${t('company.regNone')}</p>`}
-      <p class="t-micro">${esc(payload.meta?.attribution || '')} · ${esc(payload.meta?.licence || '')} · ${t('company.regRetrieved', { at: esc(rows[0]?.retrieved_at || t('common.na')) })}</p>`;
+      <p class="t-micro">${esc(payload.meta?.attribution || '')} · ${esc(payload.meta?.licence || '')} · ${t('company.regRetrieved', { at: rows[0]?.retrieved_at ? dateTimeFr(rows[0].retrieved_at) : t('common.na') })}</p>`;
+  }
+
+  function priceChanges(data) {
+    const known = [['dashboard.dayChange', data.day_change_pct], ['dashboard.weekChange', data.week_change_pct]].filter(([, change]) => change !== null && change !== undefined);
+    return known.length ? `<br><span class="t-micro">${known.map(([label, change]) => `${t(label)} <span class="t-num ${signedClass(change)}">${signed(change, 2, ' %')}</span>`).join(' · ')}</span>` : '';
   }
 
   async function renderCompany(ticker) {
@@ -1716,7 +1721,7 @@
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${price(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
+            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${price(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>${priceChanges(data)}` : ''}</span>
             ${rec ? `<span class="c-chip c-chip--estimation">${storedLabel(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
             <button type="button" class="c-btn c-btn--primary c-btn--sm" id="run-analysis-btn">${t('company.restart')}</button>
           </div>
