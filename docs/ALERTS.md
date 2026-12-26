@@ -152,6 +152,10 @@ A triggered alert is written in `alert_deliveries` (migration 043) for each acti
 
 The page Alerts shows how many alerts wait for each webhook.
 
+A webhook only reaches public addresses: each address of its name is checked at the moment of the connection. For IPv6, only the addresses given out for the public network (`2000::/3`) are
+allowed, less the special blocks. Behind a proxy (`NODE_USE_ENV_PROXY=1`), the name is checked before anything leaves; one that this computer cannot resolve is left to the proxy, which then
+decides alone where it leads.
+
 The message gives what was measured: the two closes and their dates, the change or the level, the threshold, the persons and the dates of a filing (`src/engine/alertText.js`). In the
 messages for Slack, `&`, `<` and `>` are escaped: a title that comes from a public document cannot call a whole channel; in those
 for Discord, `[text](address)` is broken up, so that it cannot hide where it leads. The generic format keeps its `summary` and its `payload` as before.

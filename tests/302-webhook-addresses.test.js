@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import dns from 'node:dns';
-import { guardedLookup, isForbiddenAddress, validateWebhookUrl } from '../src/engine/alertNotify.js';
+import https from 'node:https';
+import { createAlertWebhook, guardedLookup, isForbiddenAddress, testAlertWebhook, validateWebhookUrl } from '../src/engine/alertNotify.js';
+import { freshDb } from './helpers/market-fixture.js';
 
 /**
  * A webhook must not reach the local network of the computer. First and last address of each block that is not public, written again from the registries of IANA (special-purpose addresses), and
@@ -32,4 +35,16 @@ test('A name is refused as soon as one of its addresses is not public, or when i
   const ask = (list, options = {}, error = null) => { given = { list, error }; return new Promise((resolve) => { guardedLookup('hook.example.org', options, (err, ...rest) => resolve(err ? err.code ?? err.message : rest)); }); }; const good = { address: '93.184.216.34', family: 4 }; const six = { address: '2606:2800:220:1::1', family: 6 }; const bad = { address: '192.168.1.1', family: 4 };
   assert.deepEqual(await ask([good, six]), ['93.184.216.34', 4]); assert.deepEqual(await ask([good, six], { all: true }), [[good, six]]); assert.deepEqual(await ask([six], 6), ['2606:2800:220:1::1', 6]); assert.deepEqual(await ask([good], null), ['93.184.216.34', 4]);
   for (const list of [[bad], [good, bad], [bad, good], [], undefined]) assert.equal(await ask(list), 'WEBHOOK_FORBIDDEN_ADDRESS'); assert.equal(await ask([], {}, Object.assign(new Error('x'), { code: 'ENOTFOUND' })), 'ENOTFOUND');
+});
+
+/** `NODE_USE_ENV_PROXY=1`, which the guide advises behind a company proxy: the proxy resolves the name, and the check made at the connection never happens. */
+test('Behind a proxy, the name is looked at before anything leaves; one that only the proxy knows is left to it', async (t) => {
+  const db = freshDb(); t.after(() => db.close()); db.prepare("INSERT INTO api_keys (id, name, key_hash, scopes_json, role, active, created) VALUES ('k', 'x', 'k', '[]', 'owner', 1, 'x')").run();
+  const config = { enableAlertWebhooks: true, providerSecretsKey: crypto.randomBytes(32).toString('base64'), providerSecretsKeyVersion: 1, sessionSecret: 's'.repeat(40) }; const { id } = createAlertWebhook(db, config, { ownerId: 'k', label: 'x', kind: 'generic', url: 'https://hook.example.org/x' });
+  let answer; let left = 0; let asked = 0; t.mock.method(dns, 'lookup', (_name, _options, callback) => { asked += 1; callback(...answer); }); t.mock.method(https, 'request', () => { left += 1; throw new Error('left the computer'); });
+  const send = async (proxy, ...given) => { answer = given; left = 0; asked = 0; if (proxy === undefined) delete process.env.NODE_USE_ENV_PROXY; else process.env.NODE_USE_ENV_PROXY = proxy; await testAlertWebhook(db, config, id, 'k'); return { left, asked }; };
+  const before = process.env.NODE_USE_ENV_PROXY; t.after(() => { if (before === undefined) delete process.env.NODE_USE_ENV_PROXY; else process.env.NODE_USE_ENV_PROXY = before; });
+  const inside = [null, [{ address: '192.168.1.1', family: 4 }]]; const outside = [null, [{ address: '93.184.216.34', family: 4 }]]; const unknown = [Object.assign(new Error('x'), { code: 'ENOTFOUND' })];
+  assert.deepEqual(await send('1', ...inside), { left: 0, asked: 1 }, 'a name of the local network'); assert.deepEqual(await send('1', ...outside), { left: 1, asked: 1 }); assert.deepEqual(await send('1', ...unknown), { left: 1, asked: 1 }, 'only the proxy can resolve it');
+  assert.deepEqual(await send(undefined, ...inside), { left: 1, asked: 0 }, 'without a proxy, the connection makes the check itself');
 });

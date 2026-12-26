@@ -117,11 +117,18 @@ export function guardedPost(url, { headers = {}, body = '', timeoutMs = 6_000, l
   });
 }
 
+/** Node sends everything through the proxy of the environment: the name is then resolved by the proxy, and the check made at the connection never happens. */
+const throughProxy = () => /^(1|true)$/i.test(process.env.NODE_USE_ENV_PROXY ?? '') || process.execArgv.includes('--use-env-proxy');
+
+/** Behind a proxy, the name is looked at here first. One that this computer cannot resolve is left to the proxy: many networks only give it that right. */
+const checkBeforeProxy = (hostname) => new Promise((resolve, reject) => { guardedLookup(hostname.replace(/^\[|\]$/g, ''), {}, (err) => (err?.code === 'WEBHOOK_FORBIDDEN_ADDRESS' ? reject(err) : resolve())); });
+
 /** Envoi effectif : implémentation injectée (tests) ou POST HTTPS protégé par défaut. */
 async function postWebhook(fetchImpl, url, { headers, body, timeoutMs }) {
   if (typeof fetchImpl === 'function' && fetchImpl !== globalThis.fetch) {
     return fetchImpl(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers, body });
   }
+  if (throughProxy()) await checkBeforeProxy(new URL(url).hostname);
   return guardedPost(url, { headers, body, timeoutMs });
 }
 
