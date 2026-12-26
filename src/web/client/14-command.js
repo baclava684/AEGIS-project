@@ -3,11 +3,15 @@
   const STATE_TONE = { simulation_candidate: 'up', opportunity_rejected: 'down', risk_restriction: 'down', elevated_uncertainty: 'warn', insufficient_information: 'missing', no_actionable_conclusion: 'fait' };
   const stateChip = (state) => `<span class="c-chip c-chip--${STATE_TONE[state] || 'fait'}">${t(`state.${state}`)}</span>`;
   const REGIME_TONE = { bullish: 'up', bearish: 'down', stress: 'down', sideways: 'fait' };
+  /** Shares of one, shown in percent as in the columns beside them. */
+  const SHARE_REASONS = new Set(['coverage_too_low', 'signals_contradict', 'uncertainty_too_high']);
   const reasonText = (r) => {
     const d = (v) => (num(v) === null ? t('kind.missing') : fmt(v, Number.isInteger(v) ? 0 : Math.abs(v) < 0.1 ? 3 : 2));
-    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)}${t('common.colon')}${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
+    if (r.code.startsWith('risk_')) return brokenLimit({ rule: r.code.slice(5), observed: r.value, limit: r.limit });
     // Measured against the simple reference: 0.002 is 0.2 % better.
     if (r.code === 'forecast_skill_not_demonstrated') return t(`reason.${r.code}`, { value: num(r.value) === null ? t('kind.missing') : signed(r.value * 100, 1, '\u00a0%'), limit: signed(r.limit * 100, 0, '\u00a0%') });
+    const share = (v) => (num(v) === null ? t('kind.missing') : `${fmt(v * 100, 0)}\u00a0%`);
+    if (SHARE_REASONS.has(r.code)) return t(`reason.${r.code}`, { value: share(r.value), limit: share(r.limit) });
     return t(`reason.${r.code}`, { value: d(r.value), limit: d(r.limit) });
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));

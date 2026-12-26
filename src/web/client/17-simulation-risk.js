@@ -16,17 +16,20 @@
     return ORDER_REASONS.has(reason) ? t(`orderReason.${reason}`) : esc(reason);
   };
   const PERCENT_RULES = new Set(['order_size', 'position_size', 'gross_exposure', 'sector_exposure', 'liquidity', 'volatility', 'market_anomaly']);
+  /** One limit that is broken, with what was measured and what is allowed: "Order size: 11.7 %, 5.0 % at most". */
+  function brokenLimit(k) {
+    if (k.missing || num(k.observed) === null || num(k.limit) === null) return t(`rule.${k.rule}`);
+    const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const observed = Math.abs(k.observed);
+    // As many decimals as it takes to tell the two numbers apart: "5.0 %, 5.0 % at most" would explain nothing.
+    let digits = k.rule === 'correlation' || (unit && !Number.isInteger(k.limit * 10)) ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
+    return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
+  }
+
   /** Why an order was refused: each limit with what the order made of it, and the quantity that would have been accepted. "Order size" alone taught nothing. */
   function refusal(order) {
     const { breaches = [], largest_quantity: largest } = order.risk ?? {};
     if (order.status !== 'rejected' || !breaches.length) return orderReason(order.reason);
-    const said = breaches.map((k) => {
-      if (k.missing || num(k.observed) === null || num(k.limit) === null) return t(`rule.${k.rule}`);
-      const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const observed = Math.abs(k.observed);
-      // As many decimals as it takes to tell the two numbers apart: "5.0 %, 5.0 % at most" would explain nothing.
-      let digits = k.rule === 'correlation' || (unit && !Number.isInteger(k.limit * 10)) ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
-      return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
-    });
+    const said = breaches.map(brokenLimit);
     return `${said.join('<br>')}${num(largest) === null ? '' : `<br><strong>${largest > 0 ? t('sim.largest', { n: fmt(largest, 0) }) : t('sim.largestNone')}</strong>`}`;
   }
 

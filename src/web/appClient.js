@@ -1121,10 +1121,13 @@
   const STATE_TONE = { simulation_candidate: 'up', opportunity_rejected: 'down', risk_restriction: 'down', elevated_uncertainty: 'warn', insufficient_information: 'missing', no_actionable_conclusion: 'fait' };
   const stateChip = (state) => `<span class="c-chip c-chip--${STATE_TONE[state] || 'fait'}">${t(`state.${state}`)}</span>`;
   const REGIME_TONE = { bullish: 'up', bearish: 'down', stress: 'down', sideways: 'fait' };
+  const SHARE_REASONS = new Set(['coverage_too_low', 'signals_contradict', 'uncertainty_too_high']);
   const reasonText = (r) => {
     const d = (v) => (num(v) === null ? t('kind.missing') : fmt(v, Number.isInteger(v) ? 0 : Math.abs(v) < 0.1 ? 3 : 2));
-    if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)}${t('common.colon')}${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
+    if (r.code.startsWith('risk_')) return brokenLimit({ rule: r.code.slice(5), observed: r.value, limit: r.limit });
     if (r.code === 'forecast_skill_not_demonstrated') return t(`reason.${r.code}`, { value: num(r.value) === null ? t('kind.missing') : signed(r.value * 100, 1, '\u00a0%'), limit: signed(r.limit * 100, 0, '\u00a0%') });
+    const share = (v) => (num(v) === null ? t('kind.missing') : `${fmt(v * 100, 0)}\u00a0%`);
+    if (SHARE_REASONS.has(r.code)) return t(`reason.${r.code}`, { value: share(r.value), limit: share(r.limit) });
     return t(`reason.${r.code}`, { value: d(r.value), limit: d(r.limit) });
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
@@ -1357,15 +1360,17 @@
     return ORDER_REASONS.has(reason) ? t(`orderReason.${reason}`) : esc(reason);
   };
   const PERCENT_RULES = new Set(['order_size', 'position_size', 'gross_exposure', 'sector_exposure', 'liquidity', 'volatility', 'market_anomaly']);
+  function brokenLimit(k) {
+    if (k.missing || num(k.observed) === null || num(k.limit) === null) return t(`rule.${k.rule}`);
+    const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const observed = Math.abs(k.observed);
+    let digits = k.rule === 'correlation' || (unit && !Number.isInteger(k.limit * 10)) ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
+    return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
+  }
+
   function refusal(order) {
     const { breaches = [], largest_quantity: largest } = order.risk ?? {};
     if (order.status !== 'rejected' || !breaches.length) return orderReason(order.reason);
-    const said = breaches.map((k) => {
-      if (k.missing || num(k.observed) === null || num(k.limit) === null) return t(`rule.${k.rule}`);
-      const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const observed = Math.abs(k.observed);
-      let digits = k.rule === 'correlation' || (unit && !Number.isInteger(k.limit * 10)) ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
-      return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
-    });
+    const said = breaches.map(brokenLimit);
     return `${said.join('<br>')}${num(largest) === null ? '' : `<br><strong>${largest > 0 ? t('sim.largest', { n: fmt(largest, 0) }) : t('sim.largestNone')}</strong>`}`;
   }
 
