@@ -2233,7 +2233,7 @@
       <form id="research-run" class="c-card"><h2>${t('research.hypothesisTitle')}</h2>
         <div class="c-grid-2">${field('ticker', t('research.symbol'), 'maxlength="32" placeholder="AIR.PA"')}${field('horizon', t('research.horizon'), 'type="number" min="1" max="252" value="5"', t('lab.horizonHelp'))}</div>
         <div class="c-field"><label for="lab-hypothesis">${t('research.hypothesis')}</label><textarea id="lab-hypothesis" name="hypothesis" maxlength="500" rows="2" required placeholder="${t('lab.hypothesisExample')}"></textarea></div>
-        <div class="c-grid-2">${field('candidate_limit', t('research.candidateBudget'), 'type="number" min="1" max="250" value="32"', t('lab.budgetHelp'))}${field('costs_bps', t('research.costsBps'), 'type="number" min="0" max="500" value="10"', t('lab.costsHelp'))}</div>
+        <div class="c-grid-2">${field('candidate_limit', t('research.candidateBudget'), 'type="number" min="10" max="250" value="32"', t('lab.budgetHelp'))}${field('costs_bps', t('research.costsBps'), 'type="number" min="0" max="500" value="10"', t('lab.costsHelp'))}</div>
         <p class="t-micro">${t('research.guardrails')}</p>
         <div><button type="submit" class="c-btn c-btn--primary">${t('research.launch')}</button></div><p id="research-run-status" role="status"></p>
       </form>

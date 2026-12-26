@@ -6,7 +6,7 @@
 |---|---|---|
 | Windows 10 and 11 | `.exe` | [latest release](https://github.com/baclava684/AEGIS-project/releases/latest) |
 | Linux | `.deb` or `.AppImage` | same page |
-| macOS | to be built on a Mac: `npm run desktop:setup && npm run desktop:build` | — |
+| macOS | built on your Mac: `npm run desktop:setup && npm run desktop:build` | `dist/desktop/AEGIS-*.dmg` |
 
 Test builds, kept 14 days: GitHub > Actions > “CI” > run of the pull request. For another branch, start “Desktop application” by hand.
 
@@ -186,11 +186,13 @@ runs, window reopened from the background.
 Journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
 failure, Quit button, closing during the animation, relaunch during shutdown, unreadable database, missing folder, silent interface,
 port taken, first launch.
-The GitHub job “desktop” replays them on the **installed** application, on Windows and Linux.
+The GitHub job “desktop” replays them on the **installed** application, on Windows and Linux, for every pull request. “Windows and macOS” builds, installs and
+replays them on macOS (Apple silicon) every Monday and on demand.
 
 ## Limits
 
-- macOS: configuration written, never built or tested.
+- macOS: no package is published. The application built on a Mac passes the same journeys, automatic updates included (macOS 26, Apple silicon, 26 December 2026).
+  It is signed on that computer only, without a certificate of Apple: copied to another Mac, it must be allowed in System Settings > Privacy & Security.
 - Unsigned packages.
 - Automatic updates need Git. They follow `stable`, not the releases: a change that passes every check but behaves badly reaches you too.
 - Signing in to GitHub from the Settings page relies on Git Credential Manager, included in Git for Windows. It is not covered by the automatic checks.
