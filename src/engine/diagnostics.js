@@ -15,6 +15,7 @@
  */
 
 import { median, medianAbsoluteDeviation } from './statistics.js';
+import { provider } from './yearBefore.js';
 
 /** Seuil par défaut de z robuste (MAD normalisé) pour déclarer une anomalie. */
 const DEFAULT_ROBUST_Z = 3.5;
@@ -214,6 +215,9 @@ export function priceFundamentalDivergence({
   };
 }
 
+/** `FY2025` or `2025-FY`, against a quarter. */
+const isYear = (period) => /^(?:FY\d{4}|\d{4}-FY)$/.test(String(period));
+
 /**
  * Tendance des résultats : direction déduite de la dernière publication face à
  * la médiane des précédentes (eps de préférence, revenus en repli). Besoin
@@ -239,7 +243,8 @@ export function fundamentalTrend(earningsHistory, { trendThreshold = FUNDAMENTAL
     .filter((row) => row && typeof row.date_publication === 'string')
     .slice()
     .sort((a, b) => a.date_publication.localeCompare(b.date_publication));
-  const finitePoints = (field) => rows.filter((row) => Number.isFinite(row[field]));
+  // Of the same kind and from the same provider as the latest one: a year after three quarters looked like a growth of 294 %.
+  const finitePoints = (field) => { const all = rows.filter((row) => Number.isFinite(row[field])); const last = all.at(-1); return all.filter((row) => isYear(row.period) === isYear(last.period) && provider(row) === provider(last)); };
   const epsPoints = finitePoints('eps');
   let metric = null;
   let points = [];

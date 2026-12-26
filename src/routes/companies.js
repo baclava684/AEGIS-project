@@ -4,6 +4,7 @@ import { buildChartSeries, CHART_SESSIONS, TICKER_PATTERN } from '../engine/char
 import { crossReference } from '../engine/crossref.js';
 import { computeCalibrationScorecard } from '../engine/learning.js';
 import { filingCurrency, hasVerifiedClose, marketDate, marketSchedule } from '../engine/marketQuotes.js';
+import { sharesSince } from '../engine/stockSplits.js';
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { publicForecast } from '../http/serializers.js';
@@ -83,7 +84,7 @@ export async function handle(c) {
     const companies = db.prepare('SELECT * FROM companies WHERE watchlist = 1 ORDER BY ticker ASC').all().map((c) => {
       const quoteToday = marketDate(now, marketSchedule(c.ticker)?.timezone || config.timezone);
       const q = db.prepare('SELECT ticker, close, date, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 1').get(c.ticker, quoteToday);
-      const fc = db.prepare("SELECT p50, confidence, status, review_flagged FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(c.ticker, now.toISOString());
+      const fc = db.prepare("SELECT p50, confidence, status, review_flagged, issued_at, reference_price FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(c.ticker, now.toISOString());
       const rec = db.prepare('SELECT action, conviction FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 1').get(c.ticker, now.toISOString());
       return {
         ...c,
@@ -91,7 +92,8 @@ export async function handle(c) {
         latest_date: q?.date ?? null,
         latest_source: q?.source ?? null,
         latest_close_verified: q ? hasVerifiedClose(q, { timezone: config.timezone }) : false,
-        latest_p50: fc?.p50 ?? null,
+        // In the shares of the price beside it: after a split of 4 for 1, a forecast of 2,500 stood next to a price of 600.
+        latest_p50: fc ? Number((fc.p50 / sharesSince(db, { ...fc, ticker: c.ticker })).toFixed(6)) : null,
         latest_action: rec?.action ?? null,
         latest_review_flagged: fc?.review_flagged === 1,
       };
@@ -192,7 +194,7 @@ export async function handle(c) {
       .map((e) => ({ ...e, currency: filingCurrency(e.source) || company.currency }));
     const dividends = db.prepare('SELECT * FROM dividends WHERE ticker = ? ORDER BY fiscal_year DESC, ex_date DESC').all(ticker);
     const forecasts = db.prepare('SELECT * FROM forecasts WHERE ticker = ? AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 10').all(ticker, now.toISOString())
-      .map((f) => publicForecast(f));
+      .map((f) => ({ ...publicForecast(f), shares_since: sharesSince(db, f) }));
     const recommendations = db.prepare('SELECT * FROM recommendations WHERE ticker = ? AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC LIMIT 10').all(ticker, now.toISOString());
     const lessons = db.prepare('SELECT * FROM lessons WHERE ticker = ? ORDER BY date DESC, id DESC LIMIT 10').all(ticker);
     const vault_context = await notesOf(ctx.vault, ticker, canReadPrivate(req, 'read:vault'));

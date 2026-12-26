@@ -293,7 +293,7 @@ export function listDividendEvents(db, {
     SELECT d.*, c.name, c.country, c.currency AS listing_currency
     FROM dividends d JOIN companies c ON c.ticker = d.ticker
     WHERE aegis_source_eligible(d.source) = 1 ${filter}
-    ORDER BY d.ex_date IS NULL, d.ex_date ASC, d.ticker ASC, d.id ASC
+    ORDER BY d.ex_date IS NULL, d.ex_date ${timing === 'upcoming' ? 'ASC' : 'DESC'}, d.ticker ASC, d.id ASC
     LIMIT ? OFFSET ?
   `).all(...params, limit, offset);
   return {

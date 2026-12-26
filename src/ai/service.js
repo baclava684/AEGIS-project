@@ -135,7 +135,7 @@ export class LocalIntelligence {
     };
   }
 
-  rebuild() { this.#needIndex(); this.store.reset(); }
+  rebuild() { this.#needIndex(); this.indexer.reset(); }
 
   /** Public: a state and counts, nothing about what the user follows or writes. */
   health() {

@@ -15,6 +15,24 @@ import { listQuoteConsensus, listQuoteObservations, pruneQuoteObservations } fro
  * Qualité, provenance et opérations sur les données locales : macro, fournisseurs, consensus, cache, diagnostics, export CSV/JSON.
  * Une ligne par route : « MÉTHODE chemin » exact, puis ce qu'elle répond.
  */
+/** What each file holds, the latest first. */
+const EXPORTS = {
+  quotes: { from: 'SELECT ticker, date, open, high, low, close, volume, CASE WHEN adj_close > 0 THEN adj_close END AS adj_close, source FROM quotes_daily', order: 'date DESC, ticker ASC', byStock: true },
+  dividends: { from: 'SELECT ticker, fiscal_year, label, amount, currency, announce_date, ex_date, pay_date, status, source FROM dividends', order: 'ex_date DESC, ticker ASC', byStock: true },
+  earnings: { from: 'SELECT ticker, period, date_publication, revenue, revenue_est, eps, eps_est, fcf, net_debt, guidance, source FROM earnings', order: 'date_publication DESC, ticker ASC', byStock: true },
+  macro: { from: 'SELECT id, theme, indicator, value, unit, period, direction, severity, source FROM macro_signals', order: 'period DESC, indicator ASC' },
+  news: { from: 'SELECT id, date, title, source, url, sentiment, impact, regulation FROM news', order: 'date DESC, id ASC' },
+};
+const MOST_EXPORTED = 20_000;
+
+/** Beyond the limit, the prices stop at the end of a session: a day cut in the middle looked like a day on which half of the stocks were not quoted. */
+function exportRows(db, dataset, ticker) {
+  const { from, order, byStock } = EXPORTS[dataset]; const one = byStock && ticker;
+  const rows = db.prepare(`${from} ${one ? 'WHERE ticker = ?' : ''} ORDER BY ${order} LIMIT ?`).all(...(one ? [ticker] : []), MOST_EXPORTED + 1);
+  if (rows.length <= MOST_EXPORTED) return rows;
+  return dataset === 'quotes' && !one ? rows.filter((row) => row.date > rows[rows.length - 1].date) : rows.slice(0, MOST_EXPORTED);
+}
+
 const ROUTES = new Map([
   // ---- Qualité et provenance des données locales (comptes seulement, lecture publique comme l'aperçu) ----
   ['GET /api/v1/macro', ({ res, urlObj, db }) => {
@@ -168,21 +186,8 @@ const ROUTES = new Map([
     const ticker = urlObj.searchParams.get('ticker')?.trim().toUpperCase() || null;
     if (ticker && !/^[A-Za-z0-9.^_-]{1,32}$/.test(ticker)) return sendJson(res, 400, { error: 'invalid ticker.' });
     if (!['csv', 'json', 'excel'].includes(format)) return sendJson(res, 400, { error: 'format must be csv, excel or json.' });
-    const queries = {
-      quotes: ticker
-        ? ['SELECT ticker, date, open, high, low, close, volume, CASE WHEN adj_close > 0 THEN adj_close END AS adj_close, source FROM quotes_daily WHERE ticker = ? ORDER BY date DESC LIMIT 5000', [ticker]]
-        : ['SELECT ticker, date, open, high, low, close, volume, CASE WHEN adj_close > 0 THEN adj_close END AS adj_close, source FROM quotes_daily ORDER BY date DESC, ticker ASC LIMIT 5000', []],
-      dividends: ticker
-        ? ['SELECT ticker, fiscal_year, label, amount, currency, announce_date, ex_date, pay_date, status, source FROM dividends WHERE ticker = ? ORDER BY ex_date DESC LIMIT 2000', [ticker]]
-        : ['SELECT ticker, fiscal_year, label, amount, currency, announce_date, ex_date, pay_date, status, source FROM dividends ORDER BY ex_date DESC LIMIT 2000', []],
-      earnings: ticker
-        ? ['SELECT ticker, period, date_publication, revenue, revenue_est, eps, eps_est, fcf, net_debt, guidance, source FROM earnings WHERE ticker = ? ORDER BY date_publication DESC LIMIT 2000', [ticker]]
-        : ['SELECT ticker, period, date_publication, revenue, revenue_est, eps, eps_est, fcf, net_debt, guidance, source FROM earnings ORDER BY date_publication DESC LIMIT 2000', []],
-      macro: ['SELECT id, theme, indicator, value, unit, period, direction, severity, source FROM macro_signals ORDER BY period DESC, indicator ASC LIMIT 2000', []],
-      news: ['SELECT id, date, title, source, url, sentiment, impact, regulation FROM news ORDER BY date DESC LIMIT 1000', []],
-    };
-    if (!Object.hasOwn(queries, dataset)) return sendJson(res, 400, { error: 'invalid dataset (quotes, dividends, earnings, macro, news).' });
-    const rows = db.prepare(queries[dataset][0]).all(...queries[dataset][1]);
+    if (!Object.hasOwn(EXPORTS, dataset)) return sendJson(res, 400, { error: 'invalid dataset (quotes, dividends, earnings, macro, news).' });
+    const rows = exportRows(db, dataset, ticker);
     if (format === 'json') {
       return sendJson(res, 200, { dataset, count: rows.length, rows });
     }
