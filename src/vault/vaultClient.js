@@ -14,7 +14,10 @@ import {
   DASHBOARD_NOTE, HOME_NOTE, HUB_SPECS, NAV_FOLDER, NAV_SECTION, TEMPLATES_FOLDER, TEMPLATE_SPECS,
   classifyVaultNotes, renderDashboardsBody, renderHomeBody, renderHubBody, templateDocument, wikilink,
 } from './organisation.js';
-import { PART_PREFIX, pruneSnapshots } from './snapshots.js';
+import { isWiped, lastCopyOf, PART_PREFIX, pruneSnapshots } from './snapshots.js';
+
+/** Some programs empty a file, then write it: one that has been empty for a minute is not being written. */
+const SETTLED_MS = 60_000;
 
 export const VAULT_FOLDERS = [
   // Ajout additif (§5.11) : accueil et cartes de contenu. Les dossiers historiques ne bougent pas.
@@ -870,6 +873,36 @@ Space reserved for the user: never modified by the engine.
     return true;
   }
 
+  /** What the latest copy of the notes holds of this one, if it is still the same note. */
+  #copyOf(note, relPath) {
+    const text = this.mode === 'filesystem' ? lastCopyOf(this.backupDir, relPath) : null;
+    const found = text !== null && String(parseFrontmatter(text).meta?.id) === String(note.id) ? text : null;
+    this.logger?.warn(`Note found empty and written again (${note.id})`, { job: 'vault_sync', errorClass: 'transient', context: { note_id: note.id, personal_text: found ? 'taken from the latest copy' : 'no copy holds this note' } });
+    return found;
+  }
+
+  /**
+   * The file of a note, before it is written again. `previous`: what is kept of it, null for a new note. `wiped`: the file holds nothing.
+   * It is empty, or full of zeros, when a power cut came before its text reached the disk, or when Obsidian made it because a link without a note was followed. Nobody's text is there; the copy of
+   * the night gives back what the person had written.
+   */
+  async #readManaged(note, relPath, { indexed }) {
+    const diskText = await this.storage.read(relPath);
+    const wiped = isWiped(diskText);
+    // It was there an instant ago, or is in the list of the files, or has just been emptied: another program is writing it.
+    const beingWritten = wiped ? await this.storage.changedWithin(relPath, SETTLED_MS) : diskText === null && (indexed || this.#scan?.paths.has(relPath));
+    if (beingWritten) throw Object.assign(new Error(`${relPath} is being replaced: try again in a few moments.`), { code: 'VAULT_UNAVAILABLE' });
+    const text = wiped ? this.#copyOf(note, relPath) : diskText;
+    if (text === null) return { diskText, previous: null, wiped };
+    const { meta, body } = parseFrontmatter(text);
+    // Comparaison en texte : les notes écrites avant les guillemets portent un identifiant relu comme nombre ou booléen.
+    if (meta?.id === undefined || String(meta.id) !== String(note.id)) {
+      throw Object.assign(new Error(`Name collision: ${relPath} belongs to ${meta?.id || 'a file without an identifier'}, not to ${note.id}.`), { code: 'VAULT_FILENAME_COLLISION' });
+    }
+    // Régions non administrées : conservées octet pour octet autour des blocs gérés.
+    return { diskText, previous: { meta, regions: splitManagedNote(body, relPath), own: ownProperties(text) }, wiped };
+  }
+
   /** Écrit la note et son entrée d'index, sauf si rien n'aurait changé. */
   async #writeManaged(note, { idx, relPath, diskText, previous, conflict, markers, now, skipUnchanged }) {
     // Le corps AUTO peut provenir d'une source externe (Discord, RSS, MCP…) :
@@ -940,24 +973,10 @@ Space reserved for the user: never modified by the engine.
 
       const now = new Date().toISOString();
 
-      const diskText = await this.storage.read(relPath);
-      let previous = null;
-      // It was there an instant ago, or is in the list of the files: another program is replacing it.
-      if (diskText === null && (existingEntry || this.#scan?.paths.has(relPath))) throw Object.assign(new Error(`${relPath} is being replaced: try again in a few moments.`), { code: 'VAULT_UNAVAILABLE' });
-      if (diskText !== null) {
-        const { meta: oldMeta, body: oldBody } = parseFrontmatter(diskText);
-        // Comparaison en texte : les notes écrites avant les guillemets portent un identifiant relu comme nombre ou booléen.
-        if (oldMeta?.id === undefined || String(oldMeta.id) !== String(note.id)) {
-          const err = new Error(`Name collision: ${relPath} belongs to ${oldMeta?.id || 'a file without an identifier'}, not to ${note.id}.`);
-          err.code = 'VAULT_FILENAME_COLLISION';
-          throw err;
-        }
-        // Régions non administrées : conservées octet pour octet autour des blocs gérés.
-        previous = { meta: oldMeta, regions: splitManagedNote(oldBody, relPath), own: ownProperties(diskText) };
-      }
-      const conflict = previous !== null && await this.#saveManualEdit(note, { relPath, sectionName, now, auto: previous.regions.auto, expected: existingEntry?.auto_hash });
+      const { diskText, previous, wiped } = await this.#readManaged(note, relPath, { indexed: Boolean(existingEntry) });
+      const conflict = previous !== null && !wiped && await this.#saveManualEdit(note, { relPath, sectionName, now, auto: previous.regions.auto, expected: existingEntry?.auto_hash });
 
-      return await this.#writeManaged(note, { idx, relPath, diskText, previous, conflict, markers, now, skipUnchanged });
+      return await this.#writeManaged(note, { idx, relPath, diskText, previous, conflict, markers, now, skipUnchanged: skipUnchanged && !wiped });
     } catch (err) {
       // L'index a pu être modifié en mémoire avant l'échec : ne jamais le resservir depuis le cache. Dans un lot, un refus
       // prononcé AVANT toute modification (note abîmée, collision) garde l'index : rien n'y a changé.

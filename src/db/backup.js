@@ -8,6 +8,7 @@ import { Worker } from 'node:worker_threads';
 import { assertRoomForBackup } from './driveRoom.js';
 import { compressOlder, isCompressed, readNote } from './compressedCopy.js';
 import { isDemoSnapshot } from './demoData.js';
+import { settleNow } from '../durableFile.js';
 import { finishCopy, finishCopyNow } from '../heldFiles.js';
 
 /**
@@ -89,6 +90,7 @@ export function restoreDatabase(snapshotPath, dbPath, { overwrite = false, now =
       previous = `${dest}.before-restore-${stamp}-${crypto.randomBytes(4).toString('hex')}`;
       fs.copyFileSync(dest, previous, fs.constants.COPYFILE_EXCL);
       fs.chmodSync(previous, 0o600);
+      settleNow(previous); // the only copy of what the restoration replaces
     }
     finishCopyNow(tmp, dest);
     return { restored: true, path: dest, previous, integrity: 'ok' };

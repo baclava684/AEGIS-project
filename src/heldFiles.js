@@ -4,6 +4,7 @@
  * replacement or its removal to be refused, often for a few milliseconds. The writing of a note was then given up until the next synchronization.
  */
 import fs from 'node:fs';
+import { settle, settleNow } from './durableFile.js';
 
 const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
 /** @param {unknown} err */
@@ -53,8 +54,9 @@ const COPY_TRIES = 10;
 /** @param {string} platform @param {number} attempt @param {unknown} err */
 const isFinal = (platform, attempt, err) => platform !== 'win32' || attempt >= COPY_TRIES || !isHeld(err);
 
-/** Gives a finished copy its name. */
+/** Gives a finished copy its name, once it is on the disk. */
 export async function finishCopy(/** @type {string} */ part, /** @type {string} */ dest, { rename = fs.renameSync, waitMs = 200, platform = String(process.platform) } = {}) {
+  await settle(part);
   for (let attempt = 1; ; attempt += 1) {
     try { rename(part, dest); return; }
     catch (err) { if (isFinal(platform, attempt, err)) throw err; await pause(waitMs); }
@@ -63,6 +65,7 @@ export async function finishCopy(/** @type {string} */ part, /** @type {string} 
 
 /** The same for the restoration of the database, which happens before anything else runs. */
 export function finishCopyNow(/** @type {string} */ part, /** @type {string} */ dest, { rename = fs.renameSync, waitMs = 200, platform = String(process.platform) } = {}) {
+  settleNow(part);
   for (let attempt = 1; ; attempt += 1) {
     try { rename(part, dest); return; }
     catch (err) { if (isFinal(platform, attempt, err)) throw err; pauseNow(waitMs); }

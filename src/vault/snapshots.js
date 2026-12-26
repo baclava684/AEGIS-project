@@ -51,3 +51,21 @@ export function pruneSnapshots(backupRoot, now = new Date()) {
   }
   return { kept: keep.size, removed, ...(failed ? { failed } : {}) };
 }
+
+/** Nothing that a person or AEGIS wrote: what a power cut leaves of a note whose text had not reached the disk. @param {string | null} text */
+export const isWiped = (text) => text !== null && /^[\0\s]*$/.test(text);
+
+/**
+ * Text of a note in the latest copy that holds one.
+ * @param {string | null | undefined} backupRoot
+ * @param {string} rel path in the folder of the notes, already checked
+ * @returns {string | null}
+ */
+export function lastCopyOf(backupRoot, rel) {
+  let names;
+  try { names = fs.readdirSync(String(backupRoot)).filter((name) => SNAPSHOT.test(name)).sort().reverse(); } catch { return null; }
+  for (const name of names) {
+    try { const text = fs.readFileSync(path.join(String(backupRoot), name, rel), 'utf8'); if (!isWiped(text)) return text; } catch { /* the note is younger than this copy */ }
+  }
+  return null;
+}

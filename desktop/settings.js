@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { replaceNow } from './replace.js';
+import { replaceNow, settleNow } from './replace.js';
 
 export const DEFAULTS = Object.freeze({ workspace: null, intro: 'full', background: true, backgroundNoticeShown: false, updates: true, updateNotice: null, locale: 'en', newKey: false, window: null });
 const INTROS = ['full', 'short', 'none'];
@@ -53,6 +53,7 @@ export function prepareWorkspace(dir) {
   if (isWorkspace(dir)) return { created: false, env };
   const secret = () => crypto.randomBytes(32).toString('hex');
   fs.writeFileSync(env, `# AEGIS — configuration of this computer. Do not share this file.\n# Key to enter in System > Administration to open a session.\nDEFAULT_ADMIN_API_KEY=${secret()}\nSESSION_SECRET=${secret()}\n# Encrypts the provider keys entered in the application. Keep it with your backups.\nPROVIDER_SECRETS_KEY=${secret()}\nOBSIDIAN_VAULT_PATH=./AEGIS-Vault\n`, { flag: 'wx', mode: 0o600 });
+  settleNow(env); // the keys typed later in the application cannot be read without it
   return { created: true, env };
 }
 

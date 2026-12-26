@@ -5,6 +5,7 @@ import path from 'node:path';
 import { PUBLIC_ADMIN_KEY } from '../config.js';
 import { hashApiKey, INITIAL_ADMIN_SCOPES, insertInitialAdminKey } from '../db/seed.js';
 import { inTransaction } from '../db/transaction.js';
+import { settleNow } from '../durableFile.js';
 
 /**
  * Administrator key of an installation where nobody chose one: drawn at random, given once, never logged.
@@ -87,5 +88,6 @@ export function deliverAdminKey(key, { reason, dir, out = process.stdout }) {
   const file = path.join(dir, 'admin-key.txt');
   fs.rmSync(file, { force: true }); // the rights below only apply to a new file
   fs.writeFileSync(file, `${WHY[reason]}\nCopy it, then delete this file.\n\n${key}\n`, { mode: 0o600, flag: 'wx' });
+  settleNow(file); // shown nowhere else
   return { file };
 }
