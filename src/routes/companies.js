@@ -5,6 +5,7 @@ import { crossReference } from '../engine/crossref.js';
 import { computeCalibrationScorecard } from '../engine/learning.js';
 import { priceToEarnings } from '../engine/dividends.js';
 import { latestReleases } from '../ingestion/amf.js';
+import { changeOfSession, weekOfPrices } from '../engine/priceChanges.js';
 import { addCalendarDays, filingCurrency, hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { inSharesOf, sharesSince } from '../engine/stockSplits.js';
 import { LATEST_PERIOD_FIRST, sameYearBefore } from '../engine/yearBefore.js';
@@ -107,6 +108,8 @@ export async function handle(c) {
         latest_date: q?.date ?? null,
         latest_source: q?.source ?? null,
         latest_close_verified: q ? hasVerifiedClose(q, { timezone: config.timezone }) : false,
+        day_change_pct: changeOfSession(db, c.ticker, quoteToday),
+        week_change_pct: weekOfPrices(db, [c], { weekStart: addCalendarDays(quoteToday, -7), today: quoteToday })[0]?.change ?? null,
         // In the shares of the price beside it: after a split of 4 for 1, a forecast of 2,500 stood next to a price of 600.
         latest_p50: fc ? Number((fc.p50 / sharesSince(db, { ...fc, ticker: c.ticker })).toFixed(6)) : null,
         latest_action: rec?.action ?? null,

@@ -1,7 +1,8 @@
 /** The weekly report gives the week of each followed stock: it gave a target, and never what the price had done. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateWeeklyReport, weekOfPrices } from '../src/engine/weeklyReport.js';
+import { changeOfSession, weekOfPrices } from '../src/engine/priceChanges.js';
+import { generateWeeklyReport } from '../src/engine/weeklyReport.js';
 import { readableReport } from '../src/engine/weeklyReportReading.js';
 import { addBar, addCompany, freshDb } from './helpers/market-fixture.js';
 
@@ -17,6 +18,12 @@ test('Each stock against its close of a week before, and nothing when there is n
   dividend(db, 'DOWN.PA', '2026-12-21', 5.5); dividend(db, 'DOWN.PA', '2026-12-18', 9, 'cancelled'); dividend(db, 'UP.PA', '2026-12-16', 1); dividend(db, 'UP.PA', '2026-12-24', 2);
   const moves = weekOfPrices(db, followed(db), WEEK); assert.deepEqual(moves.map((m) => [m.ticker, Number(m.change.toFixed(6)), m.from.date, m.to.date]), [['UP.PA', 10, '2026-12-16', '2026-12-23'], ['FLAT.PA', 0, '2026-12-14', '2026-12-23'], ['DOWN.PA', -5, '2026-12-16', '2026-12-22']]);
   assert.deepEqual(moves.map((m) => m.dividend && [m.dividend.amount, m.dividend.ex_date]), [null, null, [5.5, '2026-12-21']], 'detached after the first close, up to the last one');
+});
+
+test('A session against the one before', (t) => {
+  const db = freshDb(); t.after(() => db.close()); db.exec('DELETE FROM companies'); stock(db, 'A.PA', { '2026-12-18': 100, '2026-12-21': 105, '2026-12-24': 84 }); stock(db, 'B.PA', { '2026-12-01': 10, '2026-12-21': 20 }); stock(db, 'C.PA', { '2026-12-21': 20 });
+  const on = (ticker, day) => { const value = changeOfSession(db, ticker, day); return value === null ? null : Number(value.toFixed(6)); };
+  assert.deepEqual([on('A.PA', '2026-12-26'), on('A.PA', '2026-12-23'), on('A.PA', '2026-12-18')], [-20, 5, null], 'the last session, whatever the day it is read'); stock(db, 'NOISE.PA', { '2026-12-23': 235.850006103, '2026-12-24': 235.85 }); assert.ok(Object.is(changeOfSession(db, 'NOISE.PA', '2026-12-26'), 0), 'not a fall of -0.00 %'); assert.deepEqual([on('B.PA', '2026-12-26'), on('C.PA', '2026-12-26'), on('NONE.PA', '2026-12-26')], [null, null, null]);
 });
 
 test('In the report, in both languages', async (t) => {

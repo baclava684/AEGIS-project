@@ -331,6 +331,8 @@ const ROWS = [
   ['cc.releases', 'Communiqués des sociétés suivies', 'Releases of the followed companies'],
   ['cc.releasesNote', 'Publications officielles des deux dernières semaines, déposées auprès de l’AMF. Ce sont les sociétés qui parlent d’elles-mêmes.', 'Official publications of the last two weeks, filed with the AMF. The companies speak of themselves.'],
   ['settings.languageUnavailable', 'Les textes de cette langue n’ont pas pu être chargés. Réessayez.', 'The texts of this language could not be loaded. Try again.'],
+  ['dashboard.dayChange', 'Séance', 'Session'],
+  ['dashboard.weekChange', 'Semaine', 'Week'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 

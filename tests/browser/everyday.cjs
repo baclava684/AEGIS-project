@@ -44,6 +44,11 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     const saved = await (await reader.request.get(new URL(await report.locator('a[download]').getAttribute('href'), base).href)).text(); assert.match(saved, /^# Rapport hebdomadaire/); await reader.close();
     console.log('ok - the weekly report is in the language of the page');
 
+    // The home page gives the change of the session and of the week, with a dash when it is not known.
+    await page.route('**/api/v1/overview', withAccounts({ companies: [{ ticker: 'A.PA', name: 'A', sector: 'Industrie', currency: 'EUR', latest_close: 10, latest_date: '2026-12-24', latest_source: 'x', latest_close_verified: false, day_change_pct: -1.5, week_change_pct: null, latest_p50: null, latest_action: null }] })); await open('/'); const line = page.locator('.c-dashboard-table tbody tr'); assert.equal(await line.count(), 1);
+    assert.deepEqual(await line.locator('[data-label="Session"], [data-label="Week"]').allInnerTexts(), ['-1.50 %', '—']); assert.match(await line.locator('[data-label="Session"]').getAttribute('class'), /t-down/); await page.unroute('**/api/v1/overview');
+    console.log('ok - the home page says what the price of each stock did');
+
     // The home page gives the official releases of the followed companies, in the language of the page, with their document; nothing when there is none.
     await open('/'); assert.equal(await page.getByRole('heading', { name: 'Releases of the followed companies' }).count(), 0, 'the demo has none'); const said = (title) => [{ ticker: 'AIR.PA', date: '2026-12-22', title, url: 'https://fr.ftp.opendatasoft.com/a.pdf' }, { ticker: 'SAF.PA', date: '2026-12-21', title: '<b>Bold</b>', url: 'http://elsewhere.example/a.pdf' }];
     await page.route('**/api/v1/overview', withAccounts({ releases: { en: said('Airbus buys a company'), 'fr-FR': said('Airbus achète une société') } })); await open('/'); const releases = page.locator('section', { has: page.getByRole('heading', { name: 'Releases of the followed companies' }) }); shown = await releases.innerText();
