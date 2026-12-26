@@ -186,7 +186,7 @@ runs, window reopened from the background.
 Journeys on the installed application: launch, navigation, sizes, settings, calculations and backup, language, background,
 failure, Quit button, closing during the animation, relaunch during shutdown, unreadable database, missing folder, silent interface,
 port taken, first launch.
-The GitHub job “desktop” replays them on the **installed** application, on Windows and Linux, for every pull request. “Windows and macOS” builds, installs and
+The GitHub job “desktop” replays them on the **installed** application, on Windows and Linux, for every pull request. “Other systems and browsers” builds, installs and
 replays them on macOS (Apple silicon) every Monday and on demand.
 
 ## Limits

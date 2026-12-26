@@ -29,7 +29,7 @@ How to use it: take one line, say in an issue that you are on it, and remove the
 - **Point-in-time register**: what was known on each day, and which sources are independent. Needed before any score or alert built on cross-references.
 - **Market movers**: a defined universe, corporate actions, adjusted prices.
 - **Accounts**: named users with their own keys. A product decision first.
-- **Quality**: a test with a real screen reader, Firefox and Safari, load tests, an outside security review, the rest of level 1 of OWASP ASVS.
+- **Quality**: a test with a real screen reader, a real iPhone, load tests, an outside security review, the rest of level 1 of OWASP ASVS.
 - **Background service**: install it on a real Windows, macOS and Linux session, then measure a run of 30 days (restarts, memory, missed jobs).
 - **Local AI**, in this order. Each step has a result to reach before the next one:
   1. Run a real model on the computer that will be used, and note speed, memory and errors (`GET /api/v1/admin/local-ai`).

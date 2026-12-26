@@ -1,4 +1,4 @@
-name: Windows, macOS, Firefox and Safari
+name: Other systems and browsers
 
 # The application is installed on Windows first and also runs on macOS, while CI runs on Linux: names of files, locks, folders that are followed and rights differ.
 # Apart from "CI" and "Delivery": neither depends on it.
