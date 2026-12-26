@@ -83,7 +83,7 @@ Ready for real data, Docker or a server? Follow [Getting started](docs/GETTING-S
 - **Automatic updates:** the desktop application receives each change whose checks are all green, tries it before using it, and goes back if it does not start.
 - **English and French** interface.
 
-[How it works](docs/HOW-IT-WORKS.md) · [Architecture](ARCHITECTURE.md) · [Algorithm](docs/ALGORITHM.md) · [Current state and limits](docs/STATUS.md) · [Next actions](docs/ROADMAP.md) · [All docs](docs/)
+[What is new](docs/WHATS-NEW.md) · [How it works](docs/HOW-IT-WORKS.md) · [Architecture](ARCHITECTURE.md) · [Algorithm](docs/ALGORITHM.md) · [Current state and limits](docs/STATUS.md) · [Next actions](docs/ROADMAP.md) · [All docs](docs/)
 
 ## What we tested
 

@@ -190,7 +190,7 @@
       <div style="display:grid;gap:20px;">
         ${pageHeader(t('nav.g.command'), t('nav.status'), `<a href="/operations" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.operations')}</a><a href="/donnees" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.data')}</a>`)}
         ${strip([
-          { k: t('status.global'), v: healthLabel(h), n: ['low', 'full'].includes(h.drive?.state) ? t('status.driveNeeds', { free: fmt(h.drive.free_mb, 0), needed: fmt(h.drive.needed_mb, 0) }) : `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)}`, text: true },
+          { k: t('status.global'), v: healthLabel(h), n: ['low', 'full'].includes(h.drive?.state) ? t('status.driveNeeds', { free: fmt(h.drive.free_mb, 0), needed: fmt(h.drive.needed_mb, 0) }) : `${t('status.version')} ${esc(h.version)} · ${t('status.db')} ${esc(h.db)} · ${externalLink(`https://github.com/baclava684/AEGIS-project/blob/stable/docs/WHATS-NEW${locale.startsWith('fr') ? '.fr' : ''}.md`, t('status.whatsNew'), { hosts: ['github.com'] })}`, text: true },
           { k: t('status.vault'), v: jobChip(h.vault.integrity), n: `${t('status.pendingFile')} ${h.vault.pending_writes} · ${t('status.mode')} ${esc(h.vault.mode)}`, text: true },
           { k: t('status.externalSources'), v: jobChip(h.sources.overall), n: `${t('status.sourcesDownShort')}${t('common.colon')}${sourceNames(h.sources.sourcesDown) || t('status.noneDown')}`, text: true },
           { k: t('status.jobsIssues'), v: (h.jobs_with_issues || []).length, n: (h.jobs_with_issues || []).map(jobLabel).join(', ') },

@@ -111,6 +111,8 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     await open('/'); await caveat.waitFor({ timeout: 5000 }); trend = 'validated'; await page.reload(); await page.waitForSelector('#app-main h1'); await page.waitForLoadState('networkidle'); assert.equal(await caveat.count(), 0); await page.unroute(/\/api\/v1\/regime$/);
     // Data that a newer version has used: said on every page.
     await page.route('**/health', one((data) => { data.newer_database = true; })); await open('/risque'); await page.locator('#degraded-banner-text', { hasText: 'newer version of AEGIS' }).waitFor({ timeout: 5000 }); await page.unroute('**/health');
+    // The version, and what has changed, in the language of the page.
+    await open('/status'); assert.equal(await page.getByRole('link', { name: 'What is new' }).getAttribute('href'), 'https://github.com/baclava684/AEGIS-project/blob/stable/docs/WHATS-NEW.md');
     // A source that is down is named, on the first page as elsewhere.
     await page.route('**/api/v1/command-center', one((data) => { data.alerts = [{ code: 'sources_down', level: 'warning', detail: 'quotes_primary, news_rss_1, quotes_fallback, macro_ecb' }]; })); await open('/'); await page.getByText('First source of prices, News feed 1, Yahoo Finance, ECB').waitFor({ timeout: 5000 }); await page.unroute('**/api/v1/command-center');
     // The report, read as a page: tags and dates; its codes stay as they are.

@@ -367,6 +367,7 @@ const ROWS = [
   ['regime.trendCaveat', 'Décrit le marché d’aujourd’hui. Dans nos tests, cette tendance n’annonce pas la suite.', 'Describes the market of today. In our tests, this trend does not tell what comes next.'],
   ['movers.mostActiveNone', 'Les plus échangés', 'Most traded'],
   ['calendar.earningsShown', 'Les {n} plus récents sur {total}', 'The {n} most recent of {total}'],
+  ['status.whatsNew', 'Quoi de neuf', 'What is new'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 
