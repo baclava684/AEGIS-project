@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runAlphaDiscovery } from '../src/engine/research/engine.js';
+import { evaluateLockedOutOfSample } from '../src/engine/research/validation.js';
 
 function random(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 /** Ten years of sessions whose volatility comes in waves. `back`: how many times the mean of the last five days each session takes back; 0 is pure noise. `rise`: at each session. */
@@ -39,11 +40,19 @@ test('A stock that rises by itself is not a signal, and a proven loss is no proo
   let rising = 0;
   for (let seed = 40; seed < 52; seed += 1) {
     const result = search(prices(seed, 0, { rise: 0.004 })); assert.equal(result.decision, 'no_candidate_passed', `seed ${seed}`);
-    for (const { rejection_reasons: reasons, locked_out_of_sample: locked, timing } of finalists(result)) if (locked.metrics.net_mean_return > 0 && locked.metrics.p_value_hac < 0.05) { rising += 1; assert.ok(timing.p_value > 0.01 && reasons.includes('locked_not_significant'), 'a gain, but not from the moments chosen'); }
+    for (const { rejection_reasons: reasons, locked_out_of_sample: locked, timing } of finalists(result)) if (locked.metrics.net_mean_return > 0 && locked.metrics.p_value_hac < 0.05) { rising += 1; assert.ok((timing.p_value === null || timing.p_value > 0.01) && reasons.includes('locked_not_significant'), 'a gain, but not from the moments chosen'); }
   }
   assert.ok(rising > 3, `${rising} finalists that gain only because the stock rises`);
   // High costs: every signal loses for sure. None may be said to be proven in the development.
   const losing = search(prices(60, 0), { costsBps: 200 }).candidates.filter((candidate) => candidate.development?.development); assert.ok(losing.some((candidate) => candidate.development.development.metrics.net_mean_return < 0 && candidate.development.development.metrics.p_value_hac < 0.05)); for (const candidate of losing) assert.ok(candidate.screen_q_value > 0.5);
+});
+
+test('Fully invested but for one lucky period: nothing is proven about the moments chosen', () => {
+  const bars = prices(70, 0, { rise: 0.004 }); const uniform = random(9); const cut = Math.floor(bars.length * 0.8);
+  const locked = (inFinal, from = cut) => evaluateLockedOutOfSample({ bars, horizon: 5, costsBps: 10, featureValues: bars.map((_, i) => (i < from ? uniform() - 0.5 : inFinal(i))) }); let first = true;
+  const once = locked(() => { const x = first ? 0 : 9; first = first && x !== 0 ? first : false; return x; }); assert.equal(once.status, 'evaluated'); assert.ok(once.metrics.n > 80); assert.ok(once.timing_periods < 3, `${once.timing_periods} periods`);
+  assert.ok(locked(() => uniform() - 0.5).timing_periods > 20, 'choices at every period'); for (const x of [9, 0.31]) assert.equal(locked(() => x, cut - 50).timing_periods, 0, 'a position that never changes, whatever its rounding');
+  for (let seed = 40; seed < 46; seed += 1) for (const { timing, rejection_reasons: reasons } of finalists(search(prices(seed, 0, { rise: 0.004 })))) if (timing.periods < 20) { assert.equal(timing.p_value, null); assert.ok(reasons.includes('no_better_than_holding') && reasons.includes('locked_not_significant')); }
 });
 
 test('Too few signals or too short a history: said, and never taken for a proof', () => {
