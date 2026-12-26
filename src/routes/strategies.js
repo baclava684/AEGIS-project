@@ -4,6 +4,7 @@ import { sendJson } from '../http/responses.js';
 import { runBacktestSweep, SWEEP_DEFAULT_COSTS_BPS, SWEEP_REBALANCE } from '../engine/backtestSweep.js';
 import { bySeverity, latestMacros } from '../engine/macroSnapshot.js';
 import { dividendsAYearLater } from '../engine/dividendRhythm.js';
+import { declaredFiscalYear } from '../engine/dividends.js';
 import { marketDate } from '../engine/marketQuotes.js';
 
 /** Stratégies (liste, proposition) et calendrier (dividendes, résultats, macro). */
@@ -49,7 +50,7 @@ export async function handle(c) {
 
   // ---- Calendar (dividends with 3 dates + earnings + macro) ----
   if (method === 'GET' && pathname === '/api/v1/calendar') {
-    const dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC').all();
+    const dividends = db.prepare('SELECT * FROM dividends ORDER BY ex_date ASC').all().map((row) => ({ ...row, declared_fiscal_year: declaredFiscalYear(row) }));
     const earnings = db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC').all();
     const macro = latestMacros(db, new Date().toISOString()).sort(bySeverity);
     return sendJson(res, 200, { dividends, a_year_later: dividendsAYearLater(db, { asOf: marketDate(new Date(), config.timezone) }), earnings, macro });

@@ -124,6 +124,14 @@ function withoutSecondYear(payments) {
   return payments.filter((payment) => daysBetween(payment.ex_date, payments.at(-1).ex_date) <= SAME_PAYMENT_A_YEAR_BEFORE_DAYS);
 }
 
+/** They give the ex-dividend day of a payment, not the financial year it belongs to: AEGIS files it under the year of that day. */
+const DATED_ONLY = new Set(['live:yahoo-dividends', 'twelve_data:dividends']);
+/**
+ * The financial year of a dividend, when its source says it. The one that Airbus paid in April 2026 is for 2025: the year of the day must not be shown as the financial one.
+ * @param {{ source?: string | null, fiscal_year: number }} row
+ */
+export const declaredFiscalYear = (row) => (DATED_ONLY.has(row.source ?? '') ? null : row.fiscal_year);
+
 /** Dividends known at `nowIso`, the last one first. Demonstration or unverified rows only for a stock that has no other: the forecast says then that it rests on them. */
 function knownDividends(db, ticker, { today, nowIso }) {
   const rows = db.prepare(`SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?)

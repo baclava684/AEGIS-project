@@ -1,11 +1,15 @@
 import { displayValue } from '../valueLabels.js';
 import { computeCalibrationScorecard } from './learning.js';
+import { declaredFiscalYear } from './dividends.js';
 import { listStrategies } from './strategies.js';
 import { httpError } from '../errors.js';
 import { addCalendarDays, filingCurrency, marketDate, hasVerifiedClose, isDemoSource } from './marketQuotes.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 import { readable } from './readable.js';
 import { bySeverity, latestMacros } from './macroSnapshot.js';
+
+/** Said only when the source of the dividend gives it. */
+const financialYear = (dividend, tell) => { const year = declaredFiscalYear(dividend); return year === null ? '' : tell(year); };
 
 export const BANNED_PLATITUDES = [
   'remains to be seen',
@@ -181,7 +185,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     return `${text}${name} ${filingCurrency(source) ?? '(currency not declared)'}`;
   };
   const table = (value) => String(value ?? 'Missing data').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
-  const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC LIMIT 1');
+  const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC, ex_date DESC LIMIT 1');
   const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC LIMIT 1');
   const detailed = dossiers.slice(0, 3);
   const deepTargets = detailed.map(({ co }) => co);
@@ -194,7 +198,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     const earnText = earn ? `The latest publication in the database is ${earn.period}, dated ${earn.date_publication} (source: ${earn.source}); revenue ${amount(earn.revenue, earn.source)}, EBIT margin ${display(earn.ebit_margin_pct, ' %')}, FCF ${amount(earn.fcf, earn.source)} and guidance “${earn.guidance || 'not disclosed'}”.` : 'No dated earnings publication is available in the database for this company.';
     const forecastText = fc ? `Forecast ${fc.id}, issued on ${fc.issued_at.slice(0, 10)} with target date ${fc.target_date}, gives P10 ${fc.p10}, P50 ${fc.p50} and P90 ${fc.p90} ${co.currency}, with a confidence of ${fc.confidence}. This is a model estimate, not an observed result.` : 'No open forecast is available: no P10, P50 or P90 target is invented.';
     const recommendationText = rec ? `The recorded recommendation is “${displayValue(rec.action)}” with a conviction of ${rec.conviction}; its invalidation level is ${rec.invalidation_level} and its review date is ${rec.review_date}.` : 'No associated active recommendation is available; no substitute advice or invalidation level is created.';
-    const divText = div ? `Latest dividend declared in the database: fiscal year ${div.fiscal_year}, ${div.amount} ${div.currency}, status ${div.status}, source ${div.source}. The ex-dividend and payment dates are ${div.ex_date || 'not provided'} and ${div.pay_date || 'not provided'}.` : 'No dividend known as of the report date is available in the database.';
+    const divText = div ? `Latest dividend declared in the database: ${financialYear(div, (year) => `fiscal year ${year}, `)}${div.amount} ${div.currency}, status ${div.status}, source ${div.source}. Ex-dividend date: ${div.ex_date || 'not provided'}; payment date: ${div.pay_date || 'not provided'}.` : 'No dividend known as of the report date is available in the database.';
     const newsText = relevantNews ? `Related recent news: “${relevantNews.title}”, on ${relevantNews.date}, source ${relevantNews.source}.` : 'No news related to this stock has been recorded over the last seven days.';
     return `### 3.${i + 1} ${co.ticker} — ${co.name} (${displayValue(co.sector)})\n\n[FACT] ${quoteText} ${earnText}\n\n[FACT] ${divText} ${newsText}\n\n[ESTIMATE] ${forecastText} ${recommendationText} Price, earnings and dividend data may come from different periods; their dates and sources must be checked separately before any interpretation.\n\n[HYPOTHESIS] A different development in earnings or in the sector situation may change the thesis associated with ${co.ticker}. ${rec ? `A review is scheduled for ${rec.review_date}; the invalidation threshold given above describes the recorded rule and is not a guarantee of protection.` : 'Without an active recommendation, no invalidation threshold is assigned automatically.'} The absence of an event from the database does not prove its absence from the market; it limits this file to the information actually collected.`;
   }).join('\n\n') || 'No in-depth file available: no company is recorded.';
@@ -204,7 +208,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   for (const d of dividends) {
     for (const [field, label] of [['announce_date', 'Announcement'], ['ex_date', 'Ex-dividend date'], ['pay_date', 'Payment']]) {
       const date = d[field];
-      if (date && date >= today && date <= nextWeek) calendar.push({ date, description: `${label} dividend ${d.ticker} FY${d.fiscal_year}: ${d.amount} ${d.currency} (status ${d.status}, source ${d.source})` });
+      if (date && date >= today && date <= nextWeek) calendar.push({ date, description: `${label}, dividend of ${d.ticker}${financialYear(d, (year) => ` FY${year}`)}: ${d.amount} ${d.currency} (status ${d.status}, source ${d.source})` });
     }
   }
   const earnings = db.prepare('SELECT ticker, period, date_publication, source FROM earnings WHERE date_publication BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date_publication').all(today, nextWeek, nowIso);
