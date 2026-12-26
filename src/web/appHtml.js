@@ -1,9 +1,9 @@
 /**
  * Shell HTML du terminal web : structure, styles et configuration injectée.
- * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js) : aucun script inline,
+ * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js), les textes des deux langues dans /texts.js : aucun script inline,
  * ce qui permet une CSP stricte `script-src 'self' 'nonce-…'`.
  */
-import { DEFAULT_LOCALE, PAGE_CATALOG, normalizeLocale, translate } from './i18n.js';
+import { DEFAULT_LOCALE, normalizeLocale, translate } from './i18n.js';
 import { BRAND_COLORS, BRAND_NAME, markSvg } from './brand.js';
 import { renderNavigation } from './navigation.js';
 import { PUBLISHERS } from '../sourceNames.js';
@@ -25,7 +25,7 @@ function absoluteSiteBase(value) {
   }
 }
 
-export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, translations = PAGE_CATALOG, siteUrl = '', timezone = 'Europe/Paris' } = {}) {
+export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault = 'dark', locale = DEFAULT_LOCALE, siteUrl = '', timezone = 'Europe/Paris' } = {}) {
   const nonceAttr = nonce ? ` nonce="${String(nonce).replace(/[^A-Za-z0-9+/=]/g, '')}"` : '';
   const theme = themeDefault === 'light' ? 'light' : 'dark';
   const normalizedLocale = normalizeLocale(locale);
@@ -36,7 +36,7 @@ export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault
   const pageUrl = siteBase ? `${siteBase}${initialRoute === '/' ? '/' : initialRoute}` : '';
   const seoTags = pageUrl ? `\n  <link rel="canonical" href="${pageUrl}">\n  <meta property="og:url" content="${pageUrl}">` : '';
   // `<` est échappé pour qu'aucune valeur ne puisse fermer la balise de configuration
-  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: BRAND_NAME, translations, publishers: PUBLISHERS, timezone, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
+  const bootConfig = JSON.stringify({ initialRoute, themeDefault: theme, locale: normalizedLocale, brandName: BRAND_NAME, publishers: PUBLISHERS, timezone, chartLib: vendorAssetPath('lightweight-charts') }).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <html lang="${htmlLang}" data-theme="${theme}">
 <head>
@@ -110,6 +110,7 @@ export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault
   </footer>
 
   <script type="application/json" id="app-config">${bootConfig}</script>
+  <script${nonceAttr} src="/texts.js" defer></script>
   <script${nonceAttr} src="/app.js" defer></script>
 </body>
 </html>`;

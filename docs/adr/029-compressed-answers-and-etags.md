@@ -20,11 +20,15 @@ because they hold a portfolio, a journal and private notes.
    depend on the visitor never enter this memory.
 3. **A weak ETag** on every successful GET that is large enough. The same content has the same ETag, compressed or not.
 4. **`/` has the ETag of the page without its nonce.** A `304` carries a new policy with a new nonce, so the nonce stays unique in every answer, and
-   an old one opens nothing. The browser joins the page it kept to this new policy. It works because the page contains no program: `/app.js` is allowed by
-   `'self'`, and the configuration is data. A test refuses a program written inside the page. Checked in Chromium.
+   an old one opens nothing. The browser joins the page it kept to this new policy. It works because the page contains no program: `/texts.js` and `/app.js` are allowed
+   by `'self'`, and the configuration is data. A test refuses a program written inside the page. Checked in Chromium.
 5. **The API stays `no-store`.** The interface keeps its last 20 large answers in memory and sends their ETag back. Any write, signing out included,
    starts a new memory. The server checks the right to read before it compares anything.
 6. **The compressed length of `/` is not announced**: with another nonce it changes by a few bytes, and `HEAD` would announce a false one.
+
+7. **The texts of both languages are a file of their own**, `/texts.js` (26 December 2026). They were inside the page, where they were nine tenths of its
+   weight: every address opened directly sent them again, compressed on the fly. Now each address weighs 13 KB instead of 110, and the texts are kept once
+   for all.
 
 ## Measures
 
