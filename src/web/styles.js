@@ -161,7 +161,7 @@ const RULES = `
     .c-footer { position:sticky; bottom:0; z-index:180; height:var(--status-h); padding:0 16px; display:flex; align-items:center; gap:20px; background:var(--bg-void); border-top:1px solid var(--line-base); font-size:12px; color:var(--text-low); white-space:nowrap; }
     .c-footer .c-status { font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; } .c-footer__note { margin-left:auto; overflow:hidden; text-overflow:ellipsis; }
     .c-footer a { color:var(--text-mid); text-decoration:none; } .c-footer a:hover { color:var(--text-hi); text-decoration:underline; }
-    @media (max-width:720px) { .c-footer__note { display:none; } .c-footer > a { margin-left:auto; } }
+    @media (max-width:720px) { .c-footer__note, .c-status__more { display:none; } .c-footer > a { margin-left:auto; } }
 
     main { flex:1; padding-block:20px 40px; }
     main:focus { outline:none; }

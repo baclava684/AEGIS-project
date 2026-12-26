@@ -129,6 +129,12 @@ test('The reasons, the risks and the limits of a forecast that the engine has ju
   assert.deepEqual(texts.filter((text) => french(text) === text), []);
 });
 
+test('The pages speak French: a thing has one name, and no word of the trade when there is a common one', () => {
+  const words = /(?<![\w:-])(hit rate|tickers?|watch ?list|drawdown|backfill|DB|pipeline|jobs?|scopes?|dry-run|holdout|stale|hits|retries|vault)(?![\w:-])/i;
+  const shown = Object.entries(I18N_CATALOG['fr-FR']).filter(([key, text]) => typeof text === 'string' && !/^(?:obsidian\.|value\.)/.test(key)).map(([key, text]) => [key, text.replace(/\{\w+\}|<code>.*?<\/code>/g, '')]);
+  assert.ok(shown.length > 1000, `${shown.length} texts`); assert.deepEqual(shown.filter(([, text]) => words.test(text)).map(([key, text]) => `${key}: ${words.exec(text)[0]}`), []);
+});
+
 test('Pages without a raw code: every colour, job and right that they list has its name', () => {
   const preferences = fs.readFileSync(path.join(ROOT, 'web', 'client', '05-preferences.js'), 'utf8');
   const colours = [...preferences.matchAll(/\{ id: '([a-z-]+)', dark: '#/g)].map((match) => match[1]);

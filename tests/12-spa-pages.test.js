@@ -253,7 +253,7 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/cross-ref/AIR.PA', 'Info Trading');
     assert.ok(ui.root.innerHTML.includes('Aucun document correspondant'));
     await ui.navigate('/recherche', 'Laboratoire quantitatif');
-    assert.ok(ui.root.innerHTML.includes('Scope research:run requis'), 'le laboratoire n’exige plus l’administration');
+    assert.ok(ui.root.innerHTML.includes('Droit research:run requis'), 'le laboratoire n’exige plus l’administration');
     await ui.navigate('/discord', 'Observatoire Discord');
     assert.ok(ui.root.innerHTML.includes('Échantillon insuffisant'));
     assert.ok(ui.root.innerHTML.includes('Mode : authorized_export'));
@@ -278,7 +278,7 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/modeles', 'Modèles et validation');
     assert.ok(ui.root.innerHTML.includes('research:validate'), 'la page indique comment lancer l’étude');
     await ui.navigate('/methode', 'Méthode AEGIS');
-    assert.ok(ui.root.innerHTML.includes('Pipeline en 5 étages'));
+    assert.ok(ui.root.innerHTML.includes('L’analyse en 5 étapes'));
     assert.ok(ui.root.innerHTML.includes('25 %'));
     await ui.navigate('/acces', 'Demander un accès');
     assert.ok(ui.root.innerHTML.includes('name="_company"'), 'honeypot présent');
