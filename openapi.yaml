@@ -96,6 +96,7 @@ components:
         scheduler: { type: string, enum: [running, stopped, disabled] }
         demo_data: { type: [boolean, "null"], description: Presence of data marked as demo }
         unverified_legacy_data: { type: [boolean, "null"], description: Presence of uncertain historical provenance }
+        newer_database: { type: [boolean, "null"], description: The database was used by a newer version of AEGIS }
         jobs_with_issues: { type: array, items: { type: string } }
         vault:
           type: object

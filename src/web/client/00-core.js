@@ -321,11 +321,12 @@
       // ou bloque toute modification.
       const bootFailed = h.bootstrap === 'failed';
       const driveFull = h.drive?.state === 'full';
-      if (bootFailed || driveFull || h.status === 'down' || h.demo_data || h.unverified_legacy_data) {
+      if (bootFailed || driveFull || h.status === 'down' || h.newer_database || h.demo_data || h.unverified_legacy_data) {
         banner.hidden = false;
         document.getElementById('degraded-banner-text').textContent =
           (bootFailed ? t('health.bootNotice') : '')
           + (driveFull ? t('health.driveFullNotice') : '')
+          + (h.newer_database ? t('health.newerDatabaseNotice') : '')
           + (h.demo_data ? t('common.demoDataNotice') : '')
           + (h.unverified_legacy_data ? t('common.unverifiedHistory') : '')
           + (h.status === 'down' ? t('health.downNotice') : '');

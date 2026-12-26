@@ -35,6 +35,13 @@ export function pendingMigrations(db) {
   return applied.size ? listMigrationVersions().filter((version) => !applied.has(version)) : [];
 }
 
+let newestKnown = null;
+/** Did a newer AEGIS change the structure of this database? An older program put back over it would open it without a word, and could leave out a part of what the other one keeps. */
+export function writtenByNewer(db) {
+  newestKnown ??= listMigrationVersions().at(-1);
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()) && db.prepare('SELECT 1 FROM schema_migrations WHERE version > ? LIMIT 1').get(newestKnown) !== undefined;
+}
+
 export function migrateUp(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

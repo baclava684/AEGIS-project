@@ -18,6 +18,7 @@ const ROWS = [
   ['health.partial', 'Service partiel', 'Partial service'],
   ['health.driveFull', 'disque plein', 'drive full'],
   ['health.driveLow', 'presque plus de place sur le disque ({n} Mo)', 'little room left on the drive ({n} MB)'],
+  ['health.newerDatabaseNotice', 'Ces données viennent d’une version plus récente d’AEGIS. Mettez AEGIS à jour avant de les modifier : cette version peut en ignorer une partie. ', 'This data comes from a newer version of AEGIS. Update AEGIS before you change it: this version may leave out a part of it. '],
   ['health.driveFullNotice', 'Le disque est plein : AEGIS ne peut plus rien enregistrer. Libérez de la place, tout reprendra seul. ', 'The drive is full: AEGIS can no longer save anything. Free some space, and everything starts again by itself. '],
   ['status.driveNeeds', 'Il reste {free} Mo sur le disque ; il en faut environ {needed} pour la prochaine sauvegarde.', '{free} MB left on the drive; about {needed} are needed for the next backup.'],
   ['reason.drive_full', 'Pas assez de place sur le disque', 'Not enough room on the drive'],

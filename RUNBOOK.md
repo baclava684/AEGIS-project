@@ -75,6 +75,12 @@ therefore read from the drive (`drive` in `/health`): `low` when the next backup
 refused. The status bar and a banner say so. A backup that would fill the drive is refused beforehand. Free some space: nothing has to be started again. The oldest files of
 `VAULT_BACKUP_DIR` are the first candidates; keep the last backup that passed its trial.
 
+## 3 quater. A database used by a newer version
+
+After an older AEGIS is installed over a newer one, or when two computers share a folder and only one of them is up to date, the older program opens a database whose structure it does not know entirely
+(`newer_database: true` in `/health`). It works, and may leave out a part of what the newer one keeps. A banner says so on every page: update AEGIS before changing anything. Nothing has to be repaired
+afterwards.
+
 ## 4. Backup and restore
 
 **Without a console: Operations page (`/operations`, administrator session).** Verified backup (`db:backup` then trial restore), trial of a backup, retention diagnostic, search and deletion of prices dated on public holidays, data import (JSON file, 5 MB at most), readiness check (`ops:check`), vault audit, rerun of the full collection, bias audit, Alpha158 and discovery studies. Runs are asynchronous, logged (`operation_run` / `operation_finished`), recorded in `operation_runs` and exclusive per operation; those that modify data require confirmation. The `npm run` scripts remain available.

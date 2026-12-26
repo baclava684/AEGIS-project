@@ -3,6 +3,7 @@ import path from 'node:path';
 import { ROOT_DIR } from '../config.js';
 import { driveRoom } from '../db/driveRoom.js';
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
+import { writtenByNewer } from '../db/migrator.js';
 import { sendBody } from '../http/body.js';
 import { sendJson, sendText } from '../http/responses.js';
 import { pageFile } from '../web/pageFiles.js';
@@ -41,7 +42,7 @@ function provenanceFlags(db) {
   const key = `${db.prepare('SELECT total_changes() AS n').get().n}:${db.prepare('PRAGMA data_version').get().data_version}`;
   const known = provenanceCache.get(db);
   if (known?.key === key) return known;
-  const flags = { key, demo: countDemoRows(db) > 0, legacy: countUnverifiedLegacyRows(db) > 0 };
+  const flags = { key, demo: countDemoRows(db) > 0, legacy: countUnverifiedLegacyRows(db) > 0, newer: writtenByNewer(db) };
   provenanceCache.set(db, flags);
   return flags;
 }
@@ -50,9 +51,10 @@ export function buildHealthPayload(ctx) {
   let dbOk = true;
   let demoData = null;
   let unverifiedLegacy = null;
+  let newerDatabase = null;
   try {
     ctx.db.prepare('SELECT 1').get();
-    ({ demo: demoData, legacy: unverifiedLegacy } = provenanceFlags(ctx.db));
+    ({ demo: demoData, legacy: unverifiedLegacy, newer: newerDatabase } = provenanceFlags(ctx.db));
   } catch {
     dbOk = false;
   }
@@ -68,7 +70,7 @@ export function buildHealthPayload(ctx) {
 
   let status = 'ok';
   if (!dbOk || !vault.available) status = 'down';
-  else if (['low', 'full'].includes(room.state) || vault.missing || vault.unreachable || (ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
+  else if (['low', 'full'].includes(room.state) || vault.missing || vault.unreachable || (ctx.bootstrapStatus && ctx.bootstrapStatus !== 'ready') || sources.overall !== 'ok' || llmHealth.overall === 'down' || unverifiedLegacy || newerDatabase || vault.pending_writes > 0 || vault.integrity !== 'ok' || jobsWithIssues.length > 0 ||
     (ctx.config.appEnv === 'production' && scheduler !== 'running')) status = 'degraded';
 
   return {
@@ -82,6 +84,7 @@ export function buildHealthPayload(ctx) {
     drive: ['low', 'full'].includes(room.state) ? room : { state: room.state },
     demo_data: demoData,
     unverified_legacy_data: unverifiedLegacy,
+    newer_database: newerDatabase,
     vault,
     sources,
     llm: llmHealth,

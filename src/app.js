@@ -2,7 +2,7 @@ import path from 'node:path';
 import { loadConfig, productionConfigErrors, PUBLIC_ADMIN_KEY, ROOT_DIR } from './config.js';
 import { Logger } from './logger.js';
 import { openDatabase, closeDatabase } from './db/database.js';
-import { migrateUp, pendingMigrations } from './db/migrator.js';
+import { migrateUp, pendingMigrations, writtenByNewer } from './db/migrator.js';
 import { backupDatabase } from './db/backup.js';
 import { snapshotBeforeLoss, snapshotDir } from './db/pendingRestore.js';
 import { seedDatabase, hashApiKey, initializeLayerWeights, insertInitialAdminKey } from './db/seed.js';
@@ -117,9 +117,10 @@ async function backupBeforeUpdate(db, cfg, logger) {
   }
 }
 
-/** A database that was emptied starts like a new one: without a word, the user would only see that everything is gone. */
-function warnAboutLoss(db, cfg, logger) {
+/** A database that was emptied starts like a new one: without a word, the user would only see that everything is gone. One that a newer version used is said to be so. */
+function warnAboutDatabase(db, cfg, logger) {
   const saved = snapshotBeforeLoss(cfg, db);
+  if (writtenByNewer(db)) logger.warn('The database was used by a newer version of AEGIS: update this one', { job: 'startup', errorClass: 'permanent', context: { version: cfg.version } });
   if (saved) logger.warn('A backup holds much more data than the database', { job: 'startup', errorClass: 'permanent', context: { backup: saved.name } });
 }
 
@@ -136,7 +137,7 @@ export async function createAppContext(options = {}) {
   try {
   await backupBeforeUpdate(db, cfg, logger);
   const applied = migrateUp(db);
-  warnAboutLoss(db, cfg, logger);
+  warnAboutDatabase(db, cfg, logger);
   phase('database', { migrations_applied: applied.length });
 
   const companyCount = db.prepare('SELECT COUNT(*) AS c FROM companies').get().c;
