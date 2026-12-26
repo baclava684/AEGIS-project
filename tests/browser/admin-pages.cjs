@@ -26,7 +26,9 @@ const base = process.env.ADMIN_UI_BASE_URL; const key = process.env.ADMIN_UI_KEY
 
     // A key made from the form at the bottom of the page is brought into view.
     await page.getByLabel('New key').fill('Seen at once'); await page.locator('#adm-key-form button[type="submit"]').click(); await card.locator('code').waitFor(); const box = await card.locator('code').boundingBox(); assert.ok(box.y >= 0 && box.y + box.height <= 900, `key at ${Math.round(box.y)} px`);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {}); await page.locator('#adm-key-copy').click(); await page.locator('#app-toast').filter({ hasText: /copied|Ctrl\+C/ }).waitFor(); await page.locator('#adm-key-done').click(); assert.equal(await card.innerText(), '');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {}); await page.locator('[data-key-copy]').first().click(); await page.locator('#app-toast').filter({ hasText: /copied|Ctrl\+C/ }).waitFor(); // A second one does not replace the first; each is hidden by itself.
+    await page.getByLabel('New key').fill('Second one'); await page.locator('#adm-key-form button[type="submit"]').click(); await page.waitForFunction(() => document.querySelectorAll('#adm-issued-key code').length === 2); const two = await card.locator('code').allInnerTexts(); assert.equal(new Set(two).size, 2);
+    await page.locator('[data-key-done]').first().click(); assert.deepEqual(await card.locator('code').allInnerTexts(), [two[1]]); await page.locator('[data-key-done]').click(); assert.equal(await card.innerText(), '');
 
     // The provider chosen and the key being typed survive the test of another one; the result of a collection stays, in words.
     const second = page.locator('#provider-key-form input[name="provider"]').nth(1);
@@ -46,7 +48,7 @@ const base = process.env.ADMIN_UI_BASE_URL; const key = process.env.ADMIN_UI_KEY
 
     // Two tabs: each change is kept.
     const other = await context.newPage(); await open('/parametres'); await open('/parametres', other); const kept = () => page.evaluate(() => Object.values(localStorage).filter((v) => v.includes('"density"')).map((v) => JSON.parse(v))[0]);
-    await page.locator('[data-accent]').nth(2).click(); const accent = (await kept()).accent; const density = other.locator('input[name="density"]:not(:checked)').first(); const value = await density.inputValue(); await density.evaluate((el) => el.click()); const now = await kept(); assert.equal(now.accent, accent, 'the colour chosen in the first tab'); assert.equal(now.density, value); console.log('ok - two tabs do not undo each other');
+    await page.locator('[data-accent]').nth(2).click(); const accent = (await kept()).accent; const density = other.locator('input[name="density"]:not(:checked)').first(); const value = await density.inputValue(); await other.waitForFunction((x) => Object.values(localStorage).some((v) => v.includes(`"accent":"${x}"`)), accent); await density.evaluate((el) => el.click()); await page.waitForFunction((x) => Object.values(localStorage).some((v) => v.includes(`"density":"${x}"`)), value); const now = await kept(); assert.equal(now.accent, accent, 'the colour chosen in the first tab'); assert.equal(now.density, value); console.log('ok - two tabs do not undo each other');
 
     // The refusals of the settings of the notes are in the language of the page.
     await page.locator('[data-locale="fr-FR"]').click(); await page.waitForFunction(() => document.documentElement.lang === 'fr'); await settled(page); const folder = page.locator('#settings-obsidian input[name="vault_path"]'); await folder.waitFor(); await folder.fill('relative/folder'); await page.locator('[data-obs-action="test"]').click(); const alert = page.locator('#obsidian-result [role="alert"]'); await alert.waitFor(); assert.match(await alert.innerText(), /doit être complet/);
