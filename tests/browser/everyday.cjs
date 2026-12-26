@@ -62,8 +62,8 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     console.log('ok - a strategy shows what it holds');
 
     // A refused order says by how much, and what would have passed.
-    await page.route(/\/api\/v1\/paper\/orders\?/, one((data) => { data.orders = [{ ...data.orders[0], id: 'pord_x', ticker: 'MC.PA', side: 'buy', type: 'market', quantity: 30, filled_quantity: 0, status: 'rejected', reason: 'risk:order_size,history', risk: { breaches: [{ rule: 'order_size', observed: 11.664, limit: 5, ok: false, missing: false }, { rule: 'data_source', observed: null, limit: null, ok: false, missing: false }], largest_quantity: 12 } }]; }));
-    await open('/simulation'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /Order size: 11\.7 %, 5\.0 % at most\s+Price source\s+At most 12 share\(s\) would have been accepted/); await page.unroute(/\/api\/v1\/paper\/orders\?/);
+    await page.route(/\/api\/v1\/paper\/orders\?/, one((data) => { data.orders = [{ ...data.orders[0], id: 'pord_x', ticker: 'MC.PA', side: 'buy', type: 'market', quantity: 30, filled_quantity: 0, status: 'rejected', reason: 'risk:order_size,history', risk: { breaches: [{ rule: 'order_size', observed: 11.664, limit: 5, ok: false, missing: false }, { rule: 'position_size', observed: 10.04, limit: 10, ok: false, missing: false }, { rule: 'correlation', observed: 0.9, limit: 0.85, ok: false, missing: false }, { rule: 'data_source', observed: null, limit: null, ok: false, missing: false }], largest_quantity: 12 } }]; }));
+    await open('/simulation'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /Order size: 11\.7 %, 5\.0 % at most\s+Position size: 10\.04 %, 10\.00 % at most\s+Correlation with holdings: 0\.90, 0\.85 at most\s+Price source\s+At most 12 share\(s\) would be accepted/); await page.unroute(/\/api\/v1\/paper\/orders\?/);
     console.log('ok - a refused order says by how much');
 
     // The portfolio beside the market, brought to the same start; nothing when the basket does not cover the same days.

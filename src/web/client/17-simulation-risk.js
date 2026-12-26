@@ -22,8 +22,10 @@
     if (order.status !== 'rejected' || !breaches.length) return orderReason(order.reason);
     const said = breaches.map((k) => {
       if (k.missing || num(k.observed) === null || num(k.limit) === null) return t(`rule.${k.rule}`);
-      const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const digits = unit ? 1 : 0;
-      return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(k.observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
+      const unit = PERCENT_RULES.has(k.rule) ? ' %' : ''; const observed = Math.abs(k.observed);
+      // As many decimals as it takes to tell the two numbers apart: "5.0 %, 5.0 % at most" would explain nothing.
+      let digits = k.rule === 'correlation' ? 2 : unit ? 1 : 0; while (digits < 4 && observed !== k.limit && fmt(observed, digits) === fmt(k.limit, digits)) digits += 1;
+      return `${t(`rule.${k.rule}`)}${t('common.colon')}${t(['history', 'no_short_selling'].includes(k.rule) ? `sim.over.${k.rule}` : 'sim.over', { value: `${fmt(observed, digits)}${unit}`, limit: `${fmt(k.limit, digits)}${unit}` })}`;
     });
     return `${said.join('<br>')}${num(largest) === null ? '' : `<br><strong>${largest > 0 ? t('sim.largest', { n: fmt(largest, 0) }) : t('sim.largestNone')}</strong>`}`;
   }
