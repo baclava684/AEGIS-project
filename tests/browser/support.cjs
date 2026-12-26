@@ -14,7 +14,7 @@ const launch = async () => { const browser = await playwright[BROWSER].launch({ 
 function withoutNotice(browser) {
   const quiet = (page) => { const on = page.on.bind(page); page.on = (name, then) => on(name, name === 'pageerror' ? (err) => { if (!/^ResizeObserver loop/.test(err.message)) then(err); } : then); return page; };
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (options) => { const context = await newContext(options); const newPage = context.newPage.bind(context); context.newPage = async () => quiet(await newPage()); return context; };
+  browser.newContext = async (options) => { const context = await newContext(options); context.setDefaultTimeout(90_000); /* one page of administration takes two minutes in it on the machines of GitHub */ const newPage = context.newPage.bind(context); context.newPage = async () => quiet(await newPage()); return context; };
   return browser;
 }
 /** Fields of the API that a text names on purpose. */
