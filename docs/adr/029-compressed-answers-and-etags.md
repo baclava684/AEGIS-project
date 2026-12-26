@@ -20,7 +20,7 @@ because they hold a portfolio, a journal and private notes.
    depend on the visitor never enter this memory.
 3. **A weak ETag** on every successful GET that is large enough. The same content has the same ETag, compressed or not.
 4. **`/` has the ETag of the page without its nonce.** A `304` carries a new policy with a new nonce, so the nonce stays unique in every answer, and
-   an old one opens nothing. The browser joins the page it kept to this new policy. It works because the page contains no program: `/texts.js` and `/app.js` are allowed
+   an old one opens nothing. The browser joins the page it kept to this new policy. It works because the page contains no program: `/start.js`, the texts and `/app.js` are allowed
    by `'self'`, and the configuration is data. A test refuses a program written inside the page. Checked in Chromium.
 5. **The API stays `no-store`.** The interface keeps its last 20 large answers in memory and sends their ETag back. Any write, signing out included,
    starts a new memory. The server checks the right to read before it compares anything.
@@ -29,6 +29,10 @@ because they hold a portfolio, a journal and private notes.
 7. **The texts of both languages are a file of their own**, `/texts.js` (26 December 2026). They were inside the page, where they were nine tenths of its
    weight: every address opened directly sent them again, compressed on the fly. Now each address weighs 13 KB instead of 110, and the texts are kept once
    for all.
+8. **Only the texts of one language are downloaded** (26 December 2026): `/texts.en.js` or `/texts.fr-FR.js`. The language is kept by the browser, so the page
+   names one small program, `/start.js`, which chooses; `/app.js` is announced at the top of the page and arrives meanwhile. The other language is downloaded when
+   it is asked for in the settings. The address of each of these files holds the version of its content, so the browser keeps them without asking again: only the page
+   is asked for at each visit. `/texts.js`, with both, stays for the applications installed before: they ask for it before they accept an update.
 
 ## Measures
 

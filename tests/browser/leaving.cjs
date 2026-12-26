@@ -17,17 +17,19 @@ const ACTIONS = [
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US', reducedMotion: 'reduce' });
     assert.equal((await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key } })).status(), 200);
     const page = await context.newPage(); const errors = []; page.on('pageerror', (err) => errors.push(err.message));
-    let answer = null; let release = () => {};
+    let answer = null; let release = () => {}; let onHeld = () => {};
+    /** The answer is held. Firefox announces a request before it is: released then, it stayed held for ever. */
+    const holding = () => new Promise((resolve) => { onHeld = resolve; });
     await page.route('**/api/v1/**', async (route) => {
       if (route.request().method() === 'GET' || !answer) return route.continue();
-      await new Promise((resolve) => { release = resolve; });
+      await new Promise((resolve) => { release = resolve; onHeld(); });
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
     });
     const heading = () => page.locator('h1').first().innerText(); const toast = page.locator('#app-toast');
     const seen = [];
     for (const [address, button, body] of ACTIONS) {
       answer = null; await page.goto(base + address); await settled(page); const own = await heading(); answer = body;
-      const held = page.waitForRequest((request) => request.method() !== 'GET'); await page.locator(button).click(); await held;
+      const held = holding(); await page.locator(button).click(); await held;
       await page.locator('#main-nav a[href="/methode"]').evaluate((link) => link.click()); await settled(page); const other = await heading(); assert.notEqual(other, own);
       release(); await toast.filter({ hasText: /\S/ }).waitFor(); await page.waitForTimeout(700);
       assert.equal(await heading(), other, `${address}: its end does not bring the person back`); assert.equal(new URL(page.url()).pathname, '/methode');
@@ -37,7 +39,7 @@ const ACTIONS = [
 
     // Still there, or back there: the page shows the result of the action.
     answer = null; await page.goto(`${base}/rapports`); await settled(page); answer = {}; const reads = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/v1\/reports/.test(r.url()));
-    const sent = page.waitForRequest((request) => request.method() !== 'GET'); await page.locator('#gen-rep-btn').click(); await sent; release(); await reads; await settled(page); console.log('ok - on its own page, an action still draws the page again');
+    const held = holding(); await page.locator('#gen-rep-btn').click(); await held; release(); await reads; await settled(page); console.log('ok - on its own page, an action still draws the page again');
 
     // The name of the page is in the tab and in the history.
     answer = null; const titles = []; for (const address of ['/', '/analyses', '/analyses/AIR.PA', '/status', '/no-such-page', '/analyses/%']) { await page.goto(base + address); await page.waitForFunction(() => document.documentElement.dataset.ready === '1'); titles.push(await page.title()); }

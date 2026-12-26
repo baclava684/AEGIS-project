@@ -1,6 +1,6 @@
 /**
  * Shell HTML du terminal web : structure, styles et configuration injectée.
- * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js), les textes des deux langues dans /texts.js : aucun script inline,
+ * Le comportement vit dans `src/web/appClient.js` (servi sous /app.js), les textes dans un fichier par langue, que /start.js choisit : aucun script inline,
  * ce qui permet une CSP stricte `script-src 'self' 'nonce-…'`.
  */
 import { DEFAULT_LOCALE, normalizeLocale, translate } from './i18n.js';
@@ -8,6 +8,7 @@ import { BRAND_COLORS, BRAND_NAME, markSvg } from './brand.js';
 import { renderNavigation } from './navigation.js';
 import { PUBLISHERS } from '../sourceNames.js';
 import { APP_CSS } from './styles.js';
+import { pageFileAddress } from './pageFiles.js';
 import { vendorAssetPath } from './vendorAssets.js';
 
 /**
@@ -52,6 +53,7 @@ export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault
   <meta name="theme-color" content="${BRAND_COLORS.dark.bg}" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="${BRAND_COLORS.light.bg}" media="(prefers-color-scheme: light)">
   <meta property="og:image" content="/icon-512.png?v=4">
+  <link rel="preload" href="${pageFileAddress('/app.js')}" as="script">
   <style${nonceAttr}>${APP_CSS}  </style>
 </head>
 <body>
@@ -110,8 +112,7 @@ export function renderLiveAppHtml({ initialRoute = '/', nonce = '', themeDefault
   </footer>
 
   <script type="application/json" id="app-config">${bootConfig}</script>
-  <script${nonceAttr} src="/texts.js" defer></script>
-  <script${nonceAttr} src="/app.js" defer></script>
+  <script${nonceAttr} src="${pageFileAddress('/start.js')}" data-app="${pageFileAddress('/app.js')}" data-en="${pageFileAddress('/texts.en.js')}" data-fr="${pageFileAddress('/texts.fr-FR.js')}" defer></script>
 </body>
 </html>`;
 }

@@ -9,7 +9,7 @@
   } catch {
     config = {};
   }
-  const I18N = globalThis.AEGIS_TEXTS || {}; // from /texts.js, loaded just before
+  const I18N = globalThis.AEGIS_TEXTS || {}; // the texts of one language, loaded just before by /start.js
   const normalizeLocale = (value) => {
     const raw = String(value || '').trim().toLowerCase().replace('_', '-');
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
@@ -64,7 +64,7 @@
   /** The known sentences that hold names or numbers (`{0}`, `{1}`…) of the page's language, each with what recognises it, and the values that the engine writes in English. */
   function knownSentences() {
     if (sentences?.locale === locale) return sentences;
-    const [shown, english] = [I18N[locale] || {}, I18N.en || {}];
+    const [shown, english] = [I18N[locale] || {}, I18N.en || I18N.words || {}];
     const known = Object.keys(shown).filter((key) => key.startsWith('value.'));
     const list = known.filter((key) => key.includes('{0}')).map((key) => ({
       text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),

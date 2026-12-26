@@ -180,9 +180,17 @@
     }
   }
 
+  /** The texts of the other language are downloaded when they are asked for. */
+  const textsOf = (language) => (I18N[language] ? Promise.resolve(true) : new Promise((resolve) => {
+    const script = document.createElement('script'); script.src = document.querySelector('script[data-app]').dataset[language === 'en' ? 'en' : 'fr'];
+    script.onload = () => resolve(Boolean(I18N[language])); script.onerror = () => { script.remove(); resolve(false); };
+    document.head.append(script);
+  }));
+
   async function switchLocale(next) {
     const normalized = normalizeLocale(next);
-    if (!normalized || normalized === locale || !I18N[normalized]) return;
+    if (normalized === locale) return;
+    if (!(await textsOf(normalized))) return notify(t('settings.languageUnavailable'), 'error');
     locale = normalized;
     document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'fr');
     try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }
