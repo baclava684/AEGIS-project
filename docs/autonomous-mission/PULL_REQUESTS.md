@@ -208,4 +208,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [273](https://github.com/baclava684/AEGIS-project/pull/273) | The desktop application is built, signed and driven on macOS | Merged 09:19 (`a4d0e0c`) |
 | [274](https://github.com/baclava684/AEGIS-project/pull/274) | The checks of the notes watcher hold on macOS | Merged 09:32 (`b991923`) |
 | [275](https://github.com/baclava684/AEGIS-project/pull/275) | The quantitative laboratory can find a signal | Merged 09:41 (`95abbcf`), after an independent review |
-| [276](https://github.com/baclava684/AEGIS-project/pull/276) | The texts of the interface are downloaded once, not with every page | Open, merged as soon as its checks are green |
+| [276](https://github.com/baclava684/AEGIS-project/pull/276) | The texts of the interface are downloaded once, not with every page | Merged 09:51 (`cbfb82f`) |
+| [277](https://github.com/baclava684/AEGIS-project/pull/277) | The result of a laboratory experiment is a page, not code | Merged 10:01 (`f7ec217`) |
+| [278](https://github.com/baclava684/AEGIS-project/pull/278) | The operations on the notes and the audit trail answer in words | Open, merged as soon as its checks are green |
