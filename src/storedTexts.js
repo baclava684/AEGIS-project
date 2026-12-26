@@ -17,7 +17,7 @@ const FRENCH = {
   'AAA sovereign slope 10Y − 2Y (euro area)': 'Écart des taux AAA 10 ans − 2 ans, zone euro',
   'AAA curve euro area, 10Y rate': 'Courbe AAA de la zone euro, taux à 10 ans',
   'AAA curve euro area, 2Y rate': 'Courbe AAA de la zone euro, taux à 2 ans',
-  'Headline HICP euro area (year on year)': 'Inflation de la zone euro (sur un an)',
+  'Headline HICP euro area (year on year)': 'Inflation de la zone euro, sur un an (BCE)',
   'Core HICP excluding energy and food': 'Inflation hors énergie et alimentation, zone euro',
   'Euro area HICP, year on year': 'Inflation de la zone euro, sur un an',
   'Euro area HICP — year on year (Eurostat)': 'Inflation de la zone euro, sur un an (Eurostat)',

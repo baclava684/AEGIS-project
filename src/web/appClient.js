@@ -110,6 +110,7 @@
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? esc(String(iso).slice(0, 10)) : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(isDay(iso) ? { timeZone: 'UTC' } : {}) }).format(d);
   };
+  const periodText = (period) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${period}-01`)) : isDay(period) ? dateFr(period) : esc(period ?? ''));
   const dateTimeFr = (iso) => {
     if (!iso) return null;
     if (isDay(iso)) return dateFr(iso); // no time is known: none is shown
@@ -1110,6 +1111,7 @@
     try { const me = await api('/api/v1/auth/me'); return me.authenticated ? (me.principal.scopes || []) : []; } catch { return []; }
   }
   const canDo = (scopes, scope) => scopes.includes(scope) || scopes.includes('admin:jobs');
+  const closeOrigin = (date, source, verified) => `${dateFr(date) || t('common.dateUnknown')} · ${sourceLabel(source)}${verified ? '' : `<br>${t('common.closedUnverified')}`}`;
   const loginHint = (scope) => `<p class="t-micro">${t('cc.loginNeeded', { scope: esc(scope) })} <a href="/admin" data-link>${t('cc.loginToAct')}</a></p>`;
   // ===== src/web/client/14-command.js =====
   const STATE_TONE = { simulation_candidate: 'up', opportunity_rejected: 'down', risk_restriction: 'down', elevated_uncertainty: 'warn', insufficient_information: 'missing', no_actionable_conclusion: 'fait' };
@@ -1118,6 +1120,7 @@
   const reasonText = (r) => {
     const d = (v) => (num(v) === null ? t('kind.missing') : fmt(v, Number.isInteger(v) ? 0 : Math.abs(v) < 0.1 ? 3 : 2));
     if (r.code.startsWith('risk_')) return `${t(`rule.${r.code.slice(5)}`)}${t('common.colon')}${d(r.value)} (${t('cc.limit')} ${d(r.limit)})`;
+    if (r.code === 'forecast_skill_not_demonstrated') return t(`reason.${r.code}`, { value: num(r.value) === null ? t('kind.missing') : signed(r.value * 100, 1, '\u00a0%'), limit: signed(r.limit * 100, 0, '\u00a0%') });
     return t(`reason.${r.code}`, { value: d(r.value), limit: d(r.limit) });
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
@@ -1244,7 +1247,7 @@
         ${panel(t('market.drift'), `<span><span class="c-chip c-chip--${drift.status === 'stable' ? 'up' : drift.status === 'drift_detected' ? 'warn' : 'missing'}">${t(`market.drift.${drift.status}`)}</span></span>${drift.market_distribution ? `<p>${t('market.driftNote', { recent: drift.recent_sessions, reference: drift.reference_sessions, p: fmt(drift.market_distribution.p_value, 2) })}</p>` : ''}<p class="t-micro">${t('market.historyNote', { n: payload.history.length })}</p>`)}
       </div>
       <div class="c-grid-2">
-        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${indicatorLabel(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${storedLabel(x.unit)}</td><td class="t-num">${esc(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: sourceTag(macroRows.map((x) => x.source)), foot: t('market.macroSource') })}
+        ${panel(t('market.macro'), macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('market.macro')}"><table class="c-table"><thead><tr><th scope="col">${t('market.indicator')}</th><th scope="col" class="is-num">${t('cc.value')}</th><th scope="col">${t('market.period')}</th></tr></thead><tbody>${macroRows.map((x) => `<tr><td title="${esc(x.source || x.formula || '')}">${indicatorLabel(x.indicator)}</td><td class="is-num">${val(x.value, 2)} ${storedLabel(x.unit)}</td><td class="u-nowrap" data-value="${esc(x.period)}">${periodText(x.period)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty">${missingTag()}</div>`, { flush: true, tag: sourceTag(macroRows.map((x) => x.source)), foot: t('market.macroSource') })}
         ${risk ? panel(t('market.correlation'), correlationHeat(risk.correlation, t('market.correlation')), { tag: kindTag('historical'), foot: t('market.correlationNote', { n: risk.correlation.window }) }) : ''}
       </div>
       ${panel(t('market.news'), news?.news.length ? `<ul class="c-list">${news.news.map((n) => `<li>${externalLink(n.url, esc(n.title), { http: true, otherwise: `<span>${esc(n.title)}</span>` })}<span class="t-micro">${dateFr(n.date)} · ${sourceLabel(n.source)}${n.tickers.length ? ` · ${esc(n.tickers.join(', '))}` : ''}</span></li>`).join('')}</ul>` : emptyState(t('market.newsEmpty')), { flush: true, tag: sourceTag((news?.news || []).map((n) => n.source)) })}
@@ -1632,8 +1635,10 @@
 
         ${panel(t('cc.forecastRecord'), strip([
           { k: t('dashboard.resolved'), v: sc.n_resolved, n: `${t('dashboard.open')}${t('common.colon')}${sc.n_open} · ${t('dashboard.attested')}${t('common.colon')}${sc.n_verified} · ${t('dashboard.excluded')}${t('common.colon')}${sc.n_unverified}` },
-          { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')}${t('common.colon')}${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
-          { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
+          ...(sc.n_resolved ? [
+            { k: t('dashboard.correctDirection'), v: sc.hit_rate !== null ? `${fmt(sc.hit_rate, 1)} %` : missingTag(), n: `${t('dashboard.coverage')}${t('common.colon')}${sc.coverage_p10_p90 !== null ? `${fmt(sc.coverage_p10_p90, 1)} %` : t('common.na')}` },
+            { k: t('dashboard.brierMean'), v: sc.brier_mean !== null ? fmt(sc.brier_mean, 3) : missingTag(), n: t('dashboard.contractualTarget') },
+          ] : [{ k: t('dashboard.firstDue'), v: overview.first_due ? dateFr(overview.first_due) : t('common.dash'), n: t('dashboard.firstDueNote'), text: true }]),
           { k: t('dashboard.companiesVault'), v: overview.companies.length, n: `${t('dashboard.vaultIntegrity')}${t('common.colon')}${t(`health.${['ok', 'degraded'].includes(health?.vault?.integrity) ? health.vault.integrity : 'unchecked'}`)}` },
         ]), { flush: true, link: seeLink('/registre') })}
 
@@ -1646,7 +1651,7 @@
                 <td class="t-mono" data-label="${esc(t('dashboard.ticker'))}"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                 <td data-label="${esc(t('dashboard.company'))}">${esc(c.name)}</td>
                 <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${storedLabel(c.sector)}</td>
-                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${price(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${price(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${closeOrigin(c.latest_date, c.latest_source, c.latest_close_verified)}</span>` : t('common.missing')}</td>
                 ${[['dashboard.dayChange', c.day_change_pct], ['dashboard.weekChange', c.week_change_pct]].map(([label, change]) => `<td class="is-num ${signedClass(change)}" data-label="${esc(t(label))}">${change === null ? t('common.dash') : signed(change, 2, ' %')}</td>`).join('')}
                 <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${price(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
@@ -1685,7 +1690,7 @@
                 <td>${esc(c.name)}<br><span class="t-micro">${esc(c.isin || t('analyses.isinMissing'))}</span></td>
                 <td style="color:var(--text-low);">${storedLabel(c.sector)}</td>
                 <td class="t-mono">${esc(c.country || t('common.dash'))}</td>
-                <td class="is-num">${c.latest_close !== null ? `${price(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num">${c.latest_close !== null ? `${price(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${closeOrigin(c.latest_date, c.latest_source, c.latest_close_verified)}</span>` : t('common.missing')}</td>
                 <td class="is-num t-accent">${c.latest_p50 !== null ? `${price(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}</td>
                 <td>${c.latest_review_flagged ? `<span class="c-chip c-chip--warn">${t('common.review')}</span>` : `<span class="t-micro">${t('common.dash')}</span>`}</td>
@@ -1747,7 +1752,7 @@
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${price(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>${priceChanges(data)}` : ''}</span>
+            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${price(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${closeOrigin(data.quotes[0].date, data.quotes[0].source, data.quotes[0].close_verified)}</span>${priceChanges(data)}` : ''}</span>
             ${rec ? `<span class="c-chip c-chip--estimation">${storedLabel(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
             <button type="button" class="c-btn c-btn--primary c-btn--sm" id="run-analysis-btn">${t('company.restart')}</button>
           </div>
@@ -2212,7 +2217,7 @@
           </div>
           <div class="c-card">
             <div class="c-card__label">${t('calendar.macro')}</div>
-            ${data.macro.map((m) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span style="min-width:0;overflow-wrap:anywhere;">${indicatorLabel(m.indicator)}<br><span class="t-micro">${esc(m.period)} · ${t('calendar.severity')} ${fmt(m.severity, 2)} · ${sourceLabel(m.source)}</span></span><span class="t-mono t-accent u-nowrap">${num(m.value) === null ? missingTag() : m.unit === 'rate' ? fmt(m.value, 4) : `${fmt(m.value, 2)} ${storedLabel(m.unit)}`}</span></div>`).join('') || t('common.missing')}
+            ${data.macro.map((m) => `<div style="font-size:13px;display:flex;justify-content:space-between;gap:10px;"><span style="min-width:0;overflow-wrap:anywhere;">${indicatorLabel(m.indicator)}<br><span class="t-micro">${periodText(m.period)} · ${t('calendar.severity')} ${fmt(m.severity, 2)} · ${sourceLabel(m.source)}</span></span><span class="t-mono t-accent u-nowrap">${num(m.value) === null ? missingTag() : m.unit === 'rate' ? fmt(m.value, 4) : `${fmt(m.value, 2)} ${storedLabel(m.unit)}`}</span></div>`).join('') || t('common.missing')}
           </div>
         </div>
       </div>`;
@@ -2535,7 +2540,7 @@
         <h2 id="data-macro-title">${t('data.macroTitle')}</h2>
         ${macroRows.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.macroTitle')}"><table class="c-table">
           <thead><tr><th>${t('data.macroColIndicator')}</th><th class="is-num">${t('data.macroColValue')}</th><th>${t('data.macroColPeriod')}</th><th>${t('data.macroColSource')}</th></tr></thead>
-          <tbody>${macroRows.map((m) => `<tr><td>${indicatorLabel(m.indicator)}${m.kind === 'calculated' ? ` <span class="c-chip c-chip--warn">${t('data.macroCalculated')}</span>` : ''}</td><td class="is-num">${fmt(m.value, m.unit === 'rate' ? 4 : 2)}${m.unit && m.unit !== 'rate' ? ` ${storedLabel(m.unit)}` : ''}</td><td>${esc(m.period)}</td><td class="t-micro">${esc(m.source || (m.sources || []).join(', '))}</td></tr>`).join('')}</tbody>
+          <tbody>${macroRows.map((m) => `<tr><td>${indicatorLabel(m.indicator)}${m.kind === 'calculated' ? ` <span class="c-chip c-chip--warn">${t('data.macroCalculated')}</span>` : ''}</td><td class="is-num">${fmt(m.value, m.unit === 'rate' ? 4 : 2)}${m.unit && m.unit !== 'rate' ? ` ${storedLabel(m.unit)}` : ''}</td><td class="u-nowrap" data-value="${esc(m.period)}">${periodText(m.period)}</td><td class="t-micro">${esc(m.source || (m.sources || []).join(', '))}</td></tr>`).join('')}</tbody>
         </table></div>` : `<p class="t-micro" style="margin:0;">${t('data.macroEmpty')}</p>`}
       </section>
       <section class="c-card" aria-labelledby="data-watchlist-title">

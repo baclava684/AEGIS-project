@@ -158,4 +158,6 @@
     try { const me = await api('/api/v1/auth/me'); return me.authenticated ? (me.principal.scopes || []) : []; } catch { return []; }
   }
   const canDo = (scopes, scope) => scopes.includes(scope) || scopes.includes('admin:jobs');
+  /** Day and source of a closing price. That it is not confirmed is said; that it is, the usual case, is not repeated on each line. */
+  const closeOrigin = (date, source, verified) => `${dateFr(date) || t('common.dateUnknown')} · ${sourceLabel(source)}${verified ? '' : `<br>${t('common.closedUnverified')}`}`;
   const loginHint = (scope) => `<p class="t-micro">${t('cc.loginNeeded', { scope: esc(scope) })} <a href="/admin" data-link>${t('cc.loginToAct')}</a></p>`;

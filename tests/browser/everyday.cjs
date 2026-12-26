@@ -92,6 +92,14 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     assert.deepEqual(cut, []); await page.setViewportSize(usual);
     console.log('ok - no table is cut at 1280 pixels');
 
+    // Reasons, days and months as a person writes them; that a price is not confirmed is said, that it is, is not repeated.
+    await page.route(/\/api\/v1\/decisions(\?|$)/, one((data) => { for (const d of data.decisions) d.reasons = [{ code: 'forecast_skill_not_demonstrated', value: 0.002, limit: 0.01 }]; })); await open('/decisions'); assert.match(await page.locator('#app-main').innerText(), /Model not proven: \+0\.2\s% over the reference, \+1\s% needed/); await page.unroute(/\/api\/v1\/decisions(\?|$)/);
+    await page.route('**/api/v1/overview', one((data) => { data.companies.forEach((c, i) => { c.latest_date = '2026-12-24'; c.latest_source = 'live:yahoo'; c.latest_close_verified = i !== 0; }); })); await open('/'); shown = await page.locator('#app-main').innerText();
+    assert.equal((shown.match(/unverified close/g) ?? []).length, 1); assert.doesNotMatch(shown, /verified close.*verified close|2026-12-24/s); assert.match(shown, /Dec 24, 2026 · /); await page.unroute('**/api/v1/overview');
+    await page.route('**/api/v1/overview', one((data) => { Object.assign(data.scorecard, { n_resolved: 0, hit_rate: null, brier_mean: null }); data.first_due = '2027-03-25'; })); await open('/'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /First result expected\s+Mar 25, 2027/); assert.doesNotMatch(shown, /Mean Brier score/); await page.unroute('**/api/v1/overview');
+    await open('/marche'); assert.doesNotMatch(await page.locator('.c-table-wrap[aria-label="Rates and inflation"]').innerText(), /\d{4}-\d{2}/);
+    console.log('ok - reasons and dates are in words');
+
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
     const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).';
     const reader2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce' }); await reader2.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); const stockPage = await reader2.newPage(); await stockPage.route(/\/api\/v1\/companies\/AIR\.PA$/, one((data) => { Object.assign(data, { day_change_pct: 1.25, week_change_pct: -3 }); data.recommendations[0].arguments_json = JSON.stringify([{ tag: 'HYPOTHÈSE', text: state }]); }));

@@ -351,6 +351,8 @@ const ROWS = [
   ['sim.marketReturn', 'panier de référence : {change}', 'basket of reference: {change}'],
   ['sim.marketNote', 'Le panier réunit les {n} titres les plus échangés aujourd’hui, à parts égales, sans frais ni dividendes : les choisir après coup le flatte un peu. Il est toujours investi en entier ; ce portefeuille l’est à {invested}.', 'The basket holds the {n} stocks most traded today, in equal parts, without costs or dividends: choosing them afterwards flatters it a little. It is always fully invested; this portfolio is at {invested}.'],
   ['political.off', 'Aucune déclaration : la collecte est coupée au départ. Pour l’activer, écrivez ENABLE_POLITICAL_FETCH=true dans le fichier .env, puis relancez AEGIS.', 'No disclosure: collection is off to begin with. To turn it on, write ENABLE_POLITICAL_FETCH=true in the .env file, then restart AEGIS.'],
+  ['dashboard.firstDue', 'Premier résultat attendu', 'First result expected'],
+  ['dashboard.firstDueNote', 'Une prévision est jugée à son échéance', 'A forecast is judged when it falls due'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 
@@ -537,7 +539,7 @@ const ROWS = [
   ['reason.evidence_negative', 'Preuves négatives : signal {value}', 'Negative evidence: signal {value}'],
   ['reason.evidence_neutral', 'Signal trop faible : {value}, {limit} requis', 'Signal too weak: {value}, {limit} required'],
   ['reason.signals_contradict', 'Modules en contradiction : {value}, {limit} au plus', 'Modules contradict each other: {value}, {limit} at most'],
-  ['reason.forecast_skill_not_demonstrated', 'Prévision non validée : gain {value} pour {limit} requis', 'Forecast not validated: skill {value}, {limit} required'],
+  ['reason.forecast_skill_not_demonstrated', 'Modèle non prouvé : {value} sur la référence, {limit} requis', 'Model not proven: {value} over the reference, {limit} needed'],
   ['reason.uncertainty_too_high', 'Incertitude globale trop forte : {value}, {limit} au plus', 'Overall uncertainty too high: {value}, {limit} at most'],
   ['reason.no_open_forecast', 'Aucune prévision ouverte sur ce titre', 'No open forecast for this security'],
   ['reason.edge_below_costs', 'Écart attendu trop faible après frais : {value} %, {limit} % requis', 'Expected edge too small after costs: {value} %, {limit} % required'],

@@ -124,6 +124,8 @@
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? esc(String(iso).slice(0, 10)) : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(isDay(iso) ? { timeZone: 'UTC' } : {}) }).format(d);
   };
+  /** Period of a publication: a day, a month ("2026-11"), or what the source wrote ("2026-Q3"). */
+  const periodText = (period) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${period}-01`)) : isDay(period) ? dateFr(period) : esc(period ?? ''));
   const dateTimeFr = (iso) => {
     if (!iso) return null;
     if (isDay(iso)) return dateFr(iso); // no time is known: none is shown

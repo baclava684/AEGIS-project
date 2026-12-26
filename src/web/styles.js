@@ -322,7 +322,7 @@ const RULES = `
        La provenance du cours passe à la ligne sous le montant au lieu d'élargir la colonne. */
     .c-dashboard-table td { vertical-align:top; }
     .c-dashboard-table .c-dash-price { display:block; }
-    .c-dashboard-table .c-dash-price__meta { display:block; max-width:48ch; margin-left:auto; text-align:right; font-family:var(--font-ui); white-space:normal; overflow-wrap:anywhere; }
+    .c-dashboard-table .c-dash-price__meta { display:block; margin-left:auto; text-align:right; font-family:var(--font-ui); white-space:nowrap; }
     .c-dash-dividends { display:grid; gap:1px; background:var(--line-subtle); grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); }
     .c-dash-dividends > div { background:var(--bg-elev-1); padding:10px 14px; display:grid; gap:3px; }
     @media (max-width: 860px) {
@@ -332,7 +332,7 @@ const RULES = `
       .c-dashboard-table tr:last-child { border-bottom:0; }
       .c-dashboard-table td, .c-dashboard-table td.is-num { padding:4px 14px; border:0; text-align:left; white-space:normal; }
       .c-dashboard-table td::before { content:attr(data-label); display:block; margin-bottom:2px; font-family:var(--font-ui); font-size:12px; color:var(--text-low); }
-      .c-dashboard-table .c-dash-price__meta { max-width:none; margin-left:0; text-align:left; }
+      .c-dashboard-table .c-dash-price__meta { margin-left:0; text-align:left; white-space:normal; }
     }
 
     /* Petit écran : un tableau trop large se lit ligne par ligne (classe posée par 92-table-export.js, seulement s'il déborde). */
