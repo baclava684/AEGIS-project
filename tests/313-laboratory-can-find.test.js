@@ -67,3 +67,10 @@ test('A market regime is one trend and one volatility: four at most, and togethe
     assert.equal(regimes.reduce((sum, [, metrics]) => sum + metrics.n, 0), part.metrics.n);
   }
 });
+
+test('Every reason of the laboratory is written in both languages, and every decision', async () => {
+  const { I18N_CATALOG } = await import('../src/web/i18n.js'); const fs = await import('node:fs'); const source = fs.readFileSync(new URL('../src/engine/research/engine.js', import.meta.url), 'utf8');
+  const reasons = [...source.slice(source.indexOf('function rejectionReasons'), source.indexOf('.filter(([, met]) => !met)')).matchAll(/^ {4}([a-z_]+):/gm)].map(([, name]) => name); assert.deepEqual([...reasons].sort(), [...REASONS].sort());
+  const left = [...new Set([...source.matchAll(/'(rejected_[a-z_]+)'/g)].map(([, name]) => name))].filter((name) => !['rejected_validation', 'rejected_point_in_time_safety', 'rejected_data_quality'].includes(name)); assert.ok(left.length >= 4, left.join());
+  for (const [locale, texts] of Object.entries(I18N_CATALOG)) for (const key of [...reasons.map((name) => `lab.reason.${name}`), ...left.map((name) => `lab.leftAt.${name}`), ...['no_candidate_passed', 'human_review_required', 'rejected_data_quality', 'failed'].map((name) => `lab.decision.${name}`)]) assert.ok(texts[key], `${locale} ${key}`);
+});
