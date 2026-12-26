@@ -17,6 +17,7 @@ import {
 import { filingCurrency, hasVerifiedClose, isDemoSource, isUntrustedSource, marketDate, marketSchedule } from './marketQuotes.js';
 import { clamp, mean, median, simpleReturns, standardDeviation, medianAbsoluteDeviation } from './statistics.js';
 import { rollBack } from '../db/transaction.js';
+import { LATEST_PERIOD_FIRST } from './yearBefore.js';
 
 const STRATEGY_MODEL = 'aegis-multifactor-hrp-1.0.0';
 
@@ -204,7 +205,7 @@ export async function proposeStrategy(db, vault, constraints = {}, { timezone = 
 
   const baseRows = pool.map((co) => {
     const div = latestDividend(db, co.ticker, { today, nowIso });
-    const earn = db.prepare('SELECT ebit_margin_pct, revenue, revenue_est, eps, eps_est, fcf, per, source FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC, period DESC LIMIT 1').get(co.ticker, today, nowIso);
+    const earn = db.prepare(`SELECT ebit_margin_pct, revenue, revenue_est, eps, eps_est, fcf, per, source FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ${LATEST_PERIOD_FIRST} LIMIT 1`).get(co.ticker, today, nowIso);
     const fc = db.prepare("SELECT expected_return_pct, confidence, source, sources_json FROM forecasts WHERE ticker = ? AND status = 'open' AND julianday(issued_at) <= julianday(?) ORDER BY julianday(issued_at) DESC LIMIT 1").get(co.ticker, nowIso);
     const quoteToday = marketDate(now, marketSchedule(co.ticker)?.timezone || timezone);
     const quoteRows = db.prepare('SELECT ticker, date, close, source, close_verified_at, close_verification FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 280').all(co.ticker, quoteToday);

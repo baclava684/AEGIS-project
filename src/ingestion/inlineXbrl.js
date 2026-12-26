@@ -16,7 +16,7 @@ const decoded = (text) => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+
   return ENTITIES[name.toLowerCase()] ?? whole;
 });
 const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, name, double, single]) => [name, decoded(double ?? single)]));
-const words = (html) => decoded(html.replace(/<[^>]*>/g, '')).trim();
+const words = (html) => (html.length > 4_000 ? '' : decoded(html.replace(/<[^>]*>/g, '')).trim()); // a name, a date or a number, and its markup
 
 /** Prefixes that a page gives to its vocabularies: "ix" and "ifrs-full" are habits, not rules. */
 function prefixesOf(page) {
@@ -27,7 +27,7 @@ function prefixesOf(page) {
 }
 
 /** Longer than any figure or description: what is beyond is not one, and would take time to read. */
-const LONGEST_TAG = 4_000; const LONGEST_FIGURE = 2_000;
+const LONGEST_TAG = 4_000;
 
 /**
  * Everything between `<prefix:name …>` and its end, the opening tag apart, in one pass over the page. One element can hold another one of the same name: each end closes the last
@@ -110,7 +110,7 @@ export function readInlineReport(pages, concepts) {
   const facts = {}; let n = 0;
   for (const page of read) for (const ix of page.prefixes.ix) for (const { tag, inside } of elements(page.text, ix, 'nonFraction')) {
     const fact = attributes(tag); const [prefix, name] = String(fact.name ?? '').split(':'); const concept = page.prefixes.ifrs.has(prefix) ? `ifrs-full:${name}` : fact.name;
-    if (!wanted.has(concept) || fact['xsi:nil'] === 'true' || fact.target || inside.length > LONGEST_FIGURE) continue; // `target`: a figure for another document than the report
+    if (!wanted.has(concept) || fact['xsi:nil'] === 'true' || fact.target) continue; // `target`: a figure for another document than the report
     const context = meaning(page.contexts, contexts, fact.contextRef); const unit = meaning(page.units, units, fact.unitRef); const value = valueOf(words(inside), fact);
     if (!context?.entity || !context.period || context.detailed || !unit || value === null) continue;
     n += 1; facts[`f${n}`] = { value, decimals: fact.decimals ?? null, dimensions: { concept, entity: context.entity, period: context.period, unit } };

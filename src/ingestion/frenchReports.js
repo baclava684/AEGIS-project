@@ -24,8 +24,8 @@ const MAX_DOWNLOADS = 6; // a pass; the others the next days
 export const MAX_FILE_BYTES = 150 * 1024 * 1024;
 const MAX_PAGE_BYTES = 200 * 1024 * 1024;
 const MAX_TEXT_LENGTH = 80_000_000; // without the pictures; the largest report seen has 35 million
-/** A document does not change once it is filed: read once, it is not downloaded again. One that did not come is asked for again, after the others. */
-const READ_DAYS = 3_650; const NOT_RECEIVED_DAYS = 3;
+/** A document does not change once it is filed: read once, it is not downloaded again. One that held nothing is tried again when AEGIS may have learnt to read it; one that did not come, in three days. */
+const READ_DAYS = 3_650; const EMPTY_DAYS = 120; const NOT_RECEIVED_DAYS = 3;
 /** A translation follows its original within days. */
 const TRANSLATION_DAYS = 45;
 const daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
@@ -64,9 +64,11 @@ export function pageText(buffer) {
   kept.push(buffer.subarray(from)); return kept.map((part) => part.toString('utf8')).join('');
 }
 
+const isPackage = (file) => file.subarray(0, 2).toString('latin1') === 'PK';
+
 /** Pages of a report: alone, in a package, or in a package inside the file that was sent. */
 function pagesOf(file, inner = false) {
-  if (file.subarray(0, 2).toString('latin1') !== 'PK') return [pageText(file)];
+  if (!isPackage(file)) return [pageText(file)];
   const entries = zipEntries(file, { label: 'Annual report', maxEntries: 5_000 }); let left = MAX_PAGE_BYTES;
   const read = (entry) => { const content = entry.read(left); left -= content.length; return content; };
   const pages = entries.filter(({ name }) => /\.x?html?$/i.test(name)); if (pages.length) return pages.map((entry) => pageText(read(entry)));
@@ -110,11 +112,13 @@ export function lastCloses(db) {
 
 /**
  * Does this version of a year take the place of the one that is there? The later report does, with its own date; an earlier one never, or the two would take each other's place every
- * day. A year recalled by the report of the next one fills a gap, and leaves its place to the report of its own.
+ * day. A year recalled by the report of the next one fills a gap, and leaves its place to the report of its own. The same report on filings.xbrl.org was often added there later: the
+ * archive, which has the day of its publication, takes its place.
  */
 export function takesThePlace(there, version) {
   const recalled = ({ source }) => source.endsWith(':recalled'); if (!there) return true;
   if (recalled(version) !== recalled(there)) return recalled(there);
+  if (!there.source.includes(':DILA-')) return true;
   return version.date_publication >= there.date_publication;
 }
 
@@ -124,7 +128,7 @@ export function takesThePlace(there, version) {
  */
 export async function fetchFollowedFrenchReports({ db, baseUrl, fetchImpl, timeoutMs, today = new Date().toISOString().slice(0, 10), pause = () => new Promise((resolve) => { setTimeout(resolve, 3_000); }) }) {
   const followed = db.prepare("SELECT ticker, lei FROM companies WHERE watchlist = 1 AND length(lei) = 20 ORDER BY ticker").all(); const closeBefore = lastCloses(db); const result = { rows: [], failed: [], skipped: 0, downloads: 0, postponed: 0 };
-  const stateOf = (filing) => { const known = readHttpCacheEntry(db, SOURCE, memoryOf(filing)); return known?.fresh ? known.bodyText : null; };
+  const stateOf = (filing) => { const known = readHttpCacheEntry(db, SOURCE, memoryOf(filing)); return known?.fresh ? known.body_text : null; };
   const remember = (filing, state, days = READ_DAYS) => writeHttpCacheEntry(db, SOURCE, memoryOf(filing), { bodyText: state, ttlMs: days * 86_400_000 });
   const stored = db.prepare('SELECT source, date_publication FROM earnings WHERE ticker = ? AND period = ?');
   const keep = (row) => { const known = result.rows.findIndex((other) => other.id === row.id); const there = known >= 0 ? result.rows[known] : stored.get(row.ticker, row.period); if (!takesThePlace(there, row)) return; if (known >= 0) result.rows.splice(known, 1); result.rows.push(row); };
@@ -142,12 +146,14 @@ export async function fetchFollowedFrenchReports({ db, baseUrl, fetchImpl, timeo
   waiting.sort((a, b) => a.rank - b.rank || b.filing.published_date.localeCompare(a.filing.published_date) || a.ticker.localeCompare(b.ticker));
   for (const { ticker, lei, filing } of waiting.slice(0, MAX_DOWNLOADS)) {
     if (result.downloads > 0) await pause(); result.downloads += 1; let file;
-    try { file = await fetchBytesCapped(filing.document_url, { fetchImpl, timeoutMs: 180_000, headers: HEADERS, maxBytes: MAX_FILE_BYTES }); } catch (err) {
-      if (/too large/.test(err.message)) { remember(filing, 'empty'); continue; } // nothing to gain by asking again
+    try { file = await fetchBytesCapped(filing.document_url, { fetchImpl, timeoutMs: 180_000, headers: HEADERS, maxBytes: MAX_FILE_BYTES });
+      if (/\.(?:zip|xbri)$/i.test(filing.document_url) && !isPackage(file)) throw new Error('Not the file: a page of the site, most likely.');
+    } catch (err) {
+      if (/too large/.test(err.message)) { remember(filing, 'empty', EMPTY_DAYS); continue; } // nothing to gain by asking again
       result.failed.push(`${ticker}:${filing.published_date}`); remember(filing, 'not received', NOT_RECEIVED_DAYS); continue;
     }
     let rows = []; try { rows = accountsOfReport(file, { ticker, lei, since: filing.published_date, id: filing.id, closeBefore: closeBefore(ticker, filing.published_date) }); } catch { /* cut, or not a report: another version may be good */ }
-    rows.forEach(keep); if (rows.length) read.push(filing); else remember(filing, 'empty');
+    rows.forEach(keep); if (rows.length) read.push(filing); else remember(filing, 'empty', EMPTY_DAYS);
   }
   // Said once the rows are written: a stop in between would otherwise lose them for good.
   return { ...result, postponed: Math.max(0, waiting.length - MAX_DOWNLOADS), afterStored: () => read.forEach((filing) => remember(filing, 'read')) };

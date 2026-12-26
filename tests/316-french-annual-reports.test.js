@@ -9,6 +9,7 @@ import { fetchFollowedEsef } from '../src/ingestion/esefFollowed.js';
 import { IngestionService } from '../src/ingestion/connectors.js';
 import { zipEntries } from '../src/ingestion/zip.js';
 import { publisherOf } from '../src/sourceNames.js';
+import { LATEST_PERIOD_FIRST } from '../src/engine/yearBefore.js';
 import { buildZip } from './helpers/zip.js';
 
 const LEI = '969500N6BAT2PU986341'; const OTHER = '969500WV1U1WQ059L135';
@@ -62,6 +63,7 @@ test('Annual reports with tagged figures, of this company only; a translation wa
 
 test('The later version of a year takes the place of the earlier one, never the reverse; a recalled year only fills a gap', () => {
   const row = (date_publication, more = '') => ({ date_publication, source: `live:esef:EUR:DILA-1${more}` }); const [early, late, recalled] = [row('2026-03-31'), row('2026-09-01'), row('2027-03-31', ':recalled')];
+  assert.equal(takesThePlace({ date_publication: '2026-04-07', source: 'live:esef:EUR:529900S21EQ1BO4ESM68-2025' }, early), true, 'the same report, added later on the other site');
   for (const [there, version, expected] of [[undefined, early, true], [early, late, true], [late, early, false], [early, early, true], [undefined, recalled, true], [early, recalled, false], [recalled, early, true]]) assert.equal(takesThePlace(there, version), expected, `${there?.date_publication} then ${version.date_publication}`);
 });
 
@@ -94,7 +96,7 @@ const table = (db) => db.prepare('SELECT ticker, period, date_publication, reven
 
 test('Followed stocks: the last two years at once, then each year by its own report; the other source is not asked for the same reports', async (t) => {
   const db = followed([['TFF.PA', LEI]]); t.after(() => db.close());
-  const source = archive({ [LEI]: ['2026-03-31', '2025-03-31', '2024-03-31', '2020-03-31'].map((date) => listed(date)) }, { '2026-03-31.zip': packed(report(2025)), '2025-03-31.zip': report(2024), '2024-03-31.zip': buildZip([['inside.xbri', packed(report(2023))]]) }); const collector = service(db, source);
+  const source = archive({ [LEI]: ['2026-03-31', '2025-03-31', '2024-03-31', '2020-03-31'].map((date) => listed(date, date === '2025-03-31' ? { url_de_recuperation: 'https://fr.ftp.opendatasoft.com/a/page.xhtml' } : {})) }, { '2026-03-31.zip': packed(report(2025)), 'page.xhtml': report(2024), '2024-03-31.zip': buildZip([['inside.xbri', packed(report(2023))]]) }); const collector = service(db, source);
   const first = await collector.fetchFundamentals(); assert.deepEqual([first.downloads, first.degraded, first.sourcesDown], [3, false, []]);
   const rows = db.prepare('SELECT period, date_publication, revenue, eps, ebit_margin_pct, fcf, net_debt, source FROM earnings ORDER BY period DESC').all().map((row) => ({ ...row }));
   assert.deepEqual(rows[0], { period: 'FY2025', date_publication: '2026-03-31', revenue: 312747000, eps: 1.72, ebit_margin_pct: 10, fcf: 15000000, net_debt: 30000000, source: 'live:esef:EUR:DILA-x_20260331' });
@@ -121,6 +123,18 @@ test('An empty or cut version leaves its place to another one; a file that does 
   const db = followed([['A.PA', LEI], ['B.PA', OTHER]]); t.after(() => db.close());
   const source = archive({ [LEI]: [listed('2026-04-20'), listed('2026-04-10'), listed('2026-03-31')], [OTHER]: [listed('2026-02-01', { identificationsociete_iso_cd_lei: OTHER })] }, { '2026-04-20.zip': packed('<html>only words</html>'), '2026-04-10.zip': packed(report(2025)).subarray(0, 300), '2026-03-31.zip': packed(report(2025)) }); const collector = service(db, source);
   const first = await collector.fetchFundamentals(); assert.equal(table(db)[0], 'A.PA FY2025 2026-03-31 312747000'); assert.deepEqual(first.failed, ['B.PA:2026-02-01']); assert.equal(first.degraded, true); source.asked.files.length = 0; assert.equal((await collector.fetchFundamentals()).degraded, true, 'the other source is still asked for B'); assert.deepEqual(source.asked.files, []);
+});
+
+test('A translation is read when its original holds nothing; a page of the site in place of a file is not a report', async (t) => {
+  const db = followed([['A.PA', LEI], ['B.PA', OTHER]]); t.after(() => db.close());
+  const source = archive({ [LEI]: [listed('2026-04-01', { id: 'en', informationdeposee_inf_lng_inf: 'Anglais' }), listed('2026-03-31')], [OTHER]: [listed('2026-02-01', { identificationsociete_iso_cd_lei: OTHER })] }, { '2026-03-31.zip': packed('<html>only words</html>'), '2026-04-01en.zip': packed(report(2025)), '2026-02-01.zip': '<html>Maintenance</html>' }); const collector = service(db, source);
+  assert.deepEqual((await collector.fetchFundamentals()).failed, ['B.PA:2026-02-01']); assert.deepEqual(table(db), []); await collector.fetchFundamentals(); assert.deepEqual(table(db), ['A.PA FY2025 2026-04-01 312747000', 'A.PA FY2024 2026-04-01 300000000']);
+});
+
+test('The latest accounts are those of the latest period, not the ones published last', (t) => {
+  const db = followed([['A.PA', LEI]]); t.after(() => db.close()); const insert = db.prepare("INSERT INTO earnings (id, ticker, period, date_publication, source, created, updated) VALUES (?, 'A.PA', ?, ?, 'test', '2026-01-01', '2026-01-01')");
+  for (const [period, date] of [['FY2025', '2026-03-31'], ['FY2024', '2026-05-20'], ['2026-Q1', '2026-04-28'], ['2025-Q4', '2026-03-31'], ['2025-FY', '2026-02-01'], ['2026-H1', '2026-07-30'], ['FY2023', '2024-03-31']]) insert.run(period, period, date);
+  assert.deepEqual(db.prepare(`SELECT period FROM earnings WHERE ticker = 'A.PA' ${LATEST_PERIOD_FIRST}`).all().map((row) => row.period), ['2026-H1', '2026-Q1', 'FY2025', '2025-FY', '2025-Q4', 'FY2024', 'FY2023']);
 });
 
 test('Accounts of another company are not taken, and an archive that answers nobody says so', async (t) => {

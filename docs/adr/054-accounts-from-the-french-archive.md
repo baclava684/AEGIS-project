@@ -15,7 +15,7 @@ It gives the file that the company filed: a package (`.zip`, now `.xbri`) or the
 ## Decision
 
 1. The archive is asked first, for each followed stock whose LEI is known. `filings.xbrl.org` is asked for the stocks that have no report from the archive in the last fifteen months: those whose
-   company files elsewhere (Airbus and ASML file in the Netherlands), and those not read yet.
+   company files elsewhere (Airbus and ASML file in the Netherlands), and those not read yet. For a year that both have, the archive's is kept.
 2. The tagged figures are read by AEGIS, without a dependency, and given in the form of the other source, so that **the calculation is the same one** (`extractEsefFundamentals`). What is not
    understood is left out: an unknown way of writing numbers, a unit that is not a currency, a figure of one segment, a half-year, a name to which two pages give two meanings.
 3. The year of the accounts is read in the report, not guessed from its title or its date. **Each document is read once, and its figures are dated by its own publication.** When a year is published
@@ -29,16 +29,22 @@ It gives the file that the company filed: a package (`.zip`, now `.xbri`) or the
 
 ## Measured
 
-Twenty companies of Paris, on 26 December 2026, from GitHub (weekly check "Sources"): nineteen read, one report without a tagged figure. From 0.3 to 3 seconds each, reading included, for files of
-3 to 83 MB. Revenue and earnings per share of 2025: LVMH 80.8 bn and 21.86, L'Oréal 44.1 bn and 11.48, Hermès 16.0 bn and 43.15, Renault 57.9 bn and −39.99.
+Twenty-seven companies of Paris, on 26 December 2026, from GitHub (weekly check "Sources"): twenty-five read, over two years each. One report weighs more than 150 MB and is left out (Air France-KLM),
+one has no tagged figure. From 0.5 to 4 seconds each, reading included, for files of 3 to 84 MB. The figures of 2024 that are known by heart are right: LVMH 84.683 bn and 25.13 per share, L'Oréal
+43.487 bn and 11.99, Hermès 15.170 bn and 43.93.
 
 ## Limits
 
 - Net debt is seldom there: companies split their borrowings in their own way, and AEGIS does not add what it is not sure of. Free cash flow is there for about a third.
 - A company that names its revenue or its operating profit with a tag of its own has none here (Sanofi, revenue).
+- A year recalled by the next report may have been restated (Kering without its beauty division): it is then compared with what the company compares itself with.
 - Yearly accounts only. Half-year reports are filed in the same place; comparing six months with twelve needs another calculation.
 
 ## Rejected
 
 - **The tables of the PDF reports**: the same figures without their names. A guess where a tag exists.
 - **A library that reads XBRL**: the smallest ones load the whole taxonomy. Ten tagged names are needed.
+
+## Consequence for the readers of the table
+
+A year can now be published again after the next one. The latest accounts are those of the latest period, no longer those published last: one order for all the queries, `LATEST_PERIOD_FIRST`.
