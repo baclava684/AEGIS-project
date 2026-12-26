@@ -49,8 +49,15 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     await open('/calendrier'); assert.match(await page.locator('#app-main table.c-table tbody').last().innerText(), /MC\.PA\s+LVMH/); assert.doesNotMatch(await page.locator('#app-main').innerText(), /Yahoo dividend/);
     console.log('ok - forecasts show their range, and dividends the name of the company');
 
+    const one = (edit) => async (route) => { const answer = await route.fetch(); const data = await answer.json(); edit(data); await route.fulfill({ response: answer, json: data }); };
+    // Market moves: a name under each symbol, the money exchanged, and no fall of "-0.00 %".
+    const move = (ticker, name, change_pct, traded_value) => ({ ticker, name, currency: 'EUR', date: '2026-12-24', previous_date: '2026-12-23', close: 10, previous_close: 10, change_pct, volume: 8, traded_value, source: 'x', close_attested: true, dividend: null });
+    await page.route(/\/api\/v1\/movers\?/, one((data) => Object.assign(data, { as_of: '2026-12-24', gainers: [move('A.PA', 'Small one', 23.33, 81)], losers: [move('B.PA', 'Large one', -0.00003, 50_200_000)], active: [], active_currency: 'EUR' }))); await open('/movers'); shown = await page.locator('#app-main').innerText();
+    assert.match(shown, /A\.PA\s+Small one\s+\+23\.33 %\s+81 EUR/); assert.match(shown, /B\.PA\s+Large one\s+0\.00 %\s+50\.2M EUR/); assert.match(shown, /Most traded, in EUR/); assert.equal(await page.locator('td.t-down', { hasText: '0.00 %' }).count(), 0); await page.unroute(/\/api\/v1\/movers\?/);
+    console.log('ok - market moves say who moved, and for how much money');
+
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
-    const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).'; const one = (edit) => async (route) => { const answer = await route.fetch(); const data = await answer.json(); edit(data); await route.fulfill({ response: answer, json: data }); };
+    const state = 'A “neutral” market is assumed over the 3M horizon; current state of this stock: stress (high volatility or drawdown above 20%).';
     const reader2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce' }); await reader2.addInitScript(() => localStorage.setItem('aegis_locale', 'fr-FR')); const stockPage = await reader2.newPage(); await stockPage.route(/\/api\/v1\/companies\/AIR\.PA$/, one((data) => { Object.assign(data, { day_change_pct: 1.25, week_change_pct: -3 }); data.recommendations[0].arguments_json = JSON.stringify([{ tag: 'HYPOTHÈSE', text: state }]); }));
     await stockPage.goto(`${base}/analyses/AIR.PA`); await settled(stockPage); shown = await stockPage.locator('#app-main').innerText(); assert.match(shown, /Séance \+1,25 % · Semaine -3,00 %/); assert.match(shown, /On suppose un marché « neutre » pendant l’échéance de 3 mois ; état actuel de ce titre : stress \(forte volatilité, ou baisse de plus de 20 % depuis le plus haut\)\./); await reader2.close();
     console.log('ok - the page of a company says what its price did, and speaks of its own state');

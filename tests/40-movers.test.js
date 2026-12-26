@@ -76,3 +76,13 @@ test('Movers : source vide ne sélectionne pas une nouvelle date de marché, pr�
     assert.equal(result.coverage.excluded_by_reason.inadmissible_previous_source,1);
   } finally {db.close();}
 });
+
+test('Movers: the most traded by the money exchanged, in the currency of most of the stocks',(t)=>{
+  const db=openDatabase(':memory:');migrateUp(db);seedDatabase(db);t.after(()=>db.close());db.prepare("UPDATE companies SET currency='USD' WHERE ticker='SAN.PA'").run();
+  const insert=db.prepare(`INSERT INTO quotes_daily (id,ticker,date,close,volume,source,created,updated) VALUES (?,?,?,?,?,'fixture:authorized','2026-12-12','2026-12-12')`);
+  for(const [ticker,close,volume] of [['AIR.PA',0.02,2_400_000],['MC.PA',373.2,130_000],['OR.PA',456,null],['SAN.PA',100,9_000_000],['SU.PA',10,0]])for(const date of ['2026-12-10','2026-12-11'])insert.run(`${ticker}${date}`,ticker,date,close,volume);
+  const result=computeMovers(db,{date:'2026-12-11'});
+  assert.equal(result.active_currency,'EUR');assert.deepEqual(result.active.map((r)=>[r.ticker,r.traded_value,r.volume]),[['MC.PA',48_516_000,130_000],['AIR.PA',48_000,2_400_000],['SU.PA',0,0]],'a stock at two cents is not the most traded; dollars do not compare with euros');
+  assert.deepEqual([computeMovers(freshEmpty(),{date:'2026-12-11'}).active_currency,computeMovers(freshEmpty(),{date:'2026-12-11'}).active],[null,[]]);
+});
+function freshEmpty(){const db=openDatabase(':memory:');migrateUp(db);return db;}

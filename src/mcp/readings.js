@@ -58,7 +58,7 @@ export function dividendYields(db, { asOf, ticker = null, limit }) {
 
 /** The strongest moves of the last session known, `limit` in each list. */
 export function movers(db, { limit }) {
-  const all = computeMovers(db); const light = (rows) => rows.slice(0, limit).map((row) => only(row, ['ticker', 'name', 'currency', 'date', 'previous_date', 'close', 'previous_close', 'change_pct', 'volume', 'source', 'close_attested', 'previous_close_attested', 'dividend']));
+  const all = computeMovers(db); const light = (rows) => rows.slice(0, limit).map((row) => only(row, ['ticker', 'name', 'currency', 'date', 'previous_date', 'close', 'previous_close', 'change_pct', 'volume', 'traded_value', 'source', 'close_attested', 'previous_close_attested', 'dividend']));
   return { ...all, gainers: light(all.gainers), losers: light(all.losers), active: light(all.active) };
 }
 
