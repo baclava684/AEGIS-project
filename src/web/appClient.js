@@ -1301,6 +1301,8 @@
       </div></details>`;
   }
 
+  const conclusionsByDay = (history) => { const days = new Map(); for (const h of history) { const day = days.get(h.as_of); if (day) day.times += 1; else days.set(h.as_of, { ...h, times: 1 }); } return [...days.values()]; };
+
   async function renderDecision(ticker) {
     root.innerHTML = skeleton();
     let d;
@@ -1315,7 +1317,8 @@
     const facts = [['price', `${(num(f.price) === null ? missingTag() : price(f.price))} ${esc(f.currency || '')}`], ['data_age_sessions', val(f.data_age_sessions, 0)], ['history_sessions', val(f.history_sessions, 0)], ['median_turnover', num(f.median_turnover) === null ? missingTag() : `${fmt(f.median_turnover / 1e6, 1)} M ${esc(f.currency || '')}`], ['annual_volatility_pct', val(f.annual_volatility_pct, 1, ' %')], ['last_move_pct', signed(f.last_move_pct, 2, ' %')]];
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(`<a href="/decisions" data-link>${t('decision.back')}</a> · ${t('cc.asOf', { date: dateFr(d.as_of) })}`, `${esc(d.ticker)}${d.name ? ` — ${esc(d.name)}` : ''}`, `<a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="c-btn c-btn--ghost c-btn--sm">${t('decision.company')}</a>${d.state === 'simulation_candidate' ? `<a href="/simulation" data-link class="c-btn c-btn--primary c-btn--sm">${t('decision.simulate')}</a>` : ''}`)}
-      ${strip([{ k: t('decisions.state'), v: stateChip(d.state), n: t(`stateHelp.${d.state}`), text: true }, { k: t('decisions.score'), v: signed(d.score) }, { k: t('decisions.uncertainty'), v: val(d.uncertainty * 100, 0, ' %') }, { k: t('decisions.confidence'), v: val(d.confidence * 100, 0, ' %') }, { k: t('decisions.coverage'), v: val(d.coverage * 100, 0, ' %') }, { k: t('decisions.contradiction'), v: val(d.contradiction * 100, 0, ' %') }])}
+      ${strip([{ k: t('decisions.state'), v: stateChip(d.state), n: t(`stateHelp.${d.state}`), text: true }, { k: t('decisions.score'), v: signed(d.score), n: t('decision.scoreNote') },
+        ...['uncertainty', 'confidence', 'coverage', 'contradiction'].map((k) => ({ k: t(`decisions.${k}`), v: val(d[k] * 100, 0, ' %'), n: t(`decision.${k}Note`) }))])}
       <div class="c-asym">
         <div class="l-stack" style="gap:12px;">
           ${panel(t('decision.reasons'), `<ul class="c-list">${d.reasons.map((r) => `<li>${reasonText(r)}</li>`).join('')}</ul>`, { flush: true })}
@@ -1326,7 +1329,7 @@
           ${panel(t('decision.uncertaintyParts'), `<ul class="c-bars">${Object.entries(d.uncertainty_parts).map(([k, v]) => barRow({ label: `${t(`decision.part.${k}`)} <span class="t-micro">${t('decision.partWeight', { w: weights[k] })}</span>`, value: num(v) ?? 0, max: 1, text: val(v * 100, 0, ' %') })).join('')}</ul>`)}
           ${panel(t('decision.riskCheck'), d.risk ? (d.risk.breaches.length ? `<ul class="c-list">${d.risk.breaches.map((b) => `<li class="c-list__row"><span>${t(`rule.${b.rule}`)}</span><span class="t-num">${val(b.observed)} / ${val(b.limit)}</span></li>`).join('')}</ul>` : `<p>${t('decision.riskOk')}</p>`) : `<p>${t('decision.riskNone')}</p>`, { link: seeLink('/risque'), flush: Boolean(d.risk?.breaches.length) })}
           ${panel(t('decision.facts'), `<dl class="c-kv">${facts.map(([k, v]) => `<dt>${t(`decision.f.${k}`)}</dt><dd>${v}</dd>`).join('')}</dl>`, { tag: f.source_ok ? sourceTag([d.modules.flatMap((m) => m.evidence).find((e) => e.id === 'median_turnover')?.source]) : kindTag('missing') })}
-          ${panel(t('decision.history'), `<ol class="c-timeline">${d.history.map((h) => `<li><div class="c-list__row"><span>${dateFr(h.as_of)}</span>${stateChip(h.state)}</div></li>`).join('')}</ol>`)}
+          ${panel(t('decision.history'), `<ol class="c-timeline">${conclusionsByDay(d.history).map((h) => `<li><div class="c-list__row"><span>${dateFr(h.as_of)}${h.times > 1 ? ` <span class="t-micro">${t('decision.times', { n: h.times })}</span>` : ''}</span>${stateChip(h.state)}</div></li>`).join('')}</ol>`)}
         </div>
       </div>
       <p class="t-micro" style="overflow-wrap:anywhere;max-width:none;">${t('decision.traceNote', { engine: esc(d.engine_version), hash: esc(d.input_hash) })}</p>

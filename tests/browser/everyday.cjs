@@ -98,6 +98,9 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     assert.equal((shown.match(/unverified close/g) ?? []).length, 1); assert.doesNotMatch(shown, /verified close.*verified close|2026-12-24/s); assert.match(shown, /Dec 24, 2026 · /); await page.unroute('**/api/v1/overview');
     await page.route('**/api/v1/overview', one((data) => { Object.assign(data.scorecard, { n_resolved: 0, hit_rate: null, brier_mean: null }); data.first_due = '2027-03-25'; })); await open('/'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /First result expected\s+Mar 25, 2027/); assert.doesNotMatch(shown, /Mean Brier score/); await page.unroute('**/api/v1/overview');
     await open('/marche'); assert.doesNotMatch(await page.locator('.c-table-wrap[aria-label="Rates and inflation"]').innerText(), /\d{4}-\d{2}/);
+    // The conclusions of a stock, one line for each day: the last one, and how many times it was computed.
+    await page.route(/\/api\/v1\/decisions\/AIR\.PA/, one((data) => { const h = (as_of, state) => ({ ...data.history[0], as_of, state }); data.history = [h('2026-12-25', 'elevated_uncertainty'), h('2026-12-25', 'insufficient_information'), h('2026-12-24', 'opportunity_rejected')]; }));
+    await open('/decisions/AIR.PA'); shown = await page.locator('.c-timeline').innerText(); assert.match(shown, /^Dec 25, 2026 computed 2 times\s+Elevated uncertainty\s+Dec 24, 2026\s+Opportunity rejected$/i); await page.unroute(/\/api\/v1\/decisions\/AIR\.PA/);
     console.log('ok - reasons and dates are in words');
 
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.
