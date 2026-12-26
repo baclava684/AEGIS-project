@@ -338,7 +338,6 @@ export function listDividendEvents(db, {
     warnings: [
       'Calendar limited to local companies and sources; not exhaustive market coverage.',
       'A past or estimated event guarantees no future payment.',
-      'The record date is not stored: shown as missing data.',
       'At a past reference date, a future event is listed only if it was already announced (or stored) by then; amounts are those known today.',
     ],
   };

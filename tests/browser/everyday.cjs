@@ -101,6 +101,10 @@ const base = process.env.EVERYDAY_UI_BASE_URL; const key = process.env.EVERYDAY_
     // The conclusions of a stock, one line for each day: the last one, and how many times it was computed.
     await page.route(/\/api\/v1\/decisions\/AIR\.PA/, one((data) => { const h = (as_of, state) => ({ ...data.history[0], as_of, state }); data.history = [h('2026-12-25', 'elevated_uncertainty'), h('2026-12-25', 'insufficient_information'), h('2026-12-24', 'opportunity_rejected')]; }));
     await open('/decisions/AIR.PA'); shown = await page.locator('.c-timeline').innerText(); assert.match(shown, /^Dec 25, 2026 computed 2 times\s+Elevated uncertainty\s+Dec 24, 2026\s+Opportunity rejected$/i); await page.unroute(/\/api\/v1\/decisions\/AIR\.PA/);
+    // Nothing announced: last year's dates are there at once, and the quotas can be read.
+    await page.route(/\/api\/v1\/dividends\?/, one((data) => { data.data = []; })); await page.route('**/api/v1/calendar', one((data) => { data.a_year_later = [{ around: '2027-04-27', ticker: 'MC.PA', name: 'LVMH', last_amount: 7.5, currency: 'EUR', last_ex_date: '2026-04-28', years: 5 }]; }));
+    await open('/dividendes'); shown = await page.locator('#app-main').innerText(); assert.match(shown, /Apr 27, 2027\s+MC\.PA\s+LVMH\s+7\.50 EUR\s+Apr 28, 2026\s+5/); assert.doesNotMatch(shown, /record date/i); await page.unroute(/\/api\/v1\/dividends\?/); await page.unroute('**/api/v1/calendar');
+    await open('/donnees'); shown = await page.locator('.c-table-wrap[aria-label="Data providers"]').innerText(); assert.match(shown, /\d+\/\d+ a minute · \d+\/\d+ a day/); assert.doesNotMatch(shown, /\d+m · /);
     console.log('ok - reasons and dates are in words');
 
     // The page of a company too, and the state in the hypothesis is the one of the stock, not of the market.

@@ -128,22 +128,17 @@
             ${isAdmin ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-consensus-batch">${t('data.consensusBatchBtn')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-breakers-reset">${t('data.breakersResetBtn')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-cache-prune">${t('data.fabricPruneBtn')}</button>` : ''}
           </div>
         </div>
-        <p class="t-micro" style="margin:4px 0 4px;">${t('data.capacityIntro', { providers: cap.providers?.total || 0, zero: cap.providers?.zero_key || 0, free: cap.providers?.free_key || 0, breakers: cap.breakers?.total || 0, open: cap.breakers?.open || 0, conc: cap.processing?.backfill_concurrency_default || 4, chunk: cap.processing?.bulk_chunk_size || 500, dbmb: fmt((cap.database?.approx_bytes || 0) / 1048576, 2), mode: esc(String(cap.database?.journal_mode || 'wal').toUpperCase()) })}</p>
-        <p class="t-micro" style="margin:0 0 8px;">${t('data.fabricIntro', { total: fabric.total_providers || 0, zero: fabric.zero_key_count || 0, free: fabric.free_key_count || 0, hits: fabric.cache?.total_hits || 0, entries: fabric.cache?.entries || 0, kb: fmt((fabric.cache?.total_bytes || 0) / 1024, 1), expired: fabric.cache?.expired_entries || 0, coalesced: fabric.cache?.coalesced_hits || 0, retries: fabric.cache?.retries_executed || 0, stale: fabric.cache?.stale_fallbacks || 0 })}</p>
+        <p class="t-micro" style="margin:4px 0 4px;">${t('data.capacityIntro', { providers: cap.providers?.total || 0, zero: cap.providers?.zero_key || 0, free: cap.providers?.free_key || 0, open: cap.breakers?.open || 0, dbmb: fmt((cap.database?.approx_bytes || 0) / 1048576, 0) })}</p>
+        <p class="t-micro" style="margin:0 0 8px;">${t('data.fabricIntro', { hits: fabric.cache?.total_hits || 0, entries: fabric.cache?.entries || 0, kb: fmt((fabric.cache?.total_bytes || 0) / 1024, 1), expired: fabric.cache?.expired_entries || 0, coalesced: fabric.cache?.coalesced_hits || 0, retries: fabric.cache?.retries_executed || 0, stale: fabric.cache?.stale_fallbacks || 0 })}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.fabricTitle')}"><table class="c-table">
           <thead><tr><th>${t('data.fabricColProvider')}</th><th>${t('data.fabricColTier')}</th><th class="is-num">${t('data.fabricColScore')}</th><th class="is-num">${t('data.fabricColLatency')}</th><th>${t('data.fabricColQuota')}</th><th>${t('data.fabricColBreaker')}</th></tr></thead>
           <tbody>${(fabric.providers || []).map((p) => {
-            const qParts = [];
-            if (p.quota?.minute_limit) qParts.push(`${p.quota.minute_used}/${p.quota.minute_limit}m`);
-            if (p.quota?.hour_limit) qParts.push(`${p.quota.hour_used}/${p.quota.hour_limit}h`);
-            if (p.quota?.day_limit) qParts.push(`${p.quota.day_used}/${p.quota.day_limit}d`);
-            const qText = qParts.length ? `${qParts.join(' · ')} (${t('data.fabricHeadroom', { pct: fmt(p.quota.headroom_pct, 0) })})` : t('common.dash');
             return `<tr>
               <td>${esc(p.name)}</td>
-              <td><span class="c-chip ${p.auth_type === 'api_key' ? 'c-chip--warn' : 'c-chip--up'}">${p.auth_type === 'api_key' ? t('data.fabricTierFreeKey') : t('data.fabricTierKeyless')}</span></td>
+              <td><span class="c-chip ${p.auth_type === 'api_key' ? 'c-chip--fait' : 'c-chip--up'}">${p.auth_type === 'api_key' ? t('data.fabricTierFreeKey') : t('data.fabricTierKeyless')}</span></td>
               <td class="is-num">${p.reliability_score === null ? `<span class="c-chip c-chip--missing">${t('data.fabricNotCalled')}</span>` : `<span class="c-chip ${scoreChipClass(p.reliability_score)}" title="${t('data.fabricCalls', { n: fmt(p.requests_total, 0) })}">${p.reliability_score}/100</span>`}</td>
               <td class="is-num t-micro">${p.ewma_latency_ms !== null ? `${fmt(p.ewma_latency_ms, 0)} ms` : t('common.dash')} / ${p.cache_304_rate_pct === null ? t('common.dash') : `${p.cache_304_rate_pct}%`}</td>
-              <td class="t-micro">${esc(qText)}</td>
+              <td class="t-micro">${quotaText(p.quota) || t('common.dash')}</td>
               <td><span class="c-chip ${p.breaker_state === 'CLOSED' ? 'c-chip--up' : p.breaker_state === 'OPEN' ? 'c-chip--down' : 'c-chip--warn'}">${t(`data.breaker.${p.breaker_state}`)}</span></td>
             </tr>`;
           }).join('')}</tbody></table></div>
@@ -154,7 +149,7 @@
         ${featEntries.length ? `<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));">${featEntries.map(([k, v]) => `<div style="border:1px solid var(--line-base);border-radius:6px;padding:8px;">
           <div class="t-micro">${t(`data.feat.${k}`)}</div>
           <div style="font-size:15px;font-weight:600;">${v ? `${fmt(v.value, v.unit === 'rate' ? 4 : v.unit === 'bps' ? 0 : 2)}${v.unit && v.unit !== 'rate' && v.unit !== 'index' ? ` ${esc(v.unit)}` : ''}` : t('common.dash')}</div>
-          <div class="t-micro">${v ? `${esc(v.period || '')}${v.kind === 'calculated' ? ` · ${t('data.macroCalculated')}` : ''}` : t('common.missing')}</div>
+          <div class="t-micro">${v ? `${periodText(v.period || '')}${v.kind === 'calculated' ? ` · ${t('data.macroCalculated')}` : ''}` : t('common.missing')}</div>
         </div>`).join('')}</div>` : `<p class="t-micro" style="margin:0;">${t('data.featuresEmpty')}</p>`}
       </section>
       <section class="c-card" aria-labelledby="data-consensus-title">

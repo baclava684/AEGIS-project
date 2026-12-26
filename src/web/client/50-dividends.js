@@ -20,9 +20,10 @@
     ]);
     // Vue « à venir » vide : les sources gratuites publient surtout des détachements passés. On l'indique
     // avec le nombre réel de détachements passés plutôt qu'une page vide sans explication.
-    let pastHint = '';
+    let pastHint = ''; let landmarks = '';
     if (filters.timing === 'upcoming' && !events.data.length) {
-      const past = await api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null);
+      const [past, calendar] = await Promise.all([api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null), api('/api/v1/calendar').catch(() => null)]);
+      const asked = (filters.ticker || '').trim().toUpperCase(); if (!filters.country && !filters.currency) landmarks = yearLaterPanel((calendar?.a_year_later ?? []).filter((d) => !asked || d.ticker === asked));
       const n = past?.pagination.total ?? 0;
       if (n > 0) pastHint = ` ${t('dividends.pastAvailable', { n })}`;
     }
@@ -37,10 +38,9 @@
         <td>${day(e.ex_date)}<br>${e.status === 'cancelled' ? '' : `<span class="c-chip ${e.status === 'estimated' ? 'c-chip--estimation' : e.timing === 'undated' ? 'c-chip--missing' : 'c-chip--fait'}">${t(`dividends.timing.${e.timing}`)}</span>`}</td>
         <td>${day(e.pay_date)}</td>
         <td>${day(e.announce_date)}${e.known_at ? `<br><span class="t-micro">${t('dividends.knownAt', { date: esc(dateFr(e.known_at) || e.known_at), basis: t(`dividends.knownBasis.${e.known_at_basis}`) })}</span>` : ''}</td>
-        <td>${missing}</td>
         <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${storedLabel(e.label)}</span></td>
         <td style="font-size:12px;">${sourceLabel(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
-      </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}${pastHint}</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="7">${t('dividends.noEvents')}${pastHint}</td></tr>`;
     const yieldRows = yields.data.map((r) => {
       const c = r.calculation;
       const calc = r.yield_pct !== null
@@ -103,8 +103,9 @@
       <section role="tabpanel" id="div-panel-calendar" aria-labelledby="div-tab-calendar" ${tab === 'calendar' ? '' : 'hidden'} style="display:grid;gap:12px;">
         <p class="t-micro">${t('dividends.calendarCoverage', { total: events.pagination.total, excluded: events.coverage.excluded_ineligible_sources })} ${events.pagination.has_more ? t('dividends.truncated', { shown: events.data.length, total: events.pagination.total }) : ''}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('dividends.tabCalendar')}"><table class="c-table">
-          <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colAmount')}</th><th>${t('dividends.colExDate')}</th><th>${t('dividends.colPayDate')}</th><th>${t('dividends.colAnnounce')}</th><th>${t('dividends.colRecord')}</th><th>${t('dividends.colStatus')}</th><th>${t('dividends.colSource')}</th></tr></thead>
+          <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colAmount')}</th><th>${t('dividends.colExDate')}</th><th>${t('dividends.colPayDate')}</th><th>${t('dividends.colAnnounce')}</th><th>${t('dividends.colStatus')}</th><th>${t('dividends.colSource')}</th></tr></thead>
           <tbody>${calendarRows}</tbody></table></div>
+        ${landmarks}
         <div class="c-card">${events.warnings.map((w) => `<p>${storedLabel(w)}</p>`).join('')}</div>
       </section>
       <section role="tabpanel" id="div-panel-month" aria-labelledby="div-tab-month" ${tab === 'month' ? '' : 'hidden'} style="display:grid;gap:12px;">

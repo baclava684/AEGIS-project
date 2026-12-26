@@ -23,15 +23,15 @@
     "src/engine/marketQuotes.js": 39,
     "src/engine/modelRegistry.js": 41,
     "src/engine/movers.js": 32,
-    "src/engine/quant/timeseries.js": 38,
-    "src/engine/research/engine.js": 66,
+    "src/engine/quant/timeseries.js": 35,
+    "src/engine/research/engine.js": 64,
     "src/engine/research/expressions.js": 36,
     "src/engine/research/featureCatalog.js": 50,
     "src/engine/research/tpe.js": 32,
     "src/engine/research/validation.js": 43,
     "src/engine/simulation/metrics.js": 34,
     "src/engine/strategies.js": 67,
-    "src/engine/weeklyReport.js": 72,
+    "src/engine/weeklyReport.js": 71,
     "src/ingestion/amfBdif.js": 37,
     "src/ingestion/backfill.js": 64,
     "src/ingestion/batchPool.js": 31,
@@ -68,6 +68,6 @@
     "src/vault/organisation.js": 34,
     "src/vault/settings.js": 42,
     "src/vault/vaultClient.js": 33,
-    "src/web/appClient.js": 78
+    "src/web/appClient.js": 67
   }
 }

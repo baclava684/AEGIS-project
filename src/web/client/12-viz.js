@@ -158,6 +158,8 @@
     try { const me = await api('/api/v1/auth/me'); return me.authenticated ? (me.principal.scopes || []) : []; } catch { return []; }
   }
   const canDo = (scopes, scope) => scopes.includes(scope) || scopes.includes('admin:jobs');
+  /** What a provider allows and what was used: "3/5 a minute · 40/120 a day". */
+  const quotaText = (q) => ['minute', 'hour', 'day'].filter((unit) => q?.[`${unit}_limit`]).map((unit) => t(`quota.${unit}`, { used: fmt(q[`${unit}_used`] ?? 0, 0), limit: fmt(q[`${unit}_limit`], 0) })).join(' · ');
   /** Day and source of a closing price. That it is not confirmed is said; that it is, the usual case, is not repeated on each line. */
   const closeOrigin = (date, source, verified) => `${dateFr(date) || t('common.dateUnknown')} · ${sourceLabel(source)}${verified ? '' : `<br>${t('common.closedUnverified')}`}`;
   const loginHint = (scope) => `<p class="t-micro">${t('cc.loginNeeded', { scope: esc(scope) })} <a href="/admin" data-link>${t('cc.loginToAct')}</a></p>`;

@@ -234,7 +234,7 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/recommandations', 'Recommandations datées');
     await ui.navigate('/strategies', 'Stratégies d’investissement');
     assert.ok(ui.root.innerHTML.includes('Créer et écrire dans les notes'));
-    await ui.navigate('/calendrier', 'Calendrier boursier enrichi');
+    await ui.navigate('/calendrier', 'Calendrier');
     assert.ok(ui.root.innerHTML.includes('Publications de résultats'));
     await ui.navigate('/insider', 'Opérations des dirigeants');
     assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
@@ -393,7 +393,7 @@ test('SPA : toutes les pages se rendent en anglais sans erreur', async () => {
     await ui.navigate('/previsions', 'Forecasts &amp; Calibration');
     await ui.navigate('/recommandations', 'Dated recommendations');
     await ui.navigate('/strategies', 'Investment strategies');
-    await ui.navigate('/calendrier', 'Enriched market calendar');
+    await ui.navigate('/calendrier', 'Calendar');
     await ui.navigate('/discord', 'Discord observatory');
     await ui.navigate('/rapports', 'Weekly reports');
     await ui.navigate('/journal', 'Journal');

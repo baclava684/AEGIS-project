@@ -65,7 +65,6 @@ const FRENCH = {
   // What the pages of dividends, movers and data say of their limits
   'Calendar limited to local companies and sources; not exhaustive market coverage.': 'Calendrier limité aux sociétés et aux sources locales ; il ne couvre pas tout le marché.',
   'A past or estimated event guarantees no future payment.': 'Un versement passé ou estimé ne garantit aucun versement futur.',
-  'The record date is not stored: shown as missing data.': 'La date d’enregistrement n’est pas conservée : elle apparaît comme donnée manquante.',
   'At a past reference date, a future event is listed only if it was already announced (or stored) by then; amounts are those known today.':
     'À une date passée, un événement futur n’apparaît que s’il était déjà annoncé (ou enregistré) ; les montants sont ceux connus aujourd’hui.',
   'A high yield is not a better investment: it may reflect a falling price, a special dividend or an unsustainable distribution.':

@@ -286,6 +286,11 @@
     });
   }
 
+  /** The ex-dates of last year, a year later: the free sources do not publish the ones to come. */
+  const yearLaterPanel = (rows) => rows.length ? panel(t('calendar.yearLater'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('calendar.yearLater')}"><table class="c-table">
+          <thead><tr><th>${t('calendar.around')}</th><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th class="is-num">${t('calendar.lastAmount')}</th><th>${t('calendar.lastExDate')}</th><th class="is-num">${t('calendar.yearsInARow')}</th></tr></thead>
+          <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.around)}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td>${esc(d.name)}</td><td class="is-num">${d.last_amount === null ? missingTag() : `${perShare(d.last_amount)} ${esc(d.currency)}`}</td><td class="t-num" style="white-space:nowrap;">${dateFr(d.last_ex_date)}</td><td class="is-num">${d.years}</td></tr>`).join('')}</tbody></table></div>`, { flush: true, foot: t('calendar.yearLaterNote') }) : '';
+
   async function renderCalendar({ all = false } = {}) {
     const data = await api('/api/v1/calendar');
     const today = marketToday();
@@ -306,9 +311,7 @@
       <div class="l-stack">
         ${pageHeader('', t('calendar.title'), `<a href="/dividendes" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dividends')}</a>`)}
         ${dividendPanel(t('calendar.upcoming'), upcoming)}
-        ${data.a_year_later.length ? panel(t('calendar.yearLater'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('calendar.yearLater')}"><table class="c-table">
-          <thead><tr><th>${t('calendar.around')}</th><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th class="is-num">${t('calendar.lastAmount')}</th><th>${t('calendar.lastExDate')}</th><th class="is-num">${t('calendar.yearsInARow')}</th></tr></thead>
-          <tbody>${data.a_year_later.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.around)}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td>${esc(d.name)}</td><td class="is-num">${d.last_amount === null ? missingTag() : `${perShare(d.last_amount)} ${esc(d.currency)}`}</td><td class="t-num" style="white-space:nowrap;">${dateFr(d.last_ex_date)}</td><td class="is-num">${d.years}</td></tr>`).join('')}</tbody></table></div>`, { flush: true, foot: t('calendar.yearLaterNote') }) : ''}
+        ${yearLaterPanel(data.a_year_later)}
         ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '', 'calendar.noPast')}
         <div class="c-grid-2">
           <div class="c-card">

@@ -61,13 +61,8 @@
         : `<p class="t-micro" role="note"><span class="c-chip c-chip--warn">${storage.secrets_key === 'invalid' ? t('providers.storageInvalid') : t('providers.storageMissing')}</span></p>`;
       const usage = data.usage || {};
       const usageLine = (id) => {
-        const q = usage[id];
-        if (!q) return '';
-        const parts = [];
-        if (q.minute_limit) parts.push(`${q.minute_used}/${q.minute_limit} min`);
-        if (q.hour_limit) parts.push(`${q.hour_used ?? 0}/${q.hour_limit} h`);
-        if (q.day_limit) parts.push(`${q.day_used}/${q.day_limit} d`);
-        return parts.length ? `<dt class="t-micro">${t('providers.usageLabel')}</dt><dd style="margin:0;">${esc(parts.join(' · '))}</dd>` : '';
+        const used = quotaText(usage[id]);
+        return used ? `<dt class="t-micro">${t('providers.usageLabel')}</dt><dd style="margin:0;">${used}</dd>` : '';
       };
       const keyed = data.providers.filter((p) => p.credential_storable);
       target.innerHTML = `

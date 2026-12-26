@@ -1111,6 +1111,7 @@
     try { const me = await api('/api/v1/auth/me'); return me.authenticated ? (me.principal.scopes || []) : []; } catch { return []; }
   }
   const canDo = (scopes, scope) => scopes.includes(scope) || scopes.includes('admin:jobs');
+  const quotaText = (q) => ['minute', 'hour', 'day'].filter((unit) => q?.[`${unit}_limit`]).map((unit) => t(`quota.${unit}`, { used: fmt(q[`${unit}_used`] ?? 0, 0), limit: fmt(q[`${unit}_limit`], 0) })).join(' · ');
   const closeOrigin = (date, source, verified) => `${dateFr(date) || t('common.dateUnknown')} · ${sourceLabel(source)}${verified ? '' : `<br>${t('common.closedUnverified')}`}`;
   const loginHint = (scope) => `<p class="t-micro">${t('cc.loginNeeded', { scope: esc(scope) })} <a href="/admin" data-link>${t('cc.loginToAct')}</a></p>`;
   // ===== src/web/client/14-command.js =====
@@ -2190,6 +2191,10 @@
     });
   }
 
+  const yearLaterPanel = (rows) => rows.length ? panel(t('calendar.yearLater'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('calendar.yearLater')}"><table class="c-table">
+          <thead><tr><th>${t('calendar.around')}</th><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th class="is-num">${t('calendar.lastAmount')}</th><th>${t('calendar.lastExDate')}</th><th class="is-num">${t('calendar.yearsInARow')}</th></tr></thead>
+          <tbody>${rows.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.around)}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td>${esc(d.name)}</td><td class="is-num">${d.last_amount === null ? missingTag() : `${perShare(d.last_amount)} ${esc(d.currency)}`}</td><td class="t-num" style="white-space:nowrap;">${dateFr(d.last_ex_date)}</td><td class="is-num">${d.years}</td></tr>`).join('')}</tbody></table></div>`, { flush: true, foot: t('calendar.yearLaterNote') }) : '';
+
   async function renderCalendar({ all = false } = {}) {
     const data = await api('/api/v1/calendar');
     const today = marketToday();
@@ -2209,9 +2214,7 @@
       <div class="l-stack">
         ${pageHeader('', t('calendar.title'), `<a href="/dividendes" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.dividends')}</a>`)}
         ${dividendPanel(t('calendar.upcoming'), upcoming)}
-        ${data.a_year_later.length ? panel(t('calendar.yearLater'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('calendar.yearLater')}"><table class="c-table">
-          <thead><tr><th>${t('calendar.around')}</th><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th class="is-num">${t('calendar.lastAmount')}</th><th>${t('calendar.lastExDate')}</th><th class="is-num">${t('calendar.yearsInARow')}</th></tr></thead>
-          <tbody>${data.a_year_later.map((d) => `<tr><td class="t-num" style="white-space:nowrap;">${dateFr(d.around)}</td><td><a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="t-mono">${esc(d.ticker)}</a></td><td>${esc(d.name)}</td><td class="is-num">${d.last_amount === null ? missingTag() : `${perShare(d.last_amount)} ${esc(d.currency)}`}</td><td class="t-num" style="white-space:nowrap;">${dateFr(d.last_ex_date)}</td><td class="is-num">${d.years}</td></tr>`).join('')}</tbody></table></div>`, { flush: true, foot: t('calendar.yearLaterNote') }) : ''}
+        ${yearLaterPanel(data.a_year_later)}
         ${dividendPanel(t('calendar.past'), shown, past.length > shown.length ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="calendar-all">${t('calendar.showAll', { n: fmt(past.length, 0) })}</button>` : '', 'calendar.noPast')}
         <div class="c-grid-2">
           <div class="c-card">
@@ -2452,22 +2455,17 @@
             ${isAdmin ? `<button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-consensus-batch">${t('data.consensusBatchBtn')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-breakers-reset">${t('data.breakersResetBtn')}</button><button type="button" class="c-btn c-btn--ghost c-btn--sm" id="btn-cache-prune">${t('data.fabricPruneBtn')}</button>` : ''}
           </div>
         </div>
-        <p class="t-micro" style="margin:4px 0 4px;">${t('data.capacityIntro', { providers: cap.providers?.total || 0, zero: cap.providers?.zero_key || 0, free: cap.providers?.free_key || 0, breakers: cap.breakers?.total || 0, open: cap.breakers?.open || 0, conc: cap.processing?.backfill_concurrency_default || 4, chunk: cap.processing?.bulk_chunk_size || 500, dbmb: fmt((cap.database?.approx_bytes || 0) / 1048576, 2), mode: esc(String(cap.database?.journal_mode || 'wal').toUpperCase()) })}</p>
-        <p class="t-micro" style="margin:0 0 8px;">${t('data.fabricIntro', { total: fabric.total_providers || 0, zero: fabric.zero_key_count || 0, free: fabric.free_key_count || 0, hits: fabric.cache?.total_hits || 0, entries: fabric.cache?.entries || 0, kb: fmt((fabric.cache?.total_bytes || 0) / 1024, 1), expired: fabric.cache?.expired_entries || 0, coalesced: fabric.cache?.coalesced_hits || 0, retries: fabric.cache?.retries_executed || 0, stale: fabric.cache?.stale_fallbacks || 0 })}</p>
+        <p class="t-micro" style="margin:4px 0 4px;">${t('data.capacityIntro', { providers: cap.providers?.total || 0, zero: cap.providers?.zero_key || 0, free: cap.providers?.free_key || 0, open: cap.breakers?.open || 0, dbmb: fmt((cap.database?.approx_bytes || 0) / 1048576, 0) })}</p>
+        <p class="t-micro" style="margin:0 0 8px;">${t('data.fabricIntro', { hits: fabric.cache?.total_hits || 0, entries: fabric.cache?.entries || 0, kb: fmt((fabric.cache?.total_bytes || 0) / 1024, 1), expired: fabric.cache?.expired_entries || 0, coalesced: fabric.cache?.coalesced_hits || 0, retries: fabric.cache?.retries_executed || 0, stale: fabric.cache?.stale_fallbacks || 0 })}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('data.fabricTitle')}"><table class="c-table">
           <thead><tr><th>${t('data.fabricColProvider')}</th><th>${t('data.fabricColTier')}</th><th class="is-num">${t('data.fabricColScore')}</th><th class="is-num">${t('data.fabricColLatency')}</th><th>${t('data.fabricColQuota')}</th><th>${t('data.fabricColBreaker')}</th></tr></thead>
           <tbody>${(fabric.providers || []).map((p) => {
-            const qParts = [];
-            if (p.quota?.minute_limit) qParts.push(`${p.quota.minute_used}/${p.quota.minute_limit}m`);
-            if (p.quota?.hour_limit) qParts.push(`${p.quota.hour_used}/${p.quota.hour_limit}h`);
-            if (p.quota?.day_limit) qParts.push(`${p.quota.day_used}/${p.quota.day_limit}d`);
-            const qText = qParts.length ? `${qParts.join(' · ')} (${t('data.fabricHeadroom', { pct: fmt(p.quota.headroom_pct, 0) })})` : t('common.dash');
             return `<tr>
               <td>${esc(p.name)}</td>
-              <td><span class="c-chip ${p.auth_type === 'api_key' ? 'c-chip--warn' : 'c-chip--up'}">${p.auth_type === 'api_key' ? t('data.fabricTierFreeKey') : t('data.fabricTierKeyless')}</span></td>
+              <td><span class="c-chip ${p.auth_type === 'api_key' ? 'c-chip--fait' : 'c-chip--up'}">${p.auth_type === 'api_key' ? t('data.fabricTierFreeKey') : t('data.fabricTierKeyless')}</span></td>
               <td class="is-num">${p.reliability_score === null ? `<span class="c-chip c-chip--missing">${t('data.fabricNotCalled')}</span>` : `<span class="c-chip ${scoreChipClass(p.reliability_score)}" title="${t('data.fabricCalls', { n: fmt(p.requests_total, 0) })}">${p.reliability_score}/100</span>`}</td>
               <td class="is-num t-micro">${p.ewma_latency_ms !== null ? `${fmt(p.ewma_latency_ms, 0)} ms` : t('common.dash')} / ${p.cache_304_rate_pct === null ? t('common.dash') : `${p.cache_304_rate_pct}%`}</td>
-              <td class="t-micro">${esc(qText)}</td>
+              <td class="t-micro">${quotaText(p.quota) || t('common.dash')}</td>
               <td><span class="c-chip ${p.breaker_state === 'CLOSED' ? 'c-chip--up' : p.breaker_state === 'OPEN' ? 'c-chip--down' : 'c-chip--warn'}">${t(`data.breaker.${p.breaker_state}`)}</span></td>
             </tr>`;
           }).join('')}</tbody></table></div>
@@ -2478,7 +2476,7 @@
         ${featEntries.length ? `<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));">${featEntries.map(([k, v]) => `<div style="border:1px solid var(--line-base);border-radius:6px;padding:8px;">
           <div class="t-micro">${t(`data.feat.${k}`)}</div>
           <div style="font-size:15px;font-weight:600;">${v ? `${fmt(v.value, v.unit === 'rate' ? 4 : v.unit === 'bps' ? 0 : 2)}${v.unit && v.unit !== 'rate' && v.unit !== 'index' ? ` ${esc(v.unit)}` : ''}` : t('common.dash')}</div>
-          <div class="t-micro">${v ? `${esc(v.period || '')}${v.kind === 'calculated' ? ` · ${t('data.macroCalculated')}` : ''}` : t('common.missing')}</div>
+          <div class="t-micro">${v ? `${periodText(v.period || '')}${v.kind === 'calculated' ? ` · ${t('data.macroCalculated')}` : ''}` : t('common.missing')}</div>
         </div>`).join('')}</div>` : `<p class="t-micro" style="margin:0;">${t('data.featuresEmpty')}</p>`}
       </section>
       <section class="c-card" aria-labelledby="data-consensus-title">
@@ -3082,9 +3080,10 @@
       api(`/api/v1/dividends/yields?${new URLSearchParams(yieldsQuery)}`),
       api(`/api/v1/dividends?${new URLSearchParams(monthQuery)}`),
     ]);
-    let pastHint = '';
+    let pastHint = ''; let landmarks = '';
     if (filters.timing === 'upcoming' && !events.data.length) {
-      const past = await api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null);
+      const [past, calendar] = await Promise.all([api(`/api/v1/dividends?${new URLSearchParams(clean({ ...calendarQuery, timing: 'past', limit: '1' }))}`).catch(() => null), api('/api/v1/calendar').catch(() => null)]);
+      const asked = (filters.ticker || '').trim().toUpperCase(); if (!filters.country && !filters.currency) landmarks = yearLaterPanel((calendar?.a_year_later ?? []).filter((d) => !asked || d.ticker === asked));
       const n = past?.pagination.total ?? 0;
       if (n > 0) pastHint = ` ${t('dividends.pastAvailable', { n })}`;
     }
@@ -3099,10 +3098,9 @@
         <td>${day(e.ex_date)}<br>${e.status === 'cancelled' ? '' : `<span class="c-chip ${e.status === 'estimated' ? 'c-chip--estimation' : e.timing === 'undated' ? 'c-chip--missing' : 'c-chip--fait'}">${t(`dividends.timing.${e.timing}`)}</span>`}</td>
         <td>${day(e.pay_date)}</td>
         <td>${day(e.announce_date)}${e.known_at ? `<br><span class="t-micro">${t('dividends.knownAt', { date: esc(dateFr(e.known_at) || e.known_at), basis: t(`dividends.knownBasis.${e.known_at_basis}`) })}</span>` : ''}</td>
-        <td>${missing}</td>
         <td>${esc(t(`dividends.status.${['announced', 'paid', 'estimated', 'cancelled'].includes(e.status) ? e.status : 'unknown'}`))}<br><span class="t-micro">${storedLabel(e.label)}</span></td>
         <td style="font-size:12px;">${sourceLabel(e.source)}<br><span class="t-micro">${t('dividends.storedAt')} ${esc(dateTimeFr(e.stored_at) || e.stored_at || '')}</span></td>
-      </tr>`).join('') || `<tr><td colspan="8">${t('dividends.noEvents')}${pastHint}</td></tr>`;
+      </tr>`).join('') || `<tr><td colspan="7">${t('dividends.noEvents')}${pastHint}</td></tr>`;
     const yieldRows = yields.data.map((r) => {
       const c = r.calculation;
       const calc = r.yield_pct !== null
@@ -3163,8 +3161,9 @@
       <section role="tabpanel" id="div-panel-calendar" aria-labelledby="div-tab-calendar" ${tab === 'calendar' ? '' : 'hidden'} style="display:grid;gap:12px;">
         <p class="t-micro">${t('dividends.calendarCoverage', { total: events.pagination.total, excluded: events.coverage.excluded_ineligible_sources })} ${events.pagination.has_more ? t('dividends.truncated', { shown: events.data.length, total: events.pagination.total }) : ''}</p>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('dividends.tabCalendar')}"><table class="c-table">
-          <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colAmount')}</th><th>${t('dividends.colExDate')}</th><th>${t('dividends.colPayDate')}</th><th>${t('dividends.colAnnounce')}</th><th>${t('dividends.colRecord')}</th><th>${t('dividends.colStatus')}</th><th>${t('dividends.colSource')}</th></tr></thead>
+          <thead><tr><th>${t('dividends.colCompany')}</th><th class="is-num">${t('dividends.colAmount')}</th><th>${t('dividends.colExDate')}</th><th>${t('dividends.colPayDate')}</th><th>${t('dividends.colAnnounce')}</th><th>${t('dividends.colStatus')}</th><th>${t('dividends.colSource')}</th></tr></thead>
           <tbody>${calendarRows}</tbody></table></div>
+        ${landmarks}
         <div class="c-card">${events.warnings.map((w) => `<p>${storedLabel(w)}</p>`).join('')}</div>
       </section>
       <section role="tabpanel" id="div-panel-month" aria-labelledby="div-tab-month" ${tab === 'month' ? '' : 'hidden'} style="display:grid;gap:12px;">
@@ -3741,13 +3740,8 @@
         : `<p class="t-micro" role="note"><span class="c-chip c-chip--warn">${storage.secrets_key === 'invalid' ? t('providers.storageInvalid') : t('providers.storageMissing')}</span></p>`;
       const usage = data.usage || {};
       const usageLine = (id) => {
-        const q = usage[id];
-        if (!q) return '';
-        const parts = [];
-        if (q.minute_limit) parts.push(`${q.minute_used}/${q.minute_limit} min`);
-        if (q.hour_limit) parts.push(`${q.hour_used ?? 0}/${q.hour_limit} h`);
-        if (q.day_limit) parts.push(`${q.day_used}/${q.day_limit} d`);
-        return parts.length ? `<dt class="t-micro">${t('providers.usageLabel')}</dt><dd style="margin:0;">${esc(parts.join(' · '))}</dd>` : '';
+        const used = quotaText(usage[id]);
+        return used ? `<dt class="t-micro">${t('providers.usageLabel')}</dt><dd style="margin:0;">${used}</dd>` : '';
       };
       const keyed = data.providers.filter((p) => p.credential_storable);
       target.innerHTML = `

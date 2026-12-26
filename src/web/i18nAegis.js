@@ -359,6 +359,9 @@ const ROWS = [
   ['decision.coverageNote', 'poids des modules qui ont pu voter', 'weight of the modules that could vote'],
   ['decision.contradictionNote', 'part des votes contraires', 'share of opposite votes'],
   ['decision.times', 'calculée {n} fois', 'computed {n} times'],
+  ['quota.minute', '{used}/{limit} par minute', '{used}/{limit} a minute'],
+  ['quota.hour', '{used}/{limit} par heure', '{used}/{limit} an hour'],
+  ['quota.day', '{used}/{limit} par jour', '{used}/{limit} a day'],
   ['nav.models', 'Modèles et validation', 'Models and validation'],
   ['nav.landing', 'Présentation', 'Overview page'],
 
