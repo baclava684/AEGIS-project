@@ -3,11 +3,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
+const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core'); const { chromium } = playwright;
+/** BROWSER_NAME: `firefox`, or `webkit`, the engine of Safari, on a Mac and on every iPhone. Chromium otherwise. */
+const BROWSER = process.env.BROWSER_NAME || 'chromium';
 
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 /** BROWSER_EXECUTABLE: a Chromium already on this machine, instead of the one installed by Playwright. */
-const launch = () => chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined });
+const launch = () => playwright[BROWSER].launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined });
 /** Fields of the API that a text names on purpose. */
 const API_FIELDS = new Set(['data.excluded']);
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -56,4 +58,4 @@ async function audit(page, { families = null } = {}) {
   return issues;
 }
 
-module.exports = { chromium, launch, axeSource, loadAxe, settled, texts, audit, WCAG };
+module.exports = { BROWSER, chromium, launch, axeSource, loadAxe, settled, texts, audit, WCAG };

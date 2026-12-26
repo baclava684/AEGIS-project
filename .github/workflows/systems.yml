@@ -1,4 +1,4 @@
-name: Windows and macOS
+name: Windows, macOS, Firefox and Safari
 
 # The application is installed on Windows first and also runs on macOS, while CI runs on Linux: names of files, locks, folders that are followed and rights differ.
 # Apart from "CI" and "Delivery": neither depends on it.
@@ -40,6 +40,31 @@ jobs:
       - name: Start the application
         if: always()
         run: npm run smoke
+
+  browsers:
+    name: Pages in ${{ matrix.browser }}
+    # CI looks at the pages in Chromium. A person opens them in Firefox, or in Safari on a Mac and on every iPhone, whose engine is WebKit.
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.16.0'
+      - name: Install the tools of the tests
+        run: npm ci --ignore-scripts
+      - name: Install the browser that matches the locked playwright-core
+        run: npx --no-install playwright-core install --with-deps ${{ matrix.browser }}
+      - name: Browser checks
+        env:
+          BROWSER_NAME: ${{ matrix.browser }}
+        run: npm run check:browser
 
   mac-application:
     name: Desktop application on macOS
