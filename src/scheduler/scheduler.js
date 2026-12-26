@@ -17,7 +17,7 @@ import { pricesNeeded } from '../engine/research/engine.js';
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
 import { degradedReasons } from './jobReasons.js';
-import { hasFixedTime } from './catchUp.js';
+import { hasFixedTime, sameWork } from './catchUp.js';
 import { driveMessage, isDriveFull, saysDriveFull } from '../db/driveRoom.js';
 import { stoppedFollowed } from '../engine/stoppedStocks.js';
 import { rollBack } from '../db/transaction.js';
@@ -584,7 +584,7 @@ export class JobScheduler {
         this.db.prepare("UPDATE job_runs SET status = 'recovered', ended_at = ?, error = 'Lease missing or expired — recovered at startup' WHERE id = ? AND status = 'running'")
           .run(now, run.id);
         if (lock) this.db.prepare('DELETE FROM job_locks WHERE job = ? AND owner = ? AND expires_at = ?').run(run.job, lock.owner, lock.expires_at);
-        recoveredJobs.push(run.job);
+        if (!this.#doneSince(run)) recoveredJobs.push(run.job);
         recoveredCount++;
       }
       this.db.exec('COMMIT;');
@@ -594,8 +594,8 @@ export class JobScheduler {
     }
     this.leftBehind = leftBehind;
 
-    // Rejouer les écritures vault en attente
-    const replay = await this.vault.replayQueue();
+    // Rejouer les écritures vault en attente. Later than the start, each synchronization does it, and notes out of reach must not cost the job.
+    const replay = only ? { replayed: 0 } : await this.vault.replayQueue();
 
     // Relancer de manière idempotente chaque job unique interrompu
     const uniqueJobs = [...new Set(recoveredJobs)].filter((jobName) => this.handlers[jobName]);
@@ -814,6 +814,21 @@ export class JobScheduler {
   }
 
   /**
+   * The runs found cut at the start, once their lease has ended. Not while missed jobs are being caught up, nor in the minute after a sleep, when they are about to be: these run in their order,
+   * the prices before the forecasts, and may well do the work of the cut run.
+   */
+  #takeUpLeftBehind(now) {
+    if (!this.running || this.sequence || now <= this.leftBehind.until) return;
+    this.recoverInterruptedJobs({ background: true, only: this.leftBehind.ids })
+      .catch(() => this.logger?.warn('Interrupted jobs not taken up again: next try in a minute', { job: 'recovery', errorClass: 'transient' }));
+  }
+
+  /** The work of a cut run has been done in a later run of the same job or of one that does the same. */
+  #doneSince({ job, started_at: startedAt }) {
+    return sameWork(job).some((name) => this.db.prepare("SELECT 1 FROM job_runs WHERE job = ? AND started_at > ? AND status IN ('ok', 'degraded') LIMIT 1").get(name, startedAt));
+  }
+
+  /**
    * Every minute: a clock that jumped means that the computer was asleep. On Linux, timers do not count the sleep: every job would run as many hours late. On Windows
    * they all fire at once: the forecasts would start before the prices arrive. The timers are set again, and the missed jobs are run in order (ADR-042).
    */
@@ -821,10 +836,7 @@ export class JobScheduler {
     const now = Date.now();
     const slept = Math.abs(now - this.lastCheck) > LATE_MS;
     this.lastCheck = now;
-    if (this.running && now > this.leftBehind.until) {
-      const { ids } = this.leftBehind;
-      this.recoverInterruptedJobs({ background: true, only: ids }).catch(() => this.logger?.warn('Interrupted jobs not taken up again: next try in a minute', { job: 'recovery', errorClass: 'transient' }));
-    }
+    if (!slept) this.#takeUpLeftBehind(now);
     if (!slept || !this.running) return;
     for (const spec of this.specs) {
       const timer = this.armedTimers.get(spec.name);

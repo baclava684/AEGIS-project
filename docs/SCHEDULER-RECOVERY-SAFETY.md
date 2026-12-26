@@ -33,6 +33,8 @@ Since 26 December 2026 the scheduler looks again at the runs it deferred, and at
 already has. If the lease was renewed meanwhile, another AEGIS is at work and the run is left alone again. Before, nothing took the job up: the forecasts of an evening cut
 at 19:06, with AEGIS started again at 19:07, were made on the next day, and the catch-up of missed jobs (ADR-042) counted them as done, since a run had started.
 
+The job is not run a second time when a later run did the same work, and it waits while missed jobs are being caught up, so that forecasts never come before the prices.
+
 With the scheduler disabled, an operator must plan a new controlled recovery after expiry.
 
 Do not manually delete the locks of an instance whose shutdown has not been
