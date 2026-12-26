@@ -6,7 +6,7 @@ import { computeCalibrationScorecard } from '../engine/learning.js';
 import { priceToEarnings } from '../engine/dividends.js';
 import { filingCurrency, hasVerifiedClose, isUntrustedSource, marketDate, marketSchedule } from '../engine/marketQuotes.js';
 import { inSharesOf, sharesSince } from '../engine/stockSplits.js';
-import { sameYearBefore } from '../engine/yearBefore.js';
+import { LATEST_PERIOD_FIRST, sameYearBefore } from '../engine/yearBefore.js';
 import { readJsonBody, parsePagination, pageEnvelope, countRows } from '../http/request.js';
 import { sendJson } from '../http/responses.js';
 import { publicForecast } from '../http/serializers.js';
@@ -78,7 +78,7 @@ async function analyze({ req, res, ctx, security, authorizeWrite }, ticker) {
 /** Published accounts of a company, the latest first: earnings per share in the shares of today, revenue against the same period a year before, and what the price makes of them. */
 function accountsOf(db, company, { today, quotes }) {
   const price = quotes.find((q) => q.close > 0 && !isUntrustedSource(q.source))?.close ?? null;
-  const rows = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ORDER BY date_publication DESC, period DESC').all(company.ticker, today);
+  const rows = db.prepare(`SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ${LATEST_PERIOD_FIRST}`).all(company.ticker, today);
   const earnings = rows.map((row) => {
     const before = sameYearBefore(row, rows, company.currency);
     return { ...row, currency: filingCurrency(row.source) || company.currency, eps_today: Number.isFinite(row.eps) ? inSharesOf(db, company.ticker, { value: row.eps, from: row.date_publication }) : null,

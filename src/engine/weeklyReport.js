@@ -7,6 +7,7 @@ import { addCalendarDays, filingCurrency, marketDate, hasVerifiedClose, isDemoSo
 import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 import { readable } from './readable.js';
 import { bySeverity, latestMacros } from './macroSnapshot.js';
+import { LATEST_PERIOD_FIRST } from './yearBefore.js';
 
 /** Said only when the source of the dividend gives it. */
 const financialYear = (dividend, tell) => { const year = declaredFiscalYear(dividend); return year === null ? '' : tell(year); };
@@ -186,7 +187,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   };
   const table = (value) => String(value ?? 'Missing data').replace(/\|/g, '/').replace(/[\r\n]+/g, ' ');
   const latestDividend = db.prepare('SELECT * FROM dividends WHERE ticker = ? AND (announce_date IS NULL OR announce_date <= ?) AND julianday(created) <= julianday(?) ORDER BY fiscal_year DESC, ex_date DESC LIMIT 1');
-  const latestEarnings = db.prepare('SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ORDER BY date_publication DESC, period DESC LIMIT 1');
+  const latestEarnings = db.prepare(`SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? AND julianday(created) <= julianday(?) ${LATEST_PERIOD_FIRST} LIMIT 1`);
   const detailed = dossiers.slice(0, 3);
   const deepTargets = detailed.map(({ co }) => co);
   const deepDives = detailed.map(({ co, fc, rec, quote }, i) => {

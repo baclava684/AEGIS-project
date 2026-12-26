@@ -18,6 +18,7 @@ import { staleSeries } from './staleSeries.js';
 import { isUsListing, visitFollowed } from './checkpoints.js';
 import { quotedInSubunit } from './currencyUnits.js';
 import { measureRestatement, persistRestatedHistory, persistWholeHistory } from './restatement.js';
+import { LATEST_PERIOD_FIRST } from '../engine/yearBefore.js';
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -182,7 +183,7 @@ export class IngestionService {
   }
 
   async #defaultLocalEarnings() {
-    return this.db.prepare('SELECT * FROM earnings ORDER BY date_publication DESC, period DESC').all();
+    return this.db.prepare(`SELECT * FROM earnings ${LATEST_PERIOD_FIRST}`).all();
   }
 
   async #defaultLocalInsider() {

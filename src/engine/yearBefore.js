@@ -37,3 +37,12 @@ export function sameYearBefore(latest, publications, stockCurrency = null) {
     return period.startsWith('FY') || (days >= SHORTEST && days <= LONGEST);
   }) || null;
 }
+
+/**
+ * Order of published accounts, for the end of a query on `earnings`: the latest period first, not the latest publication. A year can be published again, corrected, after the next one.
+ * A financial year comes with its fourth quarter, before it; a period written in another way takes the quarter of its publication.
+ */
+export const LATEST_PERIOD_FIRST = `ORDER BY CASE
+  WHEN period GLOB 'FY[0-9][0-9][0-9][0-9]' THEN substr(period, 3) || '-4-1' WHEN period GLOB '[0-9][0-9][0-9][0-9]-FY' THEN substr(period, 1, 4) || '-4-1'
+  WHEN period GLOB '[0-9][0-9][0-9][0-9]-Q[1-4]' THEN substr(period, 1, 4) || '-' || substr(period, 7, 1) || '-0'
+  ELSE substr(date_publication, 1, 4) || '-' || ((CAST(substr(date_publication, 6, 2) AS INTEGER) + 2) / 3) || '-0' END DESC, date_publication DESC`;

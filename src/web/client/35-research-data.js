@@ -1,50 +1,5 @@
 // Fragment du client SPA — Recherche, déclarations d’élus, movers, données et fournisseurs.
 // Assemblé dans src/web/appClient.js (corps d'une IIFE, déclarations partagées entre fragments) par `npm run build:client`.
-  async function renderResearch(offset = 0) {
-    let result;
-    try { result = await api(`/api/v1/admin/research/experiments?limit=25&offset=${offset}`); }
-    catch (err) {
-      if (![401,403].includes(err.status)) throw err;
-      root.innerHTML = authGate(t('research.lockedTitle'), t('research.lockedBody'));
-      return;
-    }
-    root.innerHTML = `<section style="display:grid;gap:20px;">
-      <h1>${t('research.title')}</h1><p>${t('research.intro')}</p>
-      <form id="research-run" class="c-card"><h2>${t('research.hypothesisTitle')}</h2>
-        <label class="c-field">${t('research.symbol')} <input name="ticker" required maxlength="32"></label>
-        <label class="c-field">${t('research.hypothesis')} <textarea name="hypothesis" maxlength="500" rows="3" required></textarea></label>
-        <label class="c-field">${t('research.horizon')} <input name="horizon" type="number" min="1" max="252" value="5" required></label>
-        <label class="c-field">${t('research.candidateBudget')} <input name="candidate_limit" type="number" min="1" max="250" value="32" required></label>
-        <label class="c-field">${t('research.costsBps')} <input name="costs_bps" type="number" min="0" max="500" value="10" required></label>
-        <p>${t('research.guardrails')}</p>
-        <button type="submit" class="c-btn">${t('research.launch')}</button><p id="research-run-status" role="status"></p>
-      </form>
-      <h2>${t('research.registry', { n: result.pagination.total })}</h2>
-      <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><thead><tr><th>${t('research.colTitle')}</th><th>${t('research.colHypothesis')}</th><th>${t('research.colState')}</th><th>${t('research.colCreated')}</th><th>${t('research.colDetails')}</th></tr></thead><tbody>${result.experiments.map((r) => `<tr><td>${esc(r.ticker)}</td><td>${esc(storedSentence(r.hypothesis))}</td><td>${storedLabel(r.status)}<br>${storedLabel(r.final_decision)}</td><td>${dateTimeFr(r.created_at) || t('common.missing')}</td><td><button class="c-btn" type="button" data-research-detail="${esc(r.id)}">${t('research.inspect')}</button></td></tr>`).join('') || `<tr><td colspan="5">${t('research.empty')}</td></tr>`}</tbody></table></div>
-      <div style="display:flex;gap:12px;"><button class="c-btn" id="research-prev" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button class="c-btn" id="research-next" ${!result.pagination.has_more ? 'disabled' : ''}>${t('common.next')}</button></div>
-      <section class="c-card" id="research-detail" aria-live="polite"><h2>${t('research.protocol')}</h2><p>${t('research.selectHint')}</p></section>
-    </section>`;
-    const detail = async (id) => {
-      const data = await api(`/api/v1/admin/research/experiments/${encodeURIComponent(id)}?limit=100`);
-      document.getElementById('research-detail').innerHTML = `<h2>${t('research.protocol')}</h2><p>${t('research.candidates', { n: data.candidate_pagination.total })}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;">${esc(JSON.stringify(data,null,2))}</pre>`;
-    };
-    document.querySelectorAll('[data-research-detail]').forEach((button) => button.addEventListener('click', () => detail(button.dataset.researchDetail).catch((err) => notify(err.message))));
-    document.getElementById('research-prev').addEventListener('click', () => renderResearch(Math.max(0,offset-25)).catch((err) => notify(err.message)));
-    document.getElementById('research-next').addEventListener('click', () => renderResearch(offset+25).catch((err) => notify(err.message)));
-    document.getElementById('research-run').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget), status = document.getElementById('research-run-status');
-      const button = event.currentTarget.querySelector('button[type="submit"]');
-      button.disabled = true; status.textContent = t('research.running');
-      try {
-        const result = await api('/api/v1/admin/research/run', { method:'POST', body: JSON.stringify({ ticker:String(form.get('ticker')).trim().toUpperCase(), hypothesis:String(form.get('hypothesis')), horizon:Number(form.get('horizon')), candidate_limit:Number(form.get('candidate_limit')), costs_bps:Number(form.get('costs_bps')), allow_unverified:false }) });
-        status.textContent = t('research.saved');
-        if (result.experiment?.id) await detail(result.experiment.id);
-      } catch (err) { status.textContent = err.message; }
-      finally { button.disabled = false; }
-    });
-  }
-
   const intelligenceSource = (url) => externalLink(url, t('common.sourceLink'), { http: true, otherwise: t('common.missing') });
 
   async function renderPolitical(filters = {}, offset = 0) {

@@ -26,7 +26,7 @@ globalThis.fetch = async (input, init) => {
 };
 const { createAppContext } = await import('../src/app.js');
 const { fetchBytesCapped, fetchEsefFundamentals } = await import('../src/ingestion/xbrlFundamentals.js');
-const { accountsOfReport, annualReports, frenchReportsUrl, reportsToRead } = await import('../src/ingestion/frenchReports.js');
+const { accountsOfReport, annualReports, frenchReportsUrl, MAX_FILE_BYTES, reportsToRead } = await import('../src/ingestion/frenchReports.js');
 const { fetchText } = await import('../src/ingestion/live.js');
 const { fetchMacroSeries, MACRO_SERIES } = await import('../src/ingestion/macroSeries.js');
 const { staleSeries } = await import('../src/ingestion/staleSeries.js');
@@ -48,8 +48,8 @@ const frenchReports = async () => {
   const failed = []; const ms = (from) => Math.round(performance.now() - from); const line = (values) => `| ${values.map((value) => value ?? '—').join(' | ')} |`;
   for (const [ticker, lei] of REPORTS) {
     const [latest] = reportsToRead(annualReports(await fetchText(frenchReportsUrl('https://www.info-financiere.gouv.fr/api/explore/v2.1', lei), { timeoutMs: 30_000 }), lei), () => null); if (!latest) { failed.push(`${ticker} (no report)`); continue; }
-    let started = performance.now(); const file = await fetchBytesCapped(latest.document_url, { timeoutMs: 180_000, maxBytes: 150 * 1024 * 1024 }); const received = ms(started); started = performance.now();
-    const rows = accountsOfReport(file, { ticker, lei, since: latest.published_date, id: latest.id }); if (!rows.length) failed.push(`${ticker} (no figure in ${latest.document_url})`);
+    let started = performance.now(); let file; try { file = await fetchBytesCapped(latest.document_url, { timeoutMs: 180_000, maxBytes: MAX_FILE_BYTES }); } catch (err) { failed.push(`${ticker} (${err.message}: ${latest.document_url})`); continue; } const received = ms(started); started = performance.now();
+    let rows = []; let why = 'no figure'; try { rows = accountsOfReport(file, { ticker, lei, since: latest.published_date, id: latest.id }); } catch (err) { why = err.message; } if (!rows.length) failed.push(`${ticker} (${why}: ${latest.document_url}, ${(file.length / 1e6).toFixed(1)} MB)`);
     for (const row of rows) accounts.push(line([ticker, latest.published_date, `${(file.length / 1e6).toFixed(1)} MB, ${received} + ${ms(started)} ms`, row.period, row.source.split(':')[2], row.revenue, row.eps, row.ebit_margin_pct, row.fcf, row.net_debt]));
   }
   return { items: accounts, failed };

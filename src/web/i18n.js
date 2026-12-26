@@ -1322,12 +1322,12 @@ const FR = {
   'research.symbol': 'Code du titre',
   'research.hypothesis': 'Hypothèse',
   'research.horizon': 'Horizon (séances)',
-  'research.candidateBudget': 'Budget de candidats',
-  'research.costsBps': 'Coût par rotation (points de base)',
+  'research.candidateBudget': 'Signaux à essayer',
+  'research.costsBps': 'Frais (points de base)',
   'research.guardrails': 'Les données non attestées restent refusées ; aucun assouplissement des garde-fous depuis l’interface. Un historique insuffisant peut conduire au rejet de l’expérience.',
-  'research.launch': 'Lancer la recherche bornée',
+  'research.launch': 'Lancer l’expérience',
   'research.running': 'Recherche en cours…',
-  'research.saved': 'Expérience enregistrée. Actualisez le registre pour la retrouver.',
+  'research.saved': 'Expérience enregistrée.',
   'research.registry': 'Registre des expériences ({n})',
   'research.colTitle': 'Titre',
   'research.colHypothesis': 'Hypothèse',
@@ -1336,9 +1336,6 @@ const FR = {
   'research.colDetails': 'Détails',
   'research.inspect': 'Examiner',
   'research.empty': 'Aucune expérience enregistrée.',
-  'research.protocol': 'Protocole et résultats',
-  'research.selectHint': 'Sélectionnez une expérience pour consulter son protocole et les candidats.',
-  'research.candidates': '{n} candidat(s) · affichage limité à 100. Aucune métrique manquante remplacée par zéro.',
 
   'political.title': 'Déclarations politiques — documents et opérations',
   'political.intro': 'HATVP : catalogue d’intérêts et de patrimoine, pas une liste d’achats et de ventes. États-Unis : imports relus par une personne, non certifiés par la plateforme. Aucun titre n’est rapproché par déduction.',
@@ -3116,12 +3113,12 @@ const EN = {
   'research.symbol': 'Ticker',
   'research.hypothesis': 'Hypothesis',
   'research.horizon': 'Horizon (sessions)',
-  'research.candidateBudget': 'Candidate budget',
-  'research.costsBps': 'Turnover cost (basis points)',
+  'research.candidateBudget': 'Signals to try',
+  'research.costsBps': 'Costs (basis points)',
   'research.guardrails': 'Unattested data is still refused; no guardrail can be relaxed from the interface. Insufficient history may cause the experiment to be rejected.',
-  'research.launch': 'Run bounded research',
+  'research.launch': 'Run the experiment',
   'research.running': 'Research in progress…',
-  'research.saved': 'Experiment recorded. Refresh the registry to find it again.',
+  'research.saved': 'Experiment recorded.',
   'research.registry': 'Experiment registry ({n})',
   'research.colTitle': 'Title',
   'research.colHypothesis': 'Hypothesis',
@@ -3130,9 +3127,6 @@ const EN = {
   'research.colDetails': 'Details',
   'research.inspect': 'Inspect',
   'research.empty': 'No experiment recorded.',
-  'research.protocol': 'Protocol and results',
-  'research.selectHint': 'Select an experiment to view its protocol and candidates.',
-  'research.candidates': '{n} candidate(s) · display limited to 100. No missing metric replaced by zero.',
 
   'political.title': 'Political disclosures — documents and transactions',
   'political.intro': 'HATVP: catalogue of interests and assets, not a stream of buys and sells. US: human-reviewed imports, not certified by the platform. No ticker matching by inference.',
@@ -3612,7 +3606,7 @@ export function normalizeLocale(value) {
 /** Dictionnaire complet exposé au shell HTML (les deux locales). */
 export const I18N_CATALOG = CATALOG;
 
-/** What the page receives: a stored text whose label is the text itself is left out, since the page shows it as it is (`storedText`). */
+/** What the page receives, in /texts.js: a stored text whose label is the text itself is left out, since the page shows it as it is (`storedText`). */
 export const PAGE_CATALOG = Object.freeze(Object.fromEntries(Object.entries(CATALOG)
   .map(([locale, texts]) => [locale, Object.fromEntries(Object.entries(texts).filter(([key, text]) => key !== `value.${text}`))])));
 

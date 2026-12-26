@@ -73,11 +73,21 @@ function fitDirectionalFactor(samples, featureValues, trainEndExclusive, firstTe
   };
 }
 
+/**
+ * A market regime is one trend and one volatility, four regimes at most. Every indicator of the matrix was taken until 26 December 2026, twelve of them: almost each
+ * period had a regime of its own, 106 for 153 periods, and the results by regime meant nothing. The window nearest a quarter gives the trend, a month the volatility.
+ */
+function regimeIndicators(contextFeatures) {
+  const nearest = (kind, days) => Object.keys(contextFeatures).map((name) => ({ name, days: Number(new RegExp(`^${kind}_(\\d+)d$`).exec(name)?.[1]) })).filter((x) => x.days > 0)
+    .sort((a, b) => Math.abs(a.days - days) - Math.abs(b.days - days) || a.days - b.days)[0]?.name;
+  return [nearest('(?:momentum|trend)', 63), nearest('volatility', 20)].filter(Boolean);
+}
+
 function buildRegimeThresholds(samples, trainEndExclusive, firstTestIndex, contextFeatures, horizon) {
   const thresholds = {};
   if (!contextFeatures) return thresholds;
-  for (const [name, values] of Object.entries(contextFeatures)) {
-    if (!/volatility|momentum|trend/i.test(name) || !values) continue;
+  for (const name of regimeIndicators(contextFeatures)) {
+    const values = contextFeatures[name];
     const trainingValues = [];
     const testBarIndex = samples[firstTestIndex]?.bar_index;
     for (let i = 0; i < trainEndExclusive; i += 1) {
@@ -100,7 +110,7 @@ function labelRegime(sample, contextFeatures, thresholds) {
     if (/volatility/i.test(name)) labels.push(value > threshold ? 'volatilite_haute' : 'volatilite_basse');
     else if (/momentum|trend/i.test(name)) labels.push(value >= 0 ? 'tendance_positive' : 'tendance_negative');
   }
-  return labels.length ? labels.join('+') : 'unknown';
+  return labels.length === 2 ? labels.join('+') : 'unknown'; // one of the two is not known yet at that date
 }
 
 function summarize(records, horizon) {
@@ -271,7 +281,8 @@ export function evaluateFactorWalkForward({
     folds: foldResults,
     metrics: summarize(records, horizon),
     regime_metrics: aggregateRegimes(records, horizon),
-    stable_positive_folds: successfulFolds.length ? successfulFolds.filter((fold) => (fold.metrics.annualized_net_sharpe ?? -Infinity) > 0).length / successfulFolds.length : null,
+    // Of all the folds: one that could not be trained, for want of history, has proved nothing. Counted apart, a single good fold of four made a stable signal.
+    stable_positive_folds: foldResults.length ? successfulFolds.filter((fold) => (fold.metrics.annualized_net_sharpe ?? -Infinity) > 0).length / foldResults.length : null,
     fold_sharpe_dispersion: foldSharpes.length >= 2 ? sampleStandardDeviation(foldSharpes) : null,
     return_series: records.map((row) => row.net_return),
     return_dates: records.map((row) => row.date),
@@ -295,6 +306,12 @@ export function evaluateFactorWalkForward({
     _samples: samples,
     _bounds: bounds,
   };
+}
+
+/** Over how many periods the choices of a signal are really spread (inverse of their concentration): 1 when it differs from its mean position a single time. */
+function periodsThatCount(departures) {
+  const squares = departures.map((d) => d * d); const total = squares.reduce((sum, s) => sum + s, 0); const fourth = squares.reduce((sum, s) => sum + s * s, 0);
+  return total > 1e-12 * departures.length ? total * total / fourth : 0; // below: a constant position, but for its rounding
 }
 
 /** Évalue une seule fois le segment chronologique final, non utilisé au classement de découverte. */
@@ -353,6 +370,7 @@ export function evaluateLockedOutOfSample({
     };
   }
   const metrics = summarize(baseRecords, horizon);
+  const meanPosition = numericMean(positions.map((row) => row.position));
   return {
     status: 'evaluated',
     date_start: positions[0]?.date ?? null,
@@ -367,6 +385,9 @@ export function evaluateLockedOutOfSample({
       buy_and_hold: summarize(benchmarkRecords, horizon),
     },
     return_series: baseRecords.map((row) => row.net_return),
+    // What the moments chosen add to holding the stock all along in the same mean proportion: a stock that rises by itself makes any signal that mostly buys look good.
+    timing_series: baseRecords.map((row) => row.net_return - meanPosition * row.forward_return),
+    timing_periods: periodsThatCount(positions.map((row) => row.position - meanPosition)),
     return_dates: baseRecords.map((row) => row.date),
     raw_records: baseRecords,
   };

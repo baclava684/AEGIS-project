@@ -12,7 +12,7 @@ import { evaluateFactorWalkForward, evaluateLockedOutOfSample, summarizeValidati
 import { isCivilDate } from '../../civilDate.js';
 import { rollBack } from '../../db/transaction.js';
 
-export const RESEARCH_ENGINE_VERSION = 'aegis-research-engine-1.0.0';
+export const RESEARCH_ENGINE_VERSION = 'aegis-research-engine-1.1.0';
 const DEFAULT_CANDIDATE_LIMIT = 384;
 const MAX_DIRECT_CANDIDATES = 10_000;
 const MAX_DATABASE_CANDIDATES = 1_000;
@@ -48,7 +48,7 @@ function stripDevelopmentSeries(result) {
 
 function stripLockedSeries(result) {
   if (!result) return null;
-  const { return_series, return_dates, raw_records, ...summary } = result;
+  const { return_series, return_dates, timing_series, timing_periods, raw_records, ...summary } = result;
   return summary;
 }
 
@@ -91,13 +91,49 @@ function featureCorrelationOnDates(leftValues, rightValues, dates, barIndexByDat
   return pearsonCorrelation(left, right);
 }
 
+/** Returns of the finalists during the development, on the dates they share. */
 function alignedReturnMatrix(states) {
   if (states.length < 2) return [];
-  const firstDates = states[0].development.return_dates || [];
-  const commonDates = firstDates.filter((date) => states.every((state) => state.development.return_dates.includes(date)));
-  if (!commonDates.length) return [];
-  const dateIndexMaps = states.map((state) => new Map(state.development.return_dates.map((date, index) => [date, state.development.return_series[index]])));
-  return dateIndexMaps.map((byDate) => commonDates.map((date) => byDate.get(date)));
+  // `development` holds the whole evaluation; the returns are one level below. Read at the wrong level until 26 December 2026, they were always missing: no PBO, so
+  // nothing could ever be kept, not even an obvious signal.
+  const byDate = states.map((state) => { const { return_dates: dates = [], return_series: returns = [] } = state.development?.development ?? {}; return new Map(dates.map((date, index) => [date, returns[index]])); });
+  const commonDates = [...byDate[0].keys()].filter((date) => byDate.every((returns) => returns.has(date)));
+  return commonDates.length ? byDate.map((returns) => commonDates.map((date) => returns.get(date))) : [];
+}
+
+/** Chances of such a gain by luck. The test looks both ways: a proven loss is no proof of a gain, and helped the others through the correction for many tries. */
+const gainPValue = (twoSided, mean) => (Number.isFinite(twoSided) && Number.isFinite(mean) ? (mean > 0 ? twoSided / 2 : 1 - twoSided / 2) : null);
+
+/** Periods over which the choices of a signal must be spread for its timing to be judged. */
+const MIN_TIMING_PERIODS = 20;
+
+/** What the final test proves: a gain, and one that comes from the moments chosen, not from a stock that rises by itself. The harder of the two to prove counts. */
+function lockedProof({ metrics, timing_series: series = [], timing_periods: periods = 0 }) {
+  const { mean, p_value: twoSided } = hacMeanTest(series); const enough = periods >= MIN_TIMING_PERIODS; // fully invested but once: one lucky period is no proof
+  const timing = { mean_return_bps: Number.isFinite(mean) ? mean * 10000 : null, periods: Math.round(periods), p_value: enough ? gainPValue(twoSided, mean) : null };
+  const proofs = [gainPValue(metrics?.p_value_hac, metrics?.net_mean_return), timing.p_value];
+  return { timing, p_value: proofs.every(Number.isFinite) ? Math.max(...proofs) : null };
+}
+
+/** At least, or at most, and known: a value that could not be computed never passes. */
+const atLeast = (value, limit) => Number.isFinite(value) && value >= limit;
+const atMost = (value, limit) => Number.isFinite(value) && value <= limit;
+
+/** Every condition that a finalist does not meet, by its name; none: it goes to a person. */
+function rejectionReasons({ point_in_time_safe: safe, locked, locked_q_value: lockedQ, screen_q_value: screenQ, deflated_sharpe: deflated, development, baseline_difference: baseline, timing }, pbo) {
+  const metrics = locked?.metrics;
+  return Object.entries({
+    not_point_in_time: safe,
+    no_net_gain: locked?.status === 'evaluated' && metrics?.net_mean_return > 0 && metrics?.annualized_net_sharpe > 0,
+    locked_not_significant: atMost(lockedQ, 0.05),
+    screen_not_significant: atMost(screenQ, 0.10),
+    sharpe_may_be_luck: atLeast(deflated?.probability, 0.95),
+    unstable: atLeast(development?.development?.stable_positive_folds, 0.75),
+    overfitting: !Number.isFinite(pbo) || pbo <= 0.5,
+    overfitting_unknown: Number.isFinite(pbo), // needs two finalists at least
+    no_better_than_holding: atMost(timing?.p_value, 0.05),
+    not_better_than_momentum: baseline?.mean_incremental_return > 0 && atMost(baseline?.p_value, 0.10),
+  }).filter(([, met]) => !met).map(([reason]) => reason);
 }
 
 function adaptDateToCutoff(value) {
@@ -266,9 +302,14 @@ export function runAlphaDiscovery({
     scoreFn: (result) => Number.isFinite(result?.rank_score) ? result.rank_score : -Infinity,
   });
 
+  // Every candidate counts in the correction, each with its test over the whole development. The first stage only sees a quarter of it, about forty returns for ten years of
+  // prices: with its tests, even a strong signal was refused by the correction for 32 candidates.
   const screenPValues = candidates.map((candidate) => {
-    const firstStage = histories.get(candidate.id).stages[0];
-    return { id: candidate.id, p_value: firstStage?.p_value ?? null };
+    const whole = histories.get(candidate.id).development ?? evaluateFactorWalkForward({
+      bars: matrix.bars, featureValues: vectorCache.get(candidate.id), horizon, costsBps, folds: foldsByStage.at(-1), evaluationFraction: 1, minSamples, contextFeatures: null,
+    });
+    const { p_value_hac: twoSided, net_mean_return: mean } = whole.development?.metrics ?? {};
+    return { id: candidate.id, p_value: gainPValue(twoSided, mean) };
   });
   const screenAdjusted = benjaminiYekutieli(screenPValues);
   for (const row of screenAdjusted) histories.get(row.id).screen_q_value = row.q_value;
@@ -356,7 +397,7 @@ export function runAlphaDiscovery({
         ...hacMeanTest(incremental),
       };
     }
-    lockedPValues.push({ id: state.candidate.id, p_value: locked.metrics?.p_value_hac ?? null });
+    const proof = lockedProof(locked); state.timing = proof.timing; lockedPValues.push({ id: state.candidate.id, p_value: proof.p_value });
     finalRecords.push(state);
   }
   const lockedAdjusted = benjaminiYekutieli(lockedPValues);
@@ -364,26 +405,11 @@ export function runAlphaDiscovery({
   const pboSeries = alignedReturnMatrix(diverseFinalCandidates);
   const pbo = probabilityOfBacktestOverfitting(pboSeries, { partitions: 6 });
 
-  const pboAcceptable = Number.isFinite(pbo.pbo) && pbo.pbo <= 0.5;
   for (const state of finalRecords) {
-    const lockedMetrics = state.locked?.metrics;
-    const lockedQ = lockedQById.get(state.candidate.id) ?? null;
-    const screenQ = state.screen_q_value;
-    const stableFolds = state.development?.development?.stable_positive_folds;
-    const baselineOutperformance = state.baseline_difference?.mean_incremental_return > 0;
-    const baselineQ = state.baseline_difference?.p_value === null ? null : state.baseline_difference?.p_value;
-    const pointInTimeSafe = describeExpression(state.candidate.expression, matrix.definitions).point_in_time_safe;
-    state.point_in_time_safe = pointInTimeSafe;
-    const pass = pointInTimeSafe && state.locked?.status === 'evaluated' &&
-      Number.isFinite(lockedMetrics?.net_mean_return) && lockedMetrics.net_mean_return > 0 &&
-      Number.isFinite(lockedMetrics?.annualized_net_sharpe) && lockedMetrics.annualized_net_sharpe > 0 &&
-      Number.isFinite(lockedQ) && lockedQ <= 0.05 &&
-      Number.isFinite(screenQ) && screenQ <= 0.10 &&
-      Number.isFinite(state.deflated_sharpe?.probability) && state.deflated_sharpe.probability >= 0.95 &&
-      Number.isFinite(stableFolds) && stableFolds >= 0.75 &&
-      pboAcceptable && baselineOutperformance && Number.isFinite(baselineQ) && baselineQ <= 0.10;
-    state.decision = pass ? 'candidate_for_human_review' : pointInTimeSafe ? 'rejected_validation' : 'rejected_point_in_time_safety';
-    state.locked_q_value = lockedQ;
+    state.locked_q_value = lockedQById.get(state.candidate.id) ?? null;
+    state.point_in_time_safe = describeExpression(state.candidate.expression, matrix.definitions).point_in_time_safe;
+    state.rejection_reasons = rejectionReasons(state, pbo.pbo);
+    state.decision = !state.rejection_reasons.length ? 'candidate_for_human_review' : state.point_in_time_safe ? 'rejected_validation' : 'rejected_point_in_time_safety';
   }
 
   for (const state of histories.values()) {
@@ -434,6 +460,8 @@ export function runAlphaDiscovery({
       feature_redundancy: state.feature_redundancy ?? null,
       redundant_of: redundantIds.get(candidate.id) || null,
       decision: state.decision,
+      rejection_reasons: state.rejection_reasons ?? [],
+      timing: state.timing ?? null,
     };
   });
 
@@ -638,6 +666,8 @@ export class QuantResearchEngine {
           baseline_difference: candidate.baseline_difference,
           feature_redundancy: candidate.feature_redundancy,
           redundant_of: candidate.redundant_of,
+          rejection_reasons: candidate.rejection_reasons,
+          timing: candidate.timing,
         };
         upsertCandidate.run(
           randomId('cand'), experimentId, candidate.candidate_id, candidate.feature_id,
