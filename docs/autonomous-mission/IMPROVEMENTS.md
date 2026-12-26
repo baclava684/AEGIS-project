@@ -158,3 +158,27 @@
 | Data | A close far outside the prices of its own session is refused, with its copies | 10 of 1,206,217 real sessions, recorded as verified → 0; volatility of a stock with one of them 1,352 % → 27 % | 234 |
 | Alerts | Messages with their figures, and a fall that is a dividend | "No cause is attributed" → the two closes, the change, the threshold, the dividend | 235 |
 | Performance | Comment lines stay in the sources of the interface | First visit, compressed: 204,487 → 193,261 bytes; same program symbol by symbol | 229 |
+| Testing | A real report of a European company is replayed by the tests | The tests no longer rest on answers invented by their author | 236 |
+| Research | Taking the coming dividend off a forecast was tried and rejected | The measures got worse: kept as an experiment, not in the engine | 237 |
+| Research | Linear models of the discovery engine as scikit-learn; no feature reads the future | Compared on 400 rows with scikit-learn 1.10.0 | 238, 239 |
+| Alerts | Dates, full counts and enough decimals in the messages | Cases reproduced by tests | 240 |
+| Interface | The home page says whether the exchanges are open; usual ex-dividend days when nothing is announced | 1,071 real payments of 290 stocks compared with the year after | 241, 243 |
+| Data | A slow ECB is waited for; a source out of reach is not a doubt about the price | Seen on a new installation | 242, 252 |
+| Forecasts | "To review" is said when there is something to look at | 2,368 forecasts of 2,368 asked for a review before | 244 |
+| Reliability | An odd request gets an answer | 16,800 odd requests: 52 internal errors → 0 | 246 |
+| Data | A price of zero or less is unknown | 4,569 adjusted closes at zero or below in real histories | 247 |
+| Simulation | Portfolios driven at random, checked by a ledger kept apart | Months of orders, splits and dividends | 248 |
+| Notes | What the user writes in a note stays | 241 words of 916 lost → 0 | 249 |
+| Performance | The replayed forecasts of the public record are read once | A regression since 23 December, found by timing every reading again | 250 |
+| Security | A webhook only reaches public addresses; rights are read again once a request has arrived in full | Two holes and one race, each shown by a program | 255, 258 |
+| Testing | The limits of the rules, by putting errors into the code | 12 errors of 77 noticed by no test → tests added | 254, 257 |
+| Data | The diagnostics no longer accuse good prices | 25 stocks accused wrongly of 527 | 260 |
+| Risk | A stopped stock no longer hides the risk of the whole portfolio | Reproduced by tests | 261 |
+| Research | The discovery study counts what it should | Seven defects of an audit | 262 |
+| Interface | Prices under one euro, double clicks, direct access, keys shown once, French without trade jargon | Audits of the client and of the administration pages: 17 defects | 263 to 266, 270 |
+| Desktop | The suite passes on Windows and macOS; the application is built, signed for the computer and driven on macOS | Windows: 48 failures of 1,166 tests, then a file without end → 0; macOS: never run → 0 | 267, 268, 272 to 274 |
+| Strategies | The cap per position holds when both caps cannot be respected | 39 strategies of 252 over their cap → 0 | 269 |
+| Research | The quantitative laboratory can find a signal | Kept 0 by construction → 30, 68 and 26 of 100 real signals, 0 of 700 without signal | 275, 277, 279 |
+| Performance | The texts of the interface are downloaded once | 109.6 → 12.5 KB for each address; first visit 203.7 → 197.1 KB | 276 |
+| Interoperability | The MCP server works with the official client of the protocol | `ping` refused → answered; yields 216,751 → 6,675 characters | 281 |
+| Data | The accounts of French companies come from the official archive | 25 companies of 27 read on GitHub, two years each | 282 |
