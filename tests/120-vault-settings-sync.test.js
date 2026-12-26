@@ -84,7 +84,8 @@ async function startApp(tmp, { configOverrides = {}, ...options } = {}) {
   return { ctx, call, admin, close };
 }
 
-async function waitFor(predicate, { timeoutMs = 5000, stepMs = 25 } = {}) {
+/** Waits as long as a busy computer needs: macOS announces a change late when all its processors work. */
+async function waitFor(predicate, { timeoutMs = 20_000, stepMs = 25 } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return true;

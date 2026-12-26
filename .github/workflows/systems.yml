@@ -1,24 +1,29 @@
-name: Windows
+name: Windows and macOS
 
-# The application is installed on Windows first, and the tests only ran on Linux: names of files, locks, folders that are followed and rights differ. Apart from "CI" and "Delivery": neither depends on it.
+# The application is installed on Windows first and also runs on macOS, while CI runs on Linux: names of files, locks, folders that are followed and rights differ.
+# Apart from "CI" and "Delivery": neither depends on it.
 on:
   schedule:
     - cron: '23 5 * * 1' # every Monday
   workflow_dispatch:
-  push:
-    branches: [improvement/testing-windows, improvement/reliability-windows-writes]
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: systems-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   tests:
-    name: Tests on Windows
-    runs-on: windows-latest
+    name: Tests on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Windows, runner: windows-latest }
+          - { system: macOS, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
