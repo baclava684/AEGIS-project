@@ -102,7 +102,7 @@
       </div>
         ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono">${esc(p.ticker)}</a><br><span class="t-micro">${esc(p.name || '')}</span></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${(num(p.price) === null ? missingTag() : price(p.price))}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl, 2)}">${signed(p.unrealized_pnl)}${p.cost_basis > 0 && num(p.unrealized_pnl) !== null ? `<br><span class="t-micro">${signed(p.unrealized_pnl / p.cost_basis * 100, 1, ' %')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
       ${view === 'exposure' ? `<div class="c-grid-2">
-        ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
+        ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: [w.ticker, pf.positions.find((p) => p.ticker === w.ticker)?.name].filter(Boolean).join(' · '), pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
         ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct })))}
         ${panel(t('risk.limits'), limitBars(pf.exposure.limits), { link: seeLink('/risque/politique') })}
       </div>` : ''}
@@ -168,9 +168,12 @@
     return panel(t('risk.policy'), table + form, { tag: `<span class="t-micro">${policy.version ? t('risk.policyVersion', { v: policy.version }) : t('risk.policyDefault')}</span>`, foot: t('risk.policyNote') });
   }
 
-  function riskSharesPanel(x) {
+  /** Symbol of a stock held, with the name of its company below. */
+  const heldName = (ticker, name) => `<span class="t-mono">${esc(ticker)}</span>${name ? `<br><span class="t-micro">${esc(name)}</span>` : ''}`;
+
+  function riskSharesPanel(x, names = {}) {
     const max = Math.max(1, ...x.positions.map((p) => Math.abs(p.risk_share_pct)));
-    return panel(t('risk.shares'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.shares')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('risk.share')}</th><th scope="col" class="is-num">${t('risk.weight')}</th><th scope="col" class="is-num">${t('risk.calmWeight')}</th></tr></thead><tbody>${[...x.positions].sort((a, b) => b.risk_share_pct - a.risk_share_pct).map((p) => `<tr><th scope="row" class="t-mono">${esc(p.ticker)}</th><td data-value="${p.risk_share_pct}"><div class="c-meter" aria-hidden="true"><span style="width:${Math.max(0, p.risk_share_pct / max * 100).toFixed(0)}%;background:var(--cat-1);"></span></div><span class="t-num">${fmt(p.risk_share_pct, 1)} %</span></td><td class="is-num">${fmt(p.weight_pct, 1)} %</td><td class="is-num">${fmt(p.calmer_weight_pct, 1)} %</td></tr>`).join('')}</tbody></table></div>`,
+    return panel(t('risk.shares'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.shares')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('risk.share')}</th><th scope="col" class="is-num">${t('risk.weight')}</th><th scope="col" class="is-num">${t('risk.calmWeight')}</th></tr></thead><tbody>${[...x.positions].sort((a, b) => b.risk_share_pct - a.risk_share_pct).map((p) => `<tr><th scope="row">${heldName(p.ticker, names[p.ticker])}</th><td data-value="${p.risk_share_pct}"><div class="c-meter" aria-hidden="true"><span style="width:${Math.max(0, p.risk_share_pct / max * 100).toFixed(0)}%;background:var(--cat-1);"></span></div><span class="t-num">${fmt(p.risk_share_pct, 1)} %</span></td><td class="is-num">${fmt(p.weight_pct, 1)} %</td><td class="is-num">${fmt(p.calmer_weight_pct, 1)} %</td></tr>`).join('')}</tbody></table></div>`,
       { flush: true, tag: kindTag('estimated'), foot: `${t('risk.sharesNote', { now: `${fmt(x.volatility_pct, 1)} %`, calm: `${fmt(x.calmer_volatility_pct, 1)} %` })}${x.partial ? ` ${t('risk.sharesPartial')}` : ''}` });
   }
 
@@ -183,14 +186,16 @@
     const admin = scopes.includes('admin:jobs');
     const s = r.stress;
     const state = r.protection?.state;
+    /** The same loss in money, for the portfolio as it is. */
+    const amount = (pct) => (num(pct) === null || !(r.equity > 0) ? '' : `≈ ${fmt(pct / 100 * r.equity, 0)} ${esc(r.currency ?? '')}`.trim());
     const scale = s ? Math.max(1, ...s.scenarios.map((x) => Math.abs(num(x.impact_pct) ?? 0))) : 1;
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('risk.kicker'), t(view === 'stress' ? 'nav.stress' : view === 'policy' ? 'nav.policy' : 'risk.title'), `<a href="/portefeuille" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.g.portfolio')}</a>`)}
       ${strip([
         { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(storedSentence(r.protection?.reason || '')), text: true },
         { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
-        { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? t('cc.sessions', { n: s.observations }) : '' },
-        { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %') },
+        { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? [amount(s.var_95_1d_pct), t('cc.sessions', { n: s.observations })].filter(Boolean).join(' · ') : '' },
+        { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %'), n: amount(s?.cvar_95_1d_pct) },
         { k: t('risk.cdar'), v: val(s?.cdar_95_pct, 1, ' %'), n: s ? t('risk.cdarNote') : '' },
         { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')}${t('common.colon')}${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
         { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')}${t('common.colon')}${val(r.exposure.effective_positions, 1)}` : '' },
@@ -204,8 +209,8 @@
         ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
       </div>` : `<div class="c-asym">
         <div class="l-stack" style="gap:12px;">
-          ${s?.risk_shares ? riskSharesPanel(s.risk_shares) : ''}
-          ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? `&lt; ${fmt(0.01, 2)}` : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
+          ${s?.risk_shares ? riskSharesPanel(s.risk_shares, r.names) : ''}
+          ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td>${heldName(p.ticker, r.names?.[p.ticker])}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? `&lt; ${fmt(0.01, 2)}` : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
         </div>
         <div class="l-stack" style="gap:12px;">
           ${panel(t('risk.protection'), `<p>${t('risk.protectionNote')}</p>${!state ? '' : writer ? `<form id="risk-protect" class="l-stack" style="gap:10px;"><div class="c-field"><label for="rk-reason">${t('risk.reasonField')}</label><input id="rk-reason" minlength="5" maxlength="500" required></div><div class="c-list__row" style="justify-content:flex-start;">${state === 'active' ? `<button class="c-btn c-btn--danger" value="suspend">${t('risk.suspend')}</button>` : ''}${state !== 'shutdown' ? `<button class="c-btn c-btn--danger" value="shutdown">${t('risk.shutdown')}</button>` : ''}${state !== 'active' && admin ? `<button class="c-btn c-btn--primary" value="resume">${t('risk.resume')}</button>` : ''}</div></form>` : loginHint('write:analyses')}`)}

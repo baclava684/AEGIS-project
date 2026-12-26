@@ -239,13 +239,13 @@ test('SPA : toutes les pages se rendent sans erreur (vue globale, analyses, soci
     await ui.navigate('/insider', 'Opérations des dirigeants');
     assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
     await ui.navigate('/politique', 'Déclarations politiques');
-    assert.ok(ui.root.innerHTML.includes('Aucune déclaration disponible'));
+    assert.ok(ui.root.innerHTML.includes('la collecte est coupée au départ')); assert.ok(!ui.root.innerHTML.includes('political-import'), 'the import is for administrators');
     await ui.navigate('/movers', 'Mouvements de marché');
     assert.ok(ui.root.innerHTML.includes('Pas assez de cours non fictifs'));
     await ui.navigate('/donnees', 'Qualité et provenance par jeu de données');
     assert.ok(ui.root.innerHTML.includes('Sources d’ingestion'));
     await ui.navigate('/alertes', 'Alertes de marché');
-    assert.ok(ui.root.innerHTML.includes('Nouvelle règle') || ui.root.innerHTML.includes('propres à chaque clé'));
+    assert.ok(ui.root.innerHTML.includes('Nouvelle règle') || ui.root.innerHTML.includes('a ses propres alertes'));
     await ui.navigate('/dividendes', 'Rendement 12 mois');
     assert.ok(ui.root.innerHTML.includes('Aucun événement éligible'), 'dividendes de démonstration exclus, jamais présentés comme réels');
     assert.ok(ui.root.innerHTML.includes('role="tablist"') && ui.root.innerHTML.includes('aria-selected="true"'));

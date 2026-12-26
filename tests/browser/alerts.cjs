@@ -25,7 +25,7 @@ if (!base || !key) throw new Error('ALERTS_UI_BASE_URL and ALERTS_UI_KEY require
         // Sans session : invitation à se connecter, aucune donnée.
         if (!mutated) {
           await page.goto(`${base}/alertes`);
-          await page.getByText('Alerts belong to each key').waitFor();
+          await page.getByText('Each access key has its own alerts').waitFor();
         }
         assert.equal((await context.request.post(`${base}/api/v1/auth/login`, { data: { api_key: key }, headers: { 'X-Requested-With': 'aegis-spa' } })).status(), 200);
         await page.goto(`${base}/alertes`);

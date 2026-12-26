@@ -1122,7 +1122,7 @@
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
 
-  const againstLimit = (rule, observed, limit) => { const counted = rule === 'position_count' || rule === 'order_rate'; return `${val(observed, counted ? 0 : 1)} / ${fmt(limit, Number.isInteger(Number(limit)) ? 0 : Number.isInteger(Number(limit) * 10) ? 1 : 2)}`; };
+  const againstLimit = (rule, observed, limit) => { const counted = rule === 'position_count' || rule === 'order_rate'; return `${val(observed, counted ? 0 : 1)} / ${fmt(limit, Number.isInteger(Number(limit)) ? 0 : Number.isInteger(Number(limit) * 10) ? 1 : 2)}${counted ? '' : ' %'}`; };
 
   function limitBars(limits) {
     return `<ul class="c-bars">${limits.map((l) => barRow({
@@ -1420,7 +1420,7 @@
       </div>
         ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono">${esc(p.ticker)}</a><br><span class="t-micro">${esc(p.name || '')}</span></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${(num(p.price) === null ? missingTag() : price(p.price))}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl, 2)}">${signed(p.unrealized_pnl)}${p.cost_basis > 0 && num(p.unrealized_pnl) !== null ? `<br><span class="t-micro">${signed(p.unrealized_pnl / p.cost_basis * 100, 1, ' %')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
       ${view === 'exposure' ? `<div class="c-grid-2">
-        ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
+        ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: [w.ticker, pf.positions.find((p) => p.ticker === w.ticker)?.name].filter(Boolean).join(' · '), pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
         ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct })))}
         ${panel(t('risk.limits'), limitBars(pf.exposure.limits), { link: seeLink('/risque/politique') })}
       </div>` : ''}
@@ -1483,9 +1483,11 @@
     return panel(t('risk.policy'), table + form, { tag: `<span class="t-micro">${policy.version ? t('risk.policyVersion', { v: policy.version }) : t('risk.policyDefault')}</span>`, foot: t('risk.policyNote') });
   }
 
-  function riskSharesPanel(x) {
+  const heldName = (ticker, name) => `<span class="t-mono">${esc(ticker)}</span>${name ? `<br><span class="t-micro">${esc(name)}</span>` : ''}`;
+
+  function riskSharesPanel(x, names = {}) {
     const max = Math.max(1, ...x.positions.map((p) => Math.abs(p.risk_share_pct)));
-    return panel(t('risk.shares'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.shares')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('risk.share')}</th><th scope="col" class="is-num">${t('risk.weight')}</th><th scope="col" class="is-num">${t('risk.calmWeight')}</th></tr></thead><tbody>${[...x.positions].sort((a, b) => b.risk_share_pct - a.risk_share_pct).map((p) => `<tr><th scope="row" class="t-mono">${esc(p.ticker)}</th><td data-value="${p.risk_share_pct}"><div class="c-meter" aria-hidden="true"><span style="width:${Math.max(0, p.risk_share_pct / max * 100).toFixed(0)}%;background:var(--cat-1);"></span></div><span class="t-num">${fmt(p.risk_share_pct, 1)} %</span></td><td class="is-num">${fmt(p.weight_pct, 1)} %</td><td class="is-num">${fmt(p.calmer_weight_pct, 1)} %</td></tr>`).join('')}</tbody></table></div>`,
+    return panel(t('risk.shares'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.shares')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col">${t('risk.share')}</th><th scope="col" class="is-num">${t('risk.weight')}</th><th scope="col" class="is-num">${t('risk.calmWeight')}</th></tr></thead><tbody>${[...x.positions].sort((a, b) => b.risk_share_pct - a.risk_share_pct).map((p) => `<tr><th scope="row">${heldName(p.ticker, names[p.ticker])}</th><td data-value="${p.risk_share_pct}"><div class="c-meter" aria-hidden="true"><span style="width:${Math.max(0, p.risk_share_pct / max * 100).toFixed(0)}%;background:var(--cat-1);"></span></div><span class="t-num">${fmt(p.risk_share_pct, 1)} %</span></td><td class="is-num">${fmt(p.weight_pct, 1)} %</td><td class="is-num">${fmt(p.calmer_weight_pct, 1)} %</td></tr>`).join('')}</tbody></table></div>`,
       { flush: true, tag: kindTag('estimated'), foot: `${t('risk.sharesNote', { now: `${fmt(x.volatility_pct, 1)} %`, calm: `${fmt(x.calmer_volatility_pct, 1)} %` })}${x.partial ? ` ${t('risk.sharesPartial')}` : ''}` });
   }
 
@@ -1497,14 +1499,15 @@
     const admin = scopes.includes('admin:jobs');
     const s = r.stress;
     const state = r.protection?.state;
+    const amount = (pct) => (num(pct) === null || !(r.equity > 0) ? '' : `≈ ${fmt(pct / 100 * r.equity, 0)} ${esc(r.currency ?? '')}`.trim());
     const scale = s ? Math.max(1, ...s.scenarios.map((x) => Math.abs(num(x.impact_pct) ?? 0))) : 1;
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(t('risk.kicker'), t(view === 'stress' ? 'nav.stress' : view === 'policy' ? 'nav.policy' : 'risk.title'), `<a href="/portefeuille" data-link class="c-btn c-btn--ghost c-btn--sm">${t('nav.g.portfolio')}</a>`)}
       ${strip([
         { k: t('risk.protection'), v: `<span class="c-chip c-chip--${state === 'active' ? 'up' : state ? 'down' : 'missing'}">${protectionLabel(r.protection)}</span>`, n: esc(storedSentence(r.protection?.reason || '')), text: true },
         { k: t('sim.drawdown'), v: val(r.drawdown_pct, 2, ' %') },
-        { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? t('cc.sessions', { n: s.observations }) : '' },
-        { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %') },
+        { k: t('risk.var'), v: val(s?.var_95_1d_pct, 2, ' %'), n: s ? [amount(s.var_95_1d_pct), t('cc.sessions', { n: s.observations })].filter(Boolean).join(' · ') : '' },
+        { k: t('risk.cvar'), v: val(s?.cvar_95_1d_pct, 2, ' %'), n: amount(s?.cvar_95_1d_pct) },
         { k: t('risk.cdar'), v: val(s?.cdar_95_pct, 1, ' %'), n: s ? t('risk.cdarNote') : '' },
         { k: t('risk.vol'), v: val(s?.volatility_pct, 1, ' %'), n: s ? `${t('risk.volOne')}${t('common.colon')}${val(s.volatility_correlation_one_pct, 1, ' %')}` : '' },
         { k: t('risk.beta'), v: val(s?.beta), n: r.exposure ? `${t('risk.effective')}${t('common.colon')}${val(r.exposure.effective_positions, 1)}` : '' },
@@ -1518,8 +1521,8 @@
         ${panel(t('risk.events'), r.events.length ? `<div style="padding:14px;max-height:360px;overflow:auto;" tabindex="0" role="region" aria-label="${t('risk.events')}"><ol class="c-timeline">${r.events.map((e) => `<li><strong>${t(`riskEvent.${e.kind}`)}</strong><div>${eventDetail(e.detail)}</div><span class="t-micro">${dateTimeFr(e.at)}</span></li>`).join('')}</ol></div>` : `<div class="c-empty"><p>${t('risk.noEvents')}</p></div>`, { flush: true })}
       </div>` : `<div class="c-asym">
         <div class="l-stack" style="gap:12px;">
-          ${s?.risk_shares ? riskSharesPanel(s.risk_shares) : ''}
-          ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td class="t-mono">${esc(p.ticker)}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? `&lt; ${fmt(0.01, 2)}` : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
+          ${s?.risk_shares ? riskSharesPanel(s.risk_shares, r.names) : ''}
+          ${s ? panel(t('risk.byPosition'), `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('risk.byPosition')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('risk.beta')}</th><th scope="col" class="is-num">${t('risk.vol')}</th><th scope="col" class="is-num">${t('risk.worstGap')}</th><th scope="col" class="is-num">${t('risk.liquidate')}</th></tr></thead><tbody>${s.positions.map((p) => `<tr><td>${heldName(p.ticker, r.names?.[p.ticker])}</td><td class="is-num">${val(p.beta)}</td><td class="is-num">${val(p.volatility_pct, 1, ' %')}</td><td class="is-num" title="${esc(p.worst_gap_date || '')}">${val(p.worst_gap_pct, 1, ' %')}</td><td class="is-num">${num(p.days_to_liquidate) !== null && p.days_to_liquidate < 0.01 ? `&lt; ${fmt(0.01, 2)}` : val(p.days_to_liquidate)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true }) : ''}
         </div>
         <div class="l-stack" style="gap:12px;">
           ${panel(t('risk.protection'), `<p>${t('risk.protectionNote')}</p>${!state ? '' : writer ? `<form id="risk-protect" class="l-stack" style="gap:10px;"><div class="c-field"><label for="rk-reason">${t('risk.reasonField')}</label><input id="rk-reason" minlength="5" maxlength="500" required></div><div class="c-list__row" style="justify-content:flex-start;">${state === 'active' ? `<button class="c-btn c-btn--danger" value="suspend">${t('risk.suspend')}</button>` : ''}${state !== 'shutdown' ? `<button class="c-btn c-btn--danger" value="shutdown">${t('risk.shutdown')}</button>` : ''}${state !== 'active' && admin ? `<button class="c-btn c-btn--primary" value="resume">${t('risk.resume')}</button>` : ''}</div></form>` : loginHint('write:analyses')}`)}
@@ -2321,7 +2324,7 @@
 
   async function renderPolitical(filters = {}, offset = 0) {
     const query = new URLSearchParams({ limit: '50', offset: String(offset), ...filters });
-    const result = await api(`/api/v1/political?${query}`);
+    const [result, scopes] = await Promise.all([api(`/api/v1/political?${query}`), sessionScopes()]); const admin = scopes.includes('admin:jobs');
     root.innerHTML = `<section style="display:grid;gap:20px;">
       <h1>${t('political.title')}</h1>
       <p>${t('political.intro')}</p>
@@ -2335,12 +2338,12 @@
       <p>${t('political.summary', { total: esc(result.meta.total), from: offset + (result.data.length ? 1 : 0), to: offset + result.data.length })}</p>
       <div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('common.scrollTable')}"><table class="c-table"><caption>${t('political.caption')}</caption>
       <thead><tr><th>${t('political.colPerson')}</th><th>${t('political.colCountryKind')}</th><th>${t('political.colAsset')}</th><th>${t('political.colTransaction')}</th><th>${t('political.colAmount')}</th><th>${t('political.colFiling')}</th><th>${t('political.colSource')}</th></tr></thead>
-      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${r.amount_min === null ? '?' : fmt(r.amount_min)} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : r.amount_max === null ? '?' : fmt(r.amount_max)} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${storedLabel(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t('political.empty')}</td></tr>`}</tbody></table></div>
+      <tbody>${result.data.map((r) => `<tr><td><a href="/politique/person/${encodeURIComponent(r.person_id)}" data-link>${esc(r.person_name)}</a><br>${esc(r.role || '')}<br><span class="t-micro">${esc(r.person_id)}</span></td><td>${esc(r.country)} · ${esc(r.document_type)}<br>${r.record_kind === 'document' ? t('political.documentNotTransaction') : t('political.operationHumanReviewed')}</td><td>${r.ticker ? `<a href="/cross-ref/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a>` : t('common.missing')}<br>${esc(r.asset_name || '')}</td><td>${esc(r.transaction_type || '')}<br>${dateFr(r.transaction_date) || t('common.missing')}</td><td>${r.amount_min === null && r.amount_max === null ? t('common.missing') : `${r.amount_min === null ? '?' : fmt(r.amount_min)} – ${r.amount_max === null && r.amount_range_text ? t('political.noUpperBound') : r.amount_max === null ? '?' : fmt(r.amount_max)} ${esc(r.currency || t('political.unknownCurrency'))}`}${r.amount_range_text ? `<br><span class="t-micro">${t('political.printedRange', { text: esc(r.amount_range_text) })}</span>` : ''}${r.owner_type ? `<br><span class="c-chip">${t(`political.owner.${['self', 'spouse', 'joint', 'dependent'].includes(r.owner_type) ? r.owner_type : 'unknown'}`)}</span>` : ''}</td><td>${dateFr(r.filing_date) || t('common.missing')}<br>${dateFr(r.publication_date) || t('common.missing')}</td><td>${intelligenceSource(r.source_url)}<br>${storedLabel(r.verification_status)}<br>${dateTimeFr(r.retrieved_at) || t('common.missing')}</td></tr>`).join('') || `<tr><td colspan="7">${t(result.meta.collected ? 'political.empty' : 'political.off')}</td></tr>`}</tbody></table></div>
       <div style="display:flex;gap:12px;"><button id="political-prev" class="c-btn" ${offset === 0 ? 'disabled' : ''}>${t('common.previous')}</button><button id="political-next" class="c-btn" ${offset + result.data.length >= result.meta.total ? 'disabled' : ''}>${t('common.next')}</button></div>
-      <section class="c-card" aria-labelledby="political-import-title"><h2 id="political-import-title" style="margin:0;font-size:16px;">${t('political.importTitle')}</h2>
+      ${admin ? `<details class="c-card"><summary>${t('political.importTitle')}</summary>
         <p>${t('political.importIntro')}</p>
         <form id="political-import"><label class="c-field">${t('political.importJson')} <textarea id="political-json" rows="8" required spellcheck="false" placeholder='{"records":[]}'></textarea></label><button type="submit" class="c-btn">${t('political.importButton')}</button><p id="political-import-result" role="status"></p></form>
-      </section>
+      </details>` : ''}
     </section>`;
     const run = (nextFilters, nextOffset = 0) => renderPolitical(nextFilters, nextOffset).catch((err) => notify(err.message));
     document.getElementById('political-filters').addEventListener('submit', (e) => {
@@ -2349,7 +2352,7 @@
     });
     document.getElementById('political-prev').addEventListener('click', () => run(filters, Math.max(0,offset-50)));
     document.getElementById('political-next').addEventListener('click', () => run(filters,offset+50));
-    document.getElementById('political-import').addEventListener('submit', async (e) => {
+    document.getElementById('political-import')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const status = document.getElementById('political-import-result');
       try {

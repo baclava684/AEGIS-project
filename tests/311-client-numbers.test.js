@@ -23,8 +23,8 @@ test('a price keeps the decimals it has, and those of a share of a few thousandt
 
 test('a limit is shown as it was set, and positions are counted', () => {
   const { againstLimit } = lines('14-command.js', '  const againstLimit =', '  function limitBars', ['againstLimit'], { fmt, val: fmt });
-  assert.equal(againstLimit('position_size', 11.24, 7.5), '11.2 / 7.5'); assert.equal(againstLimit('position_size', 11.24, 8), '11.2 / 8'); assert.equal(againstLimit('liquidity', 0.31, 0.25), '0.3 / 0.25');
-  assert.equal(againstLimit('position_count', 8, 20), '8 / 20'); assert.equal(againstLimit('order_rate', 3, 40), '3 / 40'); assert.equal(againstLimit('drawdown', null, 15), '— / 15');
+  assert.equal(againstLimit('position_size', 11.24, 7.5), '11.2 / 7.5 %'); assert.equal(againstLimit('position_size', 11.24, 8), '11.2 / 8 %'); assert.equal(againstLimit('liquidity', 0.31, 0.25), '0.3 / 0.25 %');
+  assert.equal(againstLimit('position_count', 8, 20), '8 / 20'); assert.equal(againstLimit('order_rate', 3, 40), '3 / 40'); assert.equal(againstLimit('drawdown', null, 15), '— / 15 %');
 });
 
 test('the direct access puts the code first, then the names that begin so', () => {
