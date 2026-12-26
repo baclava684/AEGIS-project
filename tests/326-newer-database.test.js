@@ -18,9 +18,10 @@ test('A newer structure is recognised by its later migration, not by one that wa
 
 test('AEGIS opens it, says so, and leaves the data where they are', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-newer-')); const open = () => createAppContext({ startScheduler: false, silentLogs: true, skipBootstrapSync: true, configOverrides: { dbPath: path.join(dir, 'a.db'), vaultPath: path.join(dir, 'v'), vaultBackupDir: path.join(dir, 'b'), seedDemoData: true } });
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true })); let ctx = await open(); assert.equal(buildHealthPayload(ctx).newer_database, false); const companies = ctx.db.prepare('SELECT COUNT(*) n FROM companies').get().n;
+  let ctx = null; t.after(() => { ctx?.close(); fs.rmSync(dir, { recursive: true, force: true }); }); ctx = await open(); // closed first: Windows does not remove an open file
+  assert.equal(buildHealthPayload(ctx).newer_database, false); const companies = ctx.db.prepare('SELECT COUNT(*) n FROM companies').get().n;
   // The newer program may be at work beside this one: it is seen without starting again.
   const other = new DatabaseSync(path.join(dir, 'a.db')); other.exec("CREATE TABLE from_the_future (id TEXT); INSERT INTO schema_migrations VALUES ('999_from_the_future', '2030-01-01')"); other.close(); assert.equal(buildHealthPayload(ctx).newer_database, true); ctx.close();
-  ctx = await open(); t.after(() => ctx.close()); const health = buildHealthPayload(ctx); assert.equal(health.newer_database, true); assert.notEqual(health.status, 'ok'); assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM companies').get().n, companies);
+  ctx = await open(); const health = buildHealthPayload(ctx); assert.equal(health.newer_database, true); assert.notEqual(health.status, 'ok'); assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM companies').get().n, companies);
   assert.match(ctx.db.prepare("SELECT GROUP_CONCAT(message) m FROM errors").get().m ?? '', /newer version of AEGIS/);
 });
