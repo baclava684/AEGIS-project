@@ -3550,9 +3550,15 @@ export function normalizeLocale(value) {
 /** Dictionnaire complet exposé au shell HTML (les deux locales). */
 export const I18N_CATALOG = CATALOG;
 
-/** What the page receives, in /texts.js: a stored text whose label is the text itself is left out, since the page shows it as it is (`storedText`). */
+/** What the page receives: a stored text whose label is the text itself is left out, since the page shows it as it is (`storedText`). */
 export const PAGE_CATALOG = Object.freeze(Object.fromEntries(Object.entries(CATALOG)
   .map(([locale, texts]) => [locale, Object.fromEntries(Object.entries(texts).filter(([key, text]) => key !== `value.${text}`))])));
+
+/**
+ * The texts of one language, for a page that shows only that one. In French, `words` adds the English label of the stored values: it is how the page recognises them in the sentences
+ * that the engine writes in English.
+ */
+export const pageTexts = (locale) => ({ [locale]: PAGE_CATALOG[locale], ...(locale === 'en' ? {} : { words: Object.fromEntries(Object.entries(PAGE_CATALOG.en).filter(([key]) => key.startsWith('value.'))) }) });
 
 /** Dictionary of a locale, English by default. */
 export function messagesFor(locale) {

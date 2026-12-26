@@ -15,7 +15,7 @@
   } catch {
     config = {};
   }
-  const I18N = globalThis.AEGIS_TEXTS || {}; // from /texts.js, loaded just before
+  const I18N = globalThis.AEGIS_TEXTS || {}; // the texts of one language, loaded just before by /start.js
   const normalizeLocale = (value) => {
     const raw = String(value || '').trim().toLowerCase().replace('_', '-');
     if (raw === 'fr' || raw.startsWith('fr-')) return 'fr-FR';
@@ -59,7 +59,7 @@
   let sentences = null;
   function knownSentences() {
     if (sentences?.locale === locale) return sentences;
-    const [shown, english] = [I18N[locale] || {}, I18N.en || {}];
+    const [shown, english] = [I18N[locale] || {}, I18N.en || I18N.words || {}];
     const known = Object.keys(shown).filter((key) => key.startsWith('value.'));
     const list = known.filter((key) => key.includes('{0}')).map((key) => ({
       text: shown[key], pattern: new RegExp(`^${key.slice(6).split(/\{\d\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.+?)')}$`, 's'),
@@ -1614,13 +1614,14 @@
         <h2>${t('cc.companies')}</h2>
         <div class="c-table-wrap" tabindex="0" role="region" aria-label="${esc(t('dashboard.tableAria'))}">
           <table class="c-table c-dashboard-table">
-            <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th>${t('dashboard.sector')}</th><th class="is-num">${t('dashboard.price')}</th><th class="is-num">${t('dashboard.targetP50')}</th><th>${t('dashboard.reco')}</th></tr></thead>
+            <thead><tr><th>${t('dashboard.ticker')}</th><th>${t('dashboard.company')}</th><th>${t('dashboard.sector')}</th><th class="is-num">${t('dashboard.price')}</th><th class="is-num">${t('dashboard.dayChange')}</th><th class="is-num">${t('dashboard.weekChange')}</th><th class="is-num">${t('dashboard.targetP50')}</th><th>${t('dashboard.reco')}</th></tr></thead>
             <tbody>
               ${overview.companies.map((c) => `<tr>
                 <td class="t-mono" data-label="${esc(t('dashboard.ticker'))}"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                 <td data-label="${esc(t('dashboard.company'))}">${esc(c.name)}</td>
                 <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${storedLabel(c.sector)}</td>
                 <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${price(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                ${[['dashboard.dayChange', c.day_change_pct], ['dashboard.weekChange', c.week_change_pct]].map(([label, change]) => `<td class="is-num ${signedClass(change)}" data-label="${esc(t(label))}">${change === null ? t('common.dash') : signed(change, 2, ' %')}</td>`).join('')}
                 <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${price(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
               </tr>`).join('')}
@@ -5254,9 +5255,16 @@
     }
   }
 
+  const textsOf = (language) => (I18N[language] ? Promise.resolve(true) : new Promise((resolve) => {
+    const script = document.createElement('script'); script.src = document.querySelector('script[data-app]').dataset[language === 'en' ? 'en' : 'fr'];
+    script.onload = () => resolve(Boolean(I18N[language])); script.onerror = () => { script.remove(); resolve(false); };
+    document.head.append(script);
+  }));
+
   async function switchLocale(next) {
     const normalized = normalizeLocale(next);
-    if (!normalized || normalized === locale || !I18N[normalized]) return;
+    if (normalized === locale) return;
+    if (!(await textsOf(normalized))) return notify(t('settings.languageUnavailable'), 'error');
     locale = normalized;
     document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'fr');
     try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }

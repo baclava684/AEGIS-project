@@ -72,11 +72,13 @@ Pour les données réelles, Docker ou un serveur, suis le guide [Getting started
 ## Fonctionnalités
 
 - **Prévisions :** fourchettes, sources et conditions d'invalidation pour chaque entreprise.
-- **Trading simulé :** ordres fictifs avec frais, glissement et plafond de volume.
+- **Trading simulé :** ordres fictifs avec frais, taxes d'achat, glissement et plafond de volume.
 - **Centre de risque :** limites, tests de résistance et arrêt d'urgence.
 - **Historique :** prévisions passées comparées à des cours de clôture vérifiés.
 - **Notes Obsidian :** du Markdown qu'AEGIS met à jour sans toucher à ce que tu as écrit.
-- **Suivi du marché :** dividendes, transactions de dirigeants, déclarations politiques et alertes.
+- **Suivi du marché :** comptes publiés, communiqués officiels, dividendes, transactions de dirigeants, déclarations politiques et alertes.
+- **Rapport de la semaine :** cours, communiqués, prévisions, risques et ce qu'AEGIS ne sait pas.
+- **Laboratoire :** cherche un signal dans les cours et publie aussi ce qui échoue.
 - **Interfaces ouvertes :** [serveur MCP](MCP.md) pour les assistants IA, [API REST](openapi.yaml) et [ligne de commande](docs/CLI.md).
 - **Mises à jour automatiques :** l'application reçoit chaque changement dont tous les contrôles sont verts, l'essaie avant de l'utiliser et revient en arrière s'il ne démarre pas.
 - **Interface en français et en anglais.**

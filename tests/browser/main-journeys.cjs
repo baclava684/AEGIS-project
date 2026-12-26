@@ -77,9 +77,10 @@ const lang = locale === 'en' ? 'en' : 'fr'; const narrow = width < 900;
     // 9. Second visit, with the security policy active: the page and its program are not downloaded again (304 with a new nonce), and still work.
     const visitor = await browser.newContext({ viewport: { width, height: 1000 } }); const second = await visitor.newPage(); const refused = [];
     second.on('console', (m) => { if (m.type() === 'error') refused.push(m.text()); }); second.on('pageerror', (e) => refused.push(e.message));
-    const weigh = async () => { await second.goto(`${base}/methode`); await settled(second); return second.evaluate(() => ['navigation', 'resource'].flatMap((kind) => performance.getEntriesByType(kind)).filter((e) => e.entryType === 'navigation' || /\/(?:app|texts)\.js$/.test(e.name)).map((e) => [e.transferSize, e.decodedBodySize])); };
+    const weigh = async () => { await second.goto(`${base}/methode`); await settled(second); return second.evaluate(() => ['navigation', 'resource'].flatMap((kind) => performance.getEntriesByType(kind)).filter((e) => e.entryType === 'navigation' || /\/(?:app|texts\.[\w-]+)\.js\?/.test(e.name)).map((e) => [e.transferSize, e.decodedBodySize])); };
     const read = () => second.evaluate(() => [document.querySelector('#app-main h1').textContent, document.getElementById('app-config').textContent.length, document.styleSheets.length]);
     const visit1 = await weigh(); const page1 = await read(); const visit2 = await weigh(); assert.deepEqual(await read(), page1, 'the page kept is complete'); await visitor.close();
+    assert.deepEqual([visit1.length, visit2.length], [3, 3], 'the page, the program and the texts of one language, once each');
     for (const i of [0, 1, 2]) { assert.ok(visit1[i][0] < visit1[i][1] / 3, `compressed: ${visit1[i]}`); if (REUSED[BROWSER].includes(i)) assert.ok(visit2[i][0] < 2000, `reused: ${visit2[i]}`); }
     assert.deepEqual(refused, [], 'nothing refused by the security policy'); step('second visit without a new download');
 

@@ -8,13 +8,15 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core'); 
 const BROWSER = process.env.BROWSER_NAME || 'chromium';
 
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+/** How long a page may take. WebKit is several times slower than the others on the machines of GitHub, and not always at the same place. */
+const PATIENCE = BROWSER === 'webkit' ? 90_000 : 20_000;
 /** BROWSER_EXECUTABLE: a Chromium already on this machine, instead of the one installed by Playwright. */
 const launch = async () => { const browser = await playwright[BROWSER].launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined }); return BROWSER === 'webkit' ? withoutNotice(browser) : browser; };
 /** WebKit reports as an error that a change of size is handled at its next drawing, which is what a chart that follows its box asks for. It is not one (Resize Observer, "deliver resize loop error"). */
 function withoutNotice(browser) {
   const quiet = (page) => { const on = page.on.bind(page); page.on = (name, then) => on(name, name === 'pageerror' ? (err) => { if (!/^ResizeObserver loop/.test(err.message)) then(err); } : then); return page; };
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (options) => { const context = await newContext(options); context.setDefaultTimeout(90_000); /* one page of administration takes two minutes in it on the machines of GitHub */ const newPage = context.newPage.bind(context); context.newPage = async () => quiet(await newPage()); return context; };
+  browser.newContext = async (options) => { const context = await newContext(options); context.setDefaultTimeout(PATIENCE); const newPage = context.newPage.bind(context); context.newPage = async () => quiet(await newPage()); return context; };
   return browser;
 }
 /** Fields of the API that a text names on purpose. */
@@ -22,7 +24,7 @@ const API_FIELDS = new Set(['data.excluded']);
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 /** Page displayed with its data: no skeleton left, a title, the launch screen gone, typefaces loaded. */
 const settled = async (page) => {
-  await page.waitForFunction(() => document.querySelector('h1') && !document.querySelector('.c-skeleton, #app-main [aria-busy="true"]') && (document.getElementById('app-splash')?.hidden ?? true), null, { timeout: 20_000 });
+  await page.waitForFunction(() => document.querySelector('h1') && !document.querySelector('.c-skeleton, #app-main [aria-busy="true"]') && (document.getElementById('app-splash')?.hidden ?? true), null, { timeout: PATIENCE });
   await page.evaluate(() => document.fonts.ready.then(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); })));
 };
 

@@ -9,6 +9,7 @@ import { readable } from './readable.js';
 import { bySeverity, latestMacros } from './macroSnapshot.js';
 import { LATEST_PERIOD_FIRST } from './yearBefore.js';
 import { officialReleases } from '../ingestion/amf.js';
+import { weekOfPrices } from './priceChanges.js';
 
 /** Said only when the source of the dividend gives it. */
 const financialYear = (dividend, tell) => { const year = declaredFiscalYear(dividend); return year === null ? '' : tell(year); };
@@ -123,6 +124,15 @@ function releasesOfWeek(db, companies, { weekStart, today, knownAt }) {
   const lines = [...found].flatMap(([ticker, list]) => list.map((release) => ({ ticker, ...release }))).sort((a, b) => b.date.localeCompare(a.date) || a.ticker.localeCompare(b.ticker)).slice(0, 15)
     .map(({ date, ticker, title }) => `- ${date} — **${ticker}**: ${title}`);
   return { of: (ticker) => found.get(ticker) ?? [], titles: [...found.values()].flat().map(({ title }) => title), text: lines.length ? `[FACT] Official releases of the followed companies, filed with the AMF between ${weekStart} and ${today}:\n${lines.join('\n')}\n\n` : '' };
+}
+
+const MOVES_SHOWN = 12;
+function weekText(moves) {
+  if (!moves.length) return '';
+  const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} %`; const kept = moves.length > MOVES_SHOWN ? [...moves.slice(0, MOVES_SHOWN / 2), ...moves.slice(-MOVES_SHOWN / 2)] : moves;
+  const lines = kept.map(({ ticker, currency, from, to, change, dividend }) => `- **${ticker}**: ${readable(to.close)} ${currency} on ${to.date}, ${signed(change)} since ${from.date}.${dividend ? ` Dividend of ${dividend.amount} ${dividend.currency} detached on ${dividend.ex_date}, not counted.` : ''}`);
+  const [up, down] = [moves.filter((m) => m.change > 0).length, moves.filter((m) => m.change < 0).length];
+  return `[FACT] Closes of the week, the largest rise first${kept === moves ? '' : ` (the ${MOVES_SHOWN / 2} largest and the ${MOVES_SHOWN / 2} smallest of ${moves.length})`}:\n${lines.join('\n')}\n\n[FACT] Over the week, ${up} up and ${down} down; mean change ${signed(Math.round(moves.reduce((sum, m) => sum + m.change, 0) / moves.length * 100) / 100 || 0)}.\n\n`;
 }
 
 const pressLines = (news, releases) => news.map((n) => `- ${n.date} — ${n.title} (source: ${n.source}).`).join('\n') || `- No ${releases.titles.length ? 'other ' : ''}news collected for the period.`;
@@ -274,7 +284,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
 
 ## 1. Key fact of the week
 
-${releases.text}[FACT] News recorded between ${weekStart} and ${today}:
+${weekText(weekOfPrices(db, companies, { weekStart, today }))}${releases.text}[FACT] News recorded between ${weekStart} and ${today}:
 ${newsLines}
 
 [FACT] Latest macro signals available in the database, with their observation period:

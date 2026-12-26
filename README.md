@@ -76,7 +76,9 @@ Ready for real data, Docker or a server? Follow [Getting started](docs/GETTING-S
 - **Risk center:** limits, stress tests and an emergency stop.
 - **Track record:** past forecasts compared with verified closing prices.
 - **Obsidian notes:** Markdown that AEGIS updates without touching what you wrote.
-- **Market watch:** dividends, insider transactions, political disclosures and alerts.
+- **Market watch:** published accounts, official releases, dividends, insider transactions, political disclosures and alerts.
+- **Weekly report:** prices, releases, forecasts, risks, and what AEGIS does not know.
+- **Laboratory:** looks for a signal in the prices, and publishes what fails too.
 - **Open interfaces:** [MCP server](MCP.md) for AI assistants, [REST API](openapi.yaml) and [command line](docs/CLI.md).
 - **Automatic updates:** the desktop application receives each change whose checks are all green, tries it before using it, and goes back if it does not start.
 - **English and French** interface.

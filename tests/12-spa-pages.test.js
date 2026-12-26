@@ -461,7 +461,10 @@ test('SPA : le shell SSR suit la locale du serveur et embarque les deux dictionn
     const frHtml = await (await fetch(`${fr.base}/`)).text();
     assert.ok(frHtml.includes('<html lang="fr"'), 'langue fr-FR dans le shell');
     assert.ok(frHtml.includes('Centre de commande'), 'navigation française rendue côté serveur');
-    assert.ok(frHtml.indexOf('src="/texts.js" defer') > 0 && frHtml.indexOf('src="/texts.js"') < frHtml.indexOf('src="/app.js"'), 'les textes, puis le programme');
+    const start = await (await fetch(`${fr.base}/start.js`)).text(); /** What the page downloads, for the language of the server and the one that the browser keeps. */
+    const asked = (lang, saved) => { const list = []; vm.runInNewContext(start, { document: { currentScript: { dataset: { app: 'app', en: 'en', fr: 'fr-FR' } }, documentElement: { lang }, createElement: () => ({}), head: { append: (script) => list.push(script) } }, localStorage: { getItem: () => { if (saved === 'refused') throw new Error('refused'); return saved; } } }); assert.ok(list.every((script) => script.async === false)); return list.map((script) => script.src); };
+    for (const [lang, saved, file] of [['fr', null, 'fr-FR'], ['en', null, 'en'], ['en', 'fr-FR', 'fr-FR'], ['fr', 'en', 'en'], ['fr', 'refused', 'fr-FR'], ['en', 'fr_FR', 'fr-FR'], ['fr', 'friulian', 'en']]) assert.deepEqual(asked(lang, saved), [file, 'app'], `${lang} ${saved}`);
+    const loaded = {}; for (const file of ['fr-FR', 'en']) vm.runInNewContext(await (await fetch(`${fr.base}/texts.${file}.js`)).text(), loaded); const { words, ...languages } = JSON.parse(JSON.stringify(loaded.AEGIS_TEXTS)); assert.deepEqual(languages, JSON.parse(JSON.stringify(PAGE_CATALOG)), 'one after the other, both languages'); assert.equal(words['value.acheter'], 'Buy');
     const box = {}; vm.runInNewContext(await (await fetch(`${fr.base}/texts.js`)).text(), box); assert.deepEqual(JSON.parse(JSON.stringify(box.AEGIS_TEXTS)), JSON.parse(JSON.stringify(PAGE_CATALOG)), 'les deux langues');
 
     const enHtml = await (await fetch(`${en.base}/`)).text();

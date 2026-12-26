@@ -10,6 +10,8 @@ import { addCompany, addSeries, freshDb, sessions } from './helpers/market-fixtu
 
 /** What is left in English once the words written by others, the names and the identifiers are put aside. */
 const english = (text) => text.split('\n').filter((line) => /\b(?:the|with|from|of|is|are|and|not|no|this|that|recorded|which|by|for|to|has|have|been|was|missing|provided|available|source:|dated|price|stale|demo|forecast|review|earnings|payment|announcement|dividend of|global)\b/i.test(line.replace(/«[^»]*»|\[\[[^\]]*\]\]|\*\*[^*]*\*\*(?= :)|\(source : [^)]*\)|source : [^;]*?(?=[;)]|\. |\.$)/g, '')));
+/** Figures that kept their English point. */
+const points = (text) => text.replace(/^#.*$/gm, '').match(/\d\.\d+ (?:%|[A-Z]{3}\b|billion|million)/g) ?? [];
 const report = async (db, options = {}) => (await generateWeeklyReport(db, null, { now: new Date('2026-12-23T10:00:00Z'), ...options })).markdown;
 const french = (markdown, titles) => readableReport(markdown, { language: 'fr-FR', titles });
 
@@ -26,7 +28,7 @@ test('No sentence of the frame is left in English, with much, little or nothing 
   put('earnings', { id: 'e', ticker: 'A.PA', period: '2026-H1', date_publication: '2026-10-29', revenue: 16_400_000_000, fcf: -214_050_000, ebit_margin_pct: 10.6, source: 'live:esef:EUR:DILA-x', created: at, updated: at }); put('earnings', { id: 'e2', ticker: 'B.PA', period: 'FY2025', date_publication: '2026-10-29', revenue: 950_000, fcf: 0, source: 'import:file', created: at, updated: at });
   put('dividends', { id: 'd', ticker: 'A.PA', fiscal_year: 2026, label: 'x', amount: 5.5, currency: 'EUR', ex_date: '2026-12-28', pay_date: '2026-12-30', status: 'estimated', source: 'live:yahoo-dividends', created: at, updated: at });
   for (const [id, title, language] of [['1', 'A achète B', 'Français'], ['2', 'A to buy the whole of B', 'Anglais']]) put('regulatory_publications', { id, source: AMF_SOURCE, ticker: 'A.PA', issuer_name: 'X', title, type_code: '001002', published_date: '2026-12-22', published_at_raw: '2026-12-22T07:00:00+00:00', language, retrieved_at: at, created: at, updated: at });
-  const kept = await report(db, { sourcesHealth: { mode: 'local', sourcesDown: ['macro_ecb', 'macro_oecd', 'quotes_primary'], sourcesUnverified: ['bls'], sourcesDisabled: ['quotes_fmp', 'news_fmp'] } }); const text = french(kept, frenchTitles(db, { from: '2026-12-13', to: '2026-12-23' })); assert.deepEqual(english(text), []);
+  const kept = await report(db, { sourcesHealth: { mode: 'local', sourcesDown: ['macro_ecb', 'macro_oecd', 'quotes_primary'], sourcesUnverified: ['bls'], sourcesDisabled: ['quotes_fmp', 'news_fmp'] } }); const text = french(kept, frenchTitles(db, { from: '2026-12-13', to: '2026-12-23' })); assert.deepEqual([english(text), points(text)], [[], []]);
   assert.match(text, /chiffre d’affaires 16,4 milliards EUR, marge opérationnelle 10,6 %, flux de trésorerie disponible -214,1 millions EUR, objectifs « non communiqués »/); assert.match(text, /Dernier dividende enregistré : 5,5 EUR, état : estimé, source : Yahoo Finance\. Détachement : 2026-12-28/);
   assert.match(text, /- 2026-12-28 — Détachement, dividende de A\.PA : 5,5 EUR \(état : estimé, source : Yahoo Finance\)\./); assert.match(text, /- 2026-12-22 — \*\*A\.PA\*\* : A achète B\n/); assert.match(text, /Communiqués officiels de la semaine : « A achète B », le 2026-12-22 \(source : AMF\)\./); assert.match(text, /### 3\.1 A\.PA — .+ \(Luxe\)/); assert.match(text, /Sources en difficulté : ECB, OECD, quotes_primary ; Collecte en ligne coupée/); assert.match(text, /Sources facultatives non configurées : FMP\./);
   assert.match(text, /donne P10 900,5, P50 1210,25 et P90 1500 EUR, avec une confiance de 0,51/); assert.match(text, /La recommandation enregistrée est « Surveiller »[^;]+; elle est remise en cause par : Clôture sous 900,5 EUR \(2 séances de suite\)\. Prochain examen le 2027-01-15\./); assert.match(text, /\*\*A\.PA\*\* : Clôture sous P10 \(900,5 EUR\) [^;]+; probabilité selon le modèle : 10 % ; impact : fort/); assert.match(text, /\*\*A\.PA\*\* : Zz ; probabilité selon le modèle : non précisée ; impact : non précisé/); assert.match(text, /- 2026-12-21 — général : /);
@@ -36,7 +38,7 @@ test('No sentence of the frame is left in English, with much, little or nothing 
 
 test('The demo, with its forecasts, recommendations, strategies, lessons and risks', async (t) => {
   const db = freshDb(); t.after(() => db.close()); seedDatabase(db); await seedDemoShowcase(db); const kept = await report(db, { now: new Date() }); const text = french(kept);
-  assert.deepEqual(english(text), []); assert.equal(text.split('\n').length, kept.split('\n').length, 'line for line'); assert.equal((text.match(/^## /gm) ?? []).length, 9); assert.match(text, /\| Titre \| Société \| Action enregistrée \|/);
+  assert.deepEqual([english(text), points(text)], [[], []]); assert.equal(text.split('\n').length, kept.split('\n').length, 'line for line'); assert.equal((text.match(/^## /gm) ?? []).length, 9); assert.match(text, /\| Titre \| Société \| Action enregistrée \|/);
 });
 
 test('A sentence that is not known, or a report written by somebody else, stays as it is', () => {
