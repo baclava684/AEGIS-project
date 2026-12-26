@@ -97,7 +97,7 @@ test('CLI : status, forecasts (table/json/csv/excel), track-record, company, ask
     assert.match(record.out, /Balanced accuracy: 50% = chance/);
     assert.equal(JSON.parse(run('track-record', '--format', 'json').out).live.published, 1);
 
-    const company = run('company', 'air.pa');
+    const company = run('company', 'air.pa'); assert.equal(run('company', 'Airbus').out, company.out, 'by its usual name too');
     assert.match(company.out, /AIR\.PA — Airbus/);
     assert.match(company.out, /171\.50 EUR on 2026-12-16/);
     assert.match(company.out, /P10 150\.00 · P50 170\.20 · P90 195\.00/);

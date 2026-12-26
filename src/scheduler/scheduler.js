@@ -13,6 +13,7 @@ import { newCorrelationId } from '../logger.js';
 import { resolveForecast, recalibrateWeights, computeCalibrationScorecard } from '../engine/learning.js';
 import { generateWeeklyReport } from '../engine/weeklyReport.js';
 import { attestableFrom, expectedClosingDate, findClosingQuote, marketDate, hasVerifiedClose, hasVerifiedOutcome } from '../engine/marketQuotes.js';
+import { pricesNeeded } from '../engine/research/engine.js';
 import { ingestDiscordExport, pollDiscordBot, resolveDueDiscordForecasts } from '../engine/discordSync.js';
 import { nextRunAt, describeSchedule } from './calendar.js';
 import { degradedReasons } from './jobReasons.js';
@@ -447,18 +448,19 @@ export class JobScheduler {
           SELECT ticker, date, close, source, close_verified_at, close_verification
           FROM quotes_daily WHERE ticker = ? AND date <= ? ORDER BY date DESC LIMIT 10000
         `).all(target.ticker, today);
+        const horizon = 5; const needed = pricesNeeded(horizon);
         const verifiedCount = quotes.filter((quote) => hasVerifiedClose(quote)).length;
-        if (verifiedCount < 301) {
+        if (verifiedCount < needed) {
           return { rows: 0, degraded: true, details: {
             ticker: target.ticker,
             status: 'skipped_insufficient_verified_history',
             verified_observations: verifiedCount,
-            required_observations: 301,
+            required_observations: needed,
           } };
         }
         const result = this.research.run({
           ticker: target.ticker,
-          horizon: 5,
+          horizon,
           candidateLimit: 128,
           costsBps: 10,
           actor: 'scheduler:research_discovery',
