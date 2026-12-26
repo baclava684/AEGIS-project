@@ -399,3 +399,10 @@
 - The remote branch `experiment/macos-watch` could not be removed from here (refused by the access of this session, 403). It does nothing by itself.
 - 04:33 `reliability-windows-writes` on Windows (`9eca12d`): 1,772 tests, 1,762 pass, 10 skipped, 0 fail.
 - 04:44 Queue started again with three branches, each containing the previous one: `testing-windows` (PR body 180), `reliability-windows-writes` (181), `quant-caps-together` (182).
+- 04:45 Dependencies looked at again: nothing to update but one development tool, no known vulnerability in the three package folders.
+- 04:46 At rest, with 527 stocks and the scheduler on: 0 ms of processor in 12 s, about 300 MB.
+- 04:47 to 04:56 Twenty pages at the size of a phone, on real data: nothing overflows. The French still had English words and trade jargon ("Hit rate", "Drawdown max", "Watchlist", "enregistrée en DB", "0 clé"), and one thing had three names. 82 texts written again, branch `improvement/frontend-plain-french` (`588daf2`), a test refuses these words; 36 of 36 browser checks.
+- PR 267 merged 04:53 (`cd15ae6`), 268 merged 05:03, 269 merged 05:14, 270 merged 05:24 (`89f79bc`), by the queue. Last delivery 05:29, `stable` at `89f79bc`.
+- About 04:56 to 08:41 **No work by the agent**: the session was interrupted (the machine restarted at 08:41). The queue had finished by itself.
+- 08:42 The suite started by hand on `main` (`cd15ae6`): Windows 1,759 tests, 0 fail; macOS 1 fail, in the watcher of the notes, another one than the first time. Both write a note right after the start of the watching. Measured on a real Mac with its processors busy (trial in progress at 08:50).
+- 08:50 The state of the system said "reason not recorded" for a collection of prices that one source had not answered. Branch `improvement/reliability-quotes-reason` (`a4a7f2a`).

@@ -227,6 +227,10 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `a11b857` | frontend-page-defects | 1758 | 1757 | 1 | 0 |
 | `dc8da91` | frontend-admin-pages (before its review) | 1759 | 1758 | 1 | 0 |
 | `3c9a2cc` | frontend-admin-pages | 1759 | 1758 | 1 | 0 |
+| `3f61690` | testing-windows | 1759 | 1758 | 1 | 0 |
+| `f4fc209` | reliability-windows-writes | 1772 | 1771 | 1 | 0 |
+| `f0fd72f` | quant-caps-together | 1772 | 1771 | 1 | 0 |
+| `588daf2` | frontend-plain-french | 1773 | 1772 | 1 | 0 |
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |

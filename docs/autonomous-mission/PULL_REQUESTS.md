@@ -199,3 +199,7 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [264](https://github.com/baclava684/AEGIS-project/pull/264) | The everyday pages say "notes", not "vault" | Merged 04:21 (`3a50935`) |
 | [265](https://github.com/baclava684/AEGIS-project/pull/265) | Prices under one euro, double clicks, direct access to a company, exports | Merged 04:31 (`e66fbec`) |
 | [266](https://github.com/baclava684/AEGIS-project/pull/266) | Administration pages: a key shown once stays until it is copied, and nothing is lost in one click | Merged 04:40 (`d49aefc`) |
+| [267](https://github.com/baclava684/AEGIS-project/pull/267) | The whole test suite passes on Windows and macOS, and the price charts work after a git clone on Windows | Merged 04:53 (`cd15ae6`) |
+| [268](https://github.com/baclava684/AEGIS-project/pull/268) | Windows: a note, a backup or a setting held for a moment by another program is written all the same | Merged 05:03 |
+| [269](https://github.com/baclava684/AEGIS-project/pull/269) | Strategies: the cap per position holds when both caps cannot be respected | Merged 05:14 |
+| [270](https://github.com/baclava684/AEGIS-project/pull/270) | The French pages speak French, and a thing has one name | Merged 05:24 (`89f79bc`) |
