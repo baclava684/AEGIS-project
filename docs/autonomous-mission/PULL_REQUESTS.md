@@ -189,3 +189,6 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [254](https://github.com/baclava684/AEGIS-project/pull/254) | Tests: the exact limits of the rules written these last two days | Merged 22:06 (`c9598e7`) |
 | [255](https://github.com/baclava684/AEGIS-project/pull/255) | A webhook only reaches public addresses, however they are written, behind a proxy too | Merged 02:53 (`e4dfbd4`) |
 | [256](https://github.com/baclava684/AEGIS-project/pull/256) | The financial year of a dividend is only said when its source gives it | Merged 03:03 (`e24e2ca`) |
+| [257](https://github.com/baclava684/AEGIS-project/pull/257) | Tests: the days that a split shares with a purchase, a dividend or a corrected amount | Merged 03:12 (`6b27c40`) |
+| [258](https://github.com/baclava684/AEGIS-project/pull/258) | Rights are read again once a request has arrived in full | Merged 03:22 (`f379ccc`) |
+| [259](https://github.com/baclava684/AEGIS-project/pull/259) | Notes: still followed after a folder is thrown away or a drive comes back, and links read as Obsidian does | Open, merged as soon as its checks are green |

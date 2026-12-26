@@ -239,3 +239,9 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 - Taking the expected dividend off the forecasts looks obvious: across stocks, the error is −0.53 of the dividend. Yet the loss increases, even with the dividend really paid: the central value is already right before a dividend (49.9 % of the prices end below), and it is the other stocks that ended higher.
 - Forecasts at three months issued a day apart share almost all their sessions: grouped by day, the t of 3.5 read 4.8. Blocks of a quarter are used.
 - `fitGarch` compared with `arch` on 60 real stocks: same optimum on 57; the application does not use it.
+
+### Testing a mean of returns that overlap (26 December)
+
+- Adopted: equal-weighted cosines with Student (Lazarus, Lewis, Stock and Watson, *HAR Inference: Recommendations for Practice*, JBES 36(4), 2018; found again and confirmed by a web search, abstract and introduction only). Written from its formula, no dependency.
+- Measured on noise, tests that pass at 10 %, for 120 to 500 days, returns of 2 to 10 days, forecasts that change every day, slowly or never: Newey and West with `h − 1` lags, used before, 10 to 23 %; one value counted out of `h`, 0 to 11 %; cosines, 8 to 12 %. Real effects found with forecasts that change every day (120 days, ten-day returns): 99.8 %, 17 % and 99 %.
+- Rejected: counting one value out of `h`. My first correction; it was fair only for forecasts that never change, and blind for the others.

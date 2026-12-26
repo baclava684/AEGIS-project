@@ -215,3 +215,6 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `eb47cd0` | data-dividend-year | 1714 | 1713 | 1 | 0 |
 | `0d863c8` | testing-split-days | 1719 | 1718 | 1 | 0 |
 | `65e612b` | security-rights-at-the-end | 1722 | 1721 | 1 | 0 |
+| `c2f41d1` | reliability-notes-watcher | 1727 | 1726 | 1 | 0 |
+| `7b74cdb` | reliability-true-diagnostics (first commit) | 1729 | 1727 | 1 | 1 (recorded answer, wanted change) |
+| `4168434` | reliability-true-diagnostics | 1729 | 1728 | 1 | 0 |
