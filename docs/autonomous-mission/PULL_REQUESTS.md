@@ -194,4 +194,7 @@ Dependabot: 90 (`@types/node` 26) and 91 (`promo/`) were merged by the owner.
 | [259](https://github.com/baclava684/AEGIS-project/pull/259) | Notes: still followed after a folder is thrown away or a drive comes back, and links read as Obsidian does | Merged 03:31 (`d27862f`) |
 | [260](https://github.com/baclava684/AEGIS-project/pull/260) | The diagnostics no longer accuse good prices, and a collection that did nothing has failed | Merged 03:41 (`967ebe3`) |
 | [261](https://github.com/baclava684/AEGIS-project/pull/261) | A stopped stock no longer hides the risk of the whole portfolio | Merged 03:51 (`75ab617`) |
-| [262](https://github.com/baclava684/AEGIS-project/pull/262) | The discovery study counts what it should: seven defects of an audit | Open, merged as soon as its checks are green |
+| [262](https://github.com/baclava684/AEGIS-project/pull/262) | The discovery study counts what it should: seven defects of an audit | Merged 04:01 (`205f83b`) |
+| [263](https://github.com/baclava684/AEGIS-project/pull/263) | Answers that were cut, old or mixed say everything, or say so | Merged 04:11 (`721d1b0`) |
+| [264](https://github.com/baclava684/AEGIS-project/pull/264) | The everyday pages say "notes", not "vault" | Merged 04:21 (`3a50935`) |
+| [265](https://github.com/baclava684/AEGIS-project/pull/265) | Prices under one euro, double clicks, direct access to a company, exports | Open, merged as soon as its checks are green |

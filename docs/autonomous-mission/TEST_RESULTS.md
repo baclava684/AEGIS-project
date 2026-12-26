@@ -223,5 +223,11 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `3650721` | quant-discovery-study | 1748 | 1747 | 1 | 0 |
 | `aa660f8` | reliability-note-index | 1754 | 1753 | 1 | 0 |
 | `22105d0` | frontend-plain-notes | 1754 | 1753 | 1 | 0 |
+| `37baab2` | frontend-page-defects (first commit) | 1757 | 1755 | 1 | 1 (test of the client run apart) |
+| `a11b857` | frontend-page-defects | 1758 | 1757 | 1 | 0 |
+| `dc8da91` | frontend-admin-pages (before its review) | 1759 | 1758 | 1 | 0 |
+| `3c9a2cc` | frontend-admin-pages | 1759 | 1758 | 1 | 0 |
+| `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
+| `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 
 Discovery study, final version (`scripts/benchmark-null-fpr.js`, 180 studies, 26 December 03:37): without a signal 0 of 60 and 0 of 60 validate something; with a signal 24 of 30 and 26 of 30. Version of the morning: 2, 1, 21 and 22.
