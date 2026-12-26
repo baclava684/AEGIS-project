@@ -245,3 +245,10 @@ Not checked by this audit: formulas of `alpha158.js`, `tpe.js`, `factormodel.js`
 - Adopted: equal-weighted cosines with Student (Lazarus, Lewis, Stock and Watson, *HAR Inference: Recommendations for Practice*, JBES 36(4), 2018; found again and confirmed by a web search, abstract and introduction only). Written from its formula, no dependency.
 - Measured on noise, tests that pass at 10 %, for 120 to 500 days, returns of 2 to 10 days, forecasts that change every day, slowly or never: Newey and West with `h − 1` lags, used before, 10 to 23 %; one value counted out of `h`, 0 to 11 %; cosines, 8 to 12 %. Real effects found with forecasts that change every day (120 days, ten-day returns): 99.8 %, 17 % and 99 %.
 - Rejected: counting one value out of `h`. My first correction; it was fair only for forecasts that never change, and blind for the others.
+
+## 26 December: the format of the annual reports
+
+- **Inline XBRL (ESEF)**, read from its specification and from public reports. Adopted: a reader of our own, for ten tagged names. Rejected: Arelle and the libraries for Node, which load the whole taxonomy.
+- [daniel3303/Equibles](https://github.com/daniel3303/Equibles) (AGPL-3.0): nothing copied. Its list of mistakes made by companies in their own tags (earnings per share a thousand times too large, pence for pounds) confirmed the need of a check, and its public excerpts were read from a clone kept out of this repository.
+- **Model Context Protocol**: the official client (`@modelcontextprotocol/sdk` 1.32.3) is the right tool to check a server. A test of our own had accepted the refusal of `ping`.
+

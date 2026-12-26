@@ -236,6 +236,12 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `3eb80aa` | desktop-macos | 1775 | 1774 | 1 | 0 |
 | `f2a9e39` | testing-macos-watcher | 1775 | 1774 | 1 | 0 |
 | `90a1a34` | quant-lab-can-find | 1781 | 1780 | 1 | 0 |
+| `3f0cefc` | performance-texts-apart | 1775 | 1774 | 1 | 0 |
+| `9810a35` | frontend-lab-results | 1782 | 1781 | 1 | 0 |
+| `7ae8361` | frontend-admin-words | 1782 | 1781 | 1 | 0 |
+| `6ab0664` | frontend-assistant-lab | 1782 | 1781 | 1 | 0 |
+| `0421e74` | frontend-unused-texts | 1783 | 1782 | 1 | 0 |
+| `efab520` | data-mcp-real-client | 1779 | 1778 | 1 | 0 |
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |
