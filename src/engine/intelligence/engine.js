@@ -1,4 +1,5 @@
 /** Orchestration du calcul : contexte partagé (régime, univers), modules, contrôle de risque, décision. Lecture seule. */
+import { officialReleases } from '../../ingestion/amf.js';
 import { detectRegime } from './regime.js';
 import { runModule } from './contract.js';
 import { createDefaultRegistry } from './modules.js';
@@ -75,6 +76,7 @@ export function computeIntelligence(db, { tickers = null, now = new Date(), regi
       held: held.filter((h) => h.ticker !== ticker), forecast: forecasts[0] || null,
       earnings: eligible(db.prepare(`SELECT * FROM earnings WHERE ticker = ? AND date_publication <= ? ${LATEST_PERIOD_FIRST} LIMIT 12`).all(ticker, asOf)), // enough to hold the same period of the year before
       news: eligible(db.prepare('SELECT date, title, source, sentiment, impact, regulation FROM news WHERE date >= ? AND substr(date, 1, 10) <= ? AND EXISTS (SELECT 1 FROM json_each(news.tickers_json) j WHERE j.value = ?) ORDER BY date DESC LIMIT 60').all(monthAgo, asOf, ticker)),
+      releases: officialReleases(db, ticker, { from: monthAgo, to: asOf }),
     };
     const modules = registry.list().map((m) => runModule(m, ctx));
     const facts = marketFacts(db, ticker, { now, heldTickers: view ? committedTickers(view) : [] });

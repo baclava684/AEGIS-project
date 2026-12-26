@@ -186,3 +186,18 @@ export function listRegulatoryPublications(db, { ticker = null, limit = 50, offs
     meta: { total, limit: bounded, offset: skip, source: AMF_SOURCE, licence: AMF_LICENCE, attribution: 'Source: AMF / DILA — info-financiere.gouv.fr' },
   };
 }
+
+/** What a company says of its business: inside information, accounts and quarterly figures. Counts of votes and purchases of its own shares, most of the filings, are not news. */
+const NEWS_CODES = ['001', '002', '003', '004', '005', '015'];
+
+/**
+ * Official releases of a company between two days, the latest first. A release is often filed in French and in English on the same day: one of them is kept, the French one unless
+ * `english` is asked for.
+ * @returns {{ date: string, title: string, source: string }[]}
+ */
+export function officialReleases(db, ticker, { from, to, english = false, limit = 60 }) {
+  const rows = db.prepare(`SELECT published_date, title, type_code, language FROM regulatory_publications WHERE ticker = ? AND source = ? AND published_date BETWEEN ? AND ? AND substr(type_code, 1, 3) IN (${NEWS_CODES.map(() => '?').join(', ')})
+    ORDER BY published_date DESC, id DESC LIMIT ?`).all(ticker, AMF_SOURCE, from, to, ...NEWS_CODES, limit * 2);
+  const day = (row) => `${row.published_date} ${row.type_code}`; const wanted = (row) => (english ? /^(?:angl|engl)/i : /^fran/i).test(row.language ?? ''); const found = new Set(rows.filter(wanted).map(day));
+  return rows.filter((row) => wanted(row) || !found.has(day(row))).slice(0, limit).map((row) => ({ date: row.published_date, title: row.title, source: AMF_SOURCE }));
+}

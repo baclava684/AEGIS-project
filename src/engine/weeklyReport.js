@@ -8,6 +8,7 @@ import { countDemoRows, countUnverifiedLegacyRows } from '../db/demoData.js';
 import { readable } from './readable.js';
 import { bySeverity, latestMacros } from './macroSnapshot.js';
 import { LATEST_PERIOD_FIRST } from './yearBefore.js';
+import { officialReleases } from '../ingestion/amf.js';
 
 /** Said only when the source of the dividend gives it. */
 const financialYear = (dividend, tell) => { const year = declaredFiscalYear(dividend); return year === null ? '' : tell(year); };
@@ -110,6 +111,21 @@ export function getIsoWeek(date = new Date(), timezone = 'Europe/Paris') {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+/** What the followed companies published through the regulator during the week: at most four releases each, fifteen in all. */
+function releasesOfWeek(db, companies, { weekStart, today }) {
+  const found = new Map(companies.map(({ ticker }) => [ticker, officialReleases(db, ticker, { from: weekStart, to: today, english: true, limit: 4 })]));
+  const lines = [...found].flatMap(([ticker, list]) => list.map((release) => ({ ticker, ...release }))).sort((a, b) => b.date.localeCompare(a.date) || a.ticker.localeCompare(b.ticker)).slice(0, 15)
+    .map(({ date, ticker, title }) => `- ${date} — **${ticker}**: ${title.replace(/\s+/g, ' ')}`);
+  return { of: (ticker) => found.get(ticker) ?? [], text: lines.length ? `[FACT] Official releases of the followed companies, filed with the AMF between ${weekStart} and ${today}:\n${lines.join('\n')}\n\n` : '' };
+}
+
+/** The news of one stock, its own releases first. */
+function newsOf(releases, press) {
+  const said = releases.length ? `Official releases of the week: ${releases.map(({ title, date }) => `“${title.replace(/\s+/g, ' ')}”, on ${date}`).join('; ')} (source: AMF).` : '';
+  const written = press ? `Related recent news: “${press.title}”, on ${press.date}, source ${press.source}.` : '';
+  return [said, written].filter(Boolean).join(' ') || 'No news related to this stock has been recorded over the last seven days.';
+}
+
 /** Génère la semaine courante à partir des seules données disponibles et datées. */
 export async function generateWeeklyReport(db, vault, { weekIso = null, now = new Date(), sourcesHealth = null, timezone = 'Europe/Paris' } = {}) {
   const currentIso = getIsoWeek(now, timezone);
@@ -127,6 +143,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
   const recos = db.prepare("SELECT * FROM recommendations WHERE status = 'en_cours' AND julianday(created) <= julianday(?) ORDER BY julianday(created) DESC").all(nowIso);
   const strategies = listStrategies(db);
   const news = db.prepare('SELECT * FROM news WHERE date BETWEEN ? AND ? AND julianday(created) <= julianday(?) ORDER BY date DESC LIMIT 10').all(weekStart, today, nowIso);
+  const releases = releasesOfWeek(db, companies, { weekStart, today });
   // An old figure judged severe would otherwise stay "the latest" for ever.
   const macros = latestMacros(db, nowIso).sort(bySeverity).slice(0, 5);
   const lessons = db.prepare('SELECT * FROM lessons WHERE date BETWEEN ? AND ? ORDER BY date DESC LIMIT 10').all(weekStart, today);
@@ -200,7 +217,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
     const forecastText = fc ? `Forecast ${fc.id}, issued on ${fc.issued_at.slice(0, 10)} with target date ${fc.target_date}, gives P10 ${fc.p10}, P50 ${fc.p50} and P90 ${fc.p90} ${co.currency}, with a confidence of ${fc.confidence}. This is a model estimate, not an observed result.` : 'No open forecast is available: no P10, P50 or P90 target is invented.';
     const recommendationText = rec ? `The recorded recommendation is “${displayValue(rec.action)}” with a conviction of ${rec.conviction}; its invalidation level is ${rec.invalidation_level} and its review date is ${rec.review_date}.` : 'No associated active recommendation is available; no substitute advice or invalidation level is created.';
     const divText = div ? `Latest dividend declared in the database: ${financialYear(div, (year) => `fiscal year ${year}, `)}${div.amount} ${div.currency}, status ${div.status}, source ${div.source}. Ex-dividend date: ${div.ex_date || 'not provided'}; payment date: ${div.pay_date || 'not provided'}.` : 'No dividend known as of the report date is available in the database.';
-    const newsText = relevantNews ? `Related recent news: “${relevantNews.title}”, on ${relevantNews.date}, source ${relevantNews.source}.` : 'No news related to this stock has been recorded over the last seven days.';
+    const newsText = newsOf(releases.of(co.ticker), relevantNews);
     return `### 3.${i + 1} ${co.ticker} — ${co.name} (${displayValue(co.sector)})\n\n[FACT] ${quoteText} ${earnText}\n\n[FACT] ${divText} ${newsText}\n\n[ESTIMATE] ${forecastText} ${recommendationText} Price, earnings and dividend data may come from different periods; their dates and sources must be checked separately before any interpretation.\n\n[HYPOTHESIS] A different development in earnings or in the sector situation may change the thesis associated with ${co.ticker}. ${rec ? `A review is scheduled for ${rec.review_date}; the invalidation threshold given above describes the recorded rule and is not a guarantee of protection.` : 'Without an active recommendation, no invalidation threshold is assigned automatically.'} The absence of an event from the database does not prove its absence from the market; it limits this file to the information actually collected.`;
   }).join('\n\n') || 'No in-depth file available: no company is recorded.';
 
@@ -249,7 +266,7 @@ export async function generateWeeklyReport(db, vault, { weekIso = null, now = ne
 
 ## 1. Key fact of the week
 
-[FACT] News recorded between ${weekStart} and ${today}:
+${releases.text}[FACT] News recorded between ${weekStart} and ${today}:
 ${newsLines}
 
 [FACT] Latest macro signals available in the database, with their observation period:
