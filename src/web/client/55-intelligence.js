@@ -113,7 +113,7 @@
             <div class="c-card__label">${t('discord.recentSignals')}</div>
             ${data.forecasts.slice(0, 8).map((f) => `<div style="font-size:13px;display:grid;gap:2px;">
               <span class="t-micro">${esc(dateTimeFr(f.posted_at))} · ${esc(f.author)}${f.source_slug ? ` · ${esc(f.source_slug)}` : ''}</span>
-              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${fmt(f.reference_price)}${f.target_price === null ? '' : ` · ${t('discord.target')} ${fmt(f.target_price)}`} · ${storedLabel(f.status)}</span>
+              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${price(f.reference_price)}${f.target_price === null ? '' : ` · ${t('discord.target')} ${price(f.target_price)}`} · ${storedLabel(f.status)}</span>
               <span class="t-micro" style="overflow-wrap:anywhere;">${t('discord.message', { text: `${esc([...f.raw_text].slice(0, 160).join(''))}${[...f.raw_text].length > 160 ? '…' : ''}` })}</span>
               <span class="t-micro">${f.not_counted ? t('discord.notCounted', { why: t(`discord.why.${f.not_counted}`) }) : t('discord.counted')}</span>
             </div>`).join('') || `<p style="font-size:13px;">${t('discord.noSignals')}</p>`}

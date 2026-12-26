@@ -192,6 +192,7 @@
     try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }
     syncDesktopLocale();
     applyStaticLabels();
+    refreshHealth(); refreshSessionBadge(); // the state of the service, its notice and the name of the session are written in the language too
     await navigate(window.location.pathname, false);
     notify(t('settings.languageSaved', { lang: t(normalized === 'en' ? 'common.english' : 'common.french') }), 'ok');
   }

@@ -113,9 +113,9 @@
       <h2>${t('signals.title')}</h2>
       <p class="t-micro" style="margin:0;">${t('signals.coverage', { evaluated: signals.coverage.evaluated, total: signals.coverage.companies, stale: signals.coverage.stale_or_missing })}</p>
       <div class="c-grid-tables">
-        ${signalTable(t('signals.highs'), signals.new_52w_highs, (r) => `+${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.highDetail', { close: fmt(r.close, 2), prev: fmt(r.previous_high, 2), n: r.observations }))}
-        ${signalTable(t('signals.lows'), signals.new_52w_lows, (r) => `−${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.lowDetail', { close: fmt(r.close, 2), prev: fmt(r.previous_low, 2), n: r.observations }))}
-        ${signalTable(t('signals.gaps'), signals.largest_gaps, (r) => `${fmt(r.gap_pct, 2)} %${detached(r)}`, (r) => t('signals.gapDetail', { open: fmt(r.open, 2), prev: fmt(r.previous_close, 2), date: esc(r.previous_date) }))}
+        ${signalTable(t('signals.highs'), signals.new_52w_highs, (r) => `+${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.highDetail', { close: price(r.close), prev: price(r.previous_high), n: r.observations }))}
+        ${signalTable(t('signals.lows'), signals.new_52w_lows, (r) => `−${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.lowDetail', { close: price(r.close), prev: price(r.previous_low), n: r.observations }))}
+        ${signalTable(t('signals.gaps'), signals.largest_gaps, (r) => `${fmt(r.gap_pct, 2)} %${detached(r)}`, (r) => t('signals.gapDetail', { open: price(r.open), prev: price(r.previous_close), date: esc(r.previous_date) }))}
         ${signalTable(t('signals.relVolume'), signals.relative_volume, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.relVolumeDetail', { v: fmt(r.volume, 0), avg: fmt(r.average_20, 0) }))}
         ${signalTable(t('signals.volChange'), signals.volatility_change, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.volDetail', { recent: fmt(r.recent_20_annualized_pct, 1), prior: fmt(r.prior_60_annualized_pct, 1) }))}
       </div>
@@ -213,7 +213,7 @@
           <tbody>${consensusRows.map((c) => `<tr>
             <td class="t-mono">${esc(c.ticker)}</td>
             <td>${esc(c.quote_date)}</td>
-            <td class="is-num">${fmt(c.consensus_close, 2)}</td>
+            <td class="is-num">${price(c.consensus_close)}</td>
             <td class="is-num">${fmt(c.spread_bps, 1)}</td>
             <td class="is-num">${c.valid_count}/${c.providers_count}</td>
             <td><span class="c-chip ${c.status === 'consensus' ? 'c-chip--up' : c.status === 'disputed' ? 'c-chip--down' : 'c-chip--warn'}">${t(`data.consensusStatus.${['consensus', 'single_source', 'disputed'].includes(c.status) ? c.status : 'single_source'}`)}</span></td>
@@ -232,7 +232,7 @@
             return `<tr>
               <td class="t-mono">${esc(d.ticker)}</td>
               <td class="is-num">${d.bars}<br><span class="t-micro">${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.dash')}</span></td>
-              <td class="is-num">${d.age_days !== null ? `${d.age_days} j` : t('common.dash')}</td>
+              <td class="is-num">${d.age_days !== null ? t('data.diagAge', { n: d.age_days }) : t('common.dash')}</td>
               <td>${flags.length ? flags.join(' ') : `<span class="c-chip c-chip--up">${t('data.diagOk')}</span>`}</td>
               <td class="is-num t-micro">${d.earnings_count} / ${d.dividends_count}</td>
               <td class="is-num"><span class="c-chip ${scoreChipClass(d.readiness_score)}">${d.readiness_score}/100</span></td>

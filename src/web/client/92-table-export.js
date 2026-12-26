@@ -11,11 +11,12 @@
   };
 
   function readCell(cell, cellText) {
-    if (cell.dataset && cell.dataset.value !== undefined) return cell.dataset.value;
+    // A number, not its text: Excel in French needs a comma, which is only put on numbers.
+    const raw = cell.dataset?.value; if (raw !== undefined) return raw.trim() !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
     const copy = cell.cloneNode(true);
     copy.querySelectorAll('button, input, select, textarea, svg, .c-table-tools, [data-export-skip]').forEach((el) => el.remove());
     copy.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-    copy.querySelectorAll('p, div, li').forEach((el) => el.append('\n'));
+    copy.querySelectorAll('p, div, li, .c-dash-price').forEach((el) => el.append('\n'));
     return cellText(copy.textContent);
   }
 
@@ -37,7 +38,7 @@
     const width = Math.max(header.length, ...rows.map((r) => r.length), 0);
     const keep = [];
     for (let c = 0; c < width; c += 1) {
-      if ((header[c] || '') !== '' || rows.some((r) => (r[c] || '') !== '')) keep.push(c);
+      if ((header[c] || '') !== '' || rows.some((r) => (r[c] ?? '') !== '')) keep.push(c);
     }
     header = header.length ? keep.map((c) => header[c] || '') : [];
     return { header, rows: rows.map((r) => keep.map((c) => r[c] ?? '')) };

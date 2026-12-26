@@ -20,7 +20,7 @@
       if (r.kind === 'forecast_band_exit') return t('alerts.desc.band', { side: t(`alerts.side.${p.side}`), horizon: p.horizon ? esc(p.horizon) : t('alerts.anyHorizon') });
       if (r.kind === 'regulatory_publication') return t('alerts.desc.regulatory', { days: p.window_days, types: p.type_codes ? esc(p.type_codes.join(', ')) : t('alerts.allTypes') });
       if (r.kind === 'job_health') return t('alerts.desc.jobHealth', { jobs: p.jobs ? esc(p.jobs.join(', ')) : t('alerts.allJobs'), degraded: p.include_degraded ? t('alerts.withDegraded') : '' });
-      const level = (price) => fmt(price, Number.isInteger(price) ? 0 : price < 1 ? 4 : 2);
+      const level = (value) => (Number.isInteger(value) ? fmt(value, 0) : price(value));
       if (r.kind === 'price_change_pct') return t('alerts.desc.change', { pct: fmt(p.threshold_pct, 2), dir: t(`alerts.dir.${p.direction}`) });
       if (r.kind === 'volume_ratio') return t('alerts.desc.volume', { ratio: fmt(p.min_ratio, 2), n: p.lookback });
       if (r.kind === 'insider_filing') return t('alerts.desc.insiderFiling', { days: p.window_days, codes: p.codes ? esc(p.codes.join(', ')) : t('alerts.allCodes') });
@@ -66,10 +66,10 @@
     const measured = (e) => (e.kind === 'dividend_event' ? dividendAmount(e.details)
       : e.kind === 'regulatory_publication' ? t('alerts.publications', { n: e.measured_value })
       : e.kind === 'job_health' ? `<span class="c-chip ${e.details.status === 'failed' ? 'c-chip--down' : 'c-chip--warn'}">${t(`alerts.jobStatus.${e.details.status === 'failed' ? 'failed' : 'degraded'}`)}</span>`
-      : e.kind === 'forecast_band_exit' ? `${fmt(e.measured_value, 2)}<br><span class="t-micro">${t('alerts.bandRange', { p10: fmt(e.details.forecast.p10, 2), p90: fmt(e.details.forecast.p90, 2), horizon: esc(e.details.forecast.horizon) })}</span>`
+      : e.kind === 'forecast_band_exit' ? `${price(e.measured_value)}<br><span class="t-micro">${t('alerts.bandRange', { p10: price(e.details.forecast.p10), p90: price(e.details.forecast.p90), horizon: esc(e.details.forecast.horizon) })}</span>`
       : e.kind === 'political_transaction' ? t('alerts.filings', { n: e.measured_value })
         : e.kind === 'disclosure_delay' ? t('alerts.delay', { n: e.measured_value }) : e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
-      : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : fmt(e.measured_value, 4)) + detached(e.details);
+      : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : price(e.measured_value)) + detached(e.details);
     const secLink = (url) => externalLink(url, 'Form 4 ↗', { hosts: ['www.sec.gov'] });
     const observationCell = (e) => (isInsider(e.kind)
       ? `${t('alerts.filedOn')} ${esc(dateFr(e.details.filing_dates.from) || e.details.filing_dates.from)}${e.details.filing_dates.to !== e.details.filing_dates.from ? ` → ${esc(dateFr(e.details.filing_dates.to) || e.details.filing_dates.to)}` : ''}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(dateFr(e.details.transaction_dates.from) || e.details.transaction_dates.from)}${e.details.transaction_dates.to !== e.details.transaction_dates.from ? ` → ${esc(dateFr(e.details.transaction_dates.to) || e.details.transaction_dates.to)}` : ''}</span>${e.details.amendments ? `<br><span class="c-chip c-chip--warn">${t('alerts.amended')}</span>` : ''}`
@@ -134,7 +134,7 @@
           <tbody>${events.data.map((e) => `<tr>
             <td>${esc(e.rule_name)}<br><span class="t-micro">${kindLabel(e.kind)}</span></td>
             <td>${isJob(e.kind) ? esc(e.details.job) : `<a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a>`}</td>
-            <td class="is-num">${measured(e)}${isInsider(e.kind) || isDocument(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : fmt(e.threshold, 4)}</span>`}</td>
+            <td class="is-num">${measured(e)}${isInsider(e.kind) || isDocument(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : price(e.threshold)}</span>`}</td>
             <td>${isDocument(e.kind) ? documentCells(e)[0] : observationCell(e)}</td>
             <td style="font-size:12px;">${isDocument(e.kind) ? documentCells(e)[1] : sourceCell(e)}</td>
             <td>${e.read_at ? `<span class="c-chip c-chip--fait">${t('alerts.read')}</span>` : `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-read="${esc(e.id)}" aria-label="${t('alerts.markRead')} — ${esc(e.ticker)}">${t('alerts.markRead')}</button>`}</td>

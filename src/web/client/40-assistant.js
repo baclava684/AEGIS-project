@@ -56,7 +56,7 @@
         [t('assistant.import.importedAt'), `${esc(dateTimeFr(o.imported_at) || o.imported_at)} · ${esc(o.imported_by)}`],
         [t('assistant.import.link'), o.message_url ? discordLink(o.message_url) || esc(o.message_url) : t('common.missing')],
       ];
-      const levelText = (l) => `${t(`assistant.import.level.${l.kind}`)} ${fmt(l.value, 2)} <span class="t-micro">(${t('common.quoted', { text: esc(l.text) })})</span>`;
+      const levelText = (l) => `${t(`assistant.import.level.${l.kind}`)} ${price(l.value)} <span class="t-micro">(${t('common.quoted', { text: esc(l.text) })})</span>`;
       return `<section aria-labelledby="assistant-origin-title" style="display:grid;gap:10px;border:1px solid var(--line-base);border-radius:8px;padding:12px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
           <h3 id="assistant-origin-title" style="margin:0;font-size:15px;">${t('assistant.import.originTitle')}</h3>
@@ -71,7 +71,7 @@
         ${listBlock(t('assistant.import.exit'), x.exit_conditions.map(esc))}
         ${listBlock(t('assistant.import.contradictions'), x.contradictions.map(esc), true)}
         ${listBlock(t('assistant.import.promises'), x.unverifiable_promises.map((w) => t('common.quoted', { text: esc(w) })), true)}
-        ${listBlock(t('assistant.import.priceChecks'), x.price_checks.map((c) => t('assistant.import.priceCheck', { level: levelText(c), close: fmt(c.last_close, 2), date: esc(c.last_close_date), gap: fmt(c.gap_pct, 1) })), true)}
+        ${listBlock(t('assistant.import.priceChecks'), x.price_checks.map((c) => t('assistant.import.priceCheck', { level: levelText(c), close: price(c.last_close), date: esc(c.last_close_date), gap: fmt(c.gap_pct, 1) })), true)}
         ${listBlock(t('assistant.import.missing'), x.missing.map(esc))}
         ${listBlock(t('assistant.import.related'), x.related_strategies.map((r) => `${esc(r.name)} <span class="t-micro">${esc([...r.shared_sectors, ...r.mentioned_tickers].join(', '))}</span>`))}
         ${listBlock(t('assistant.import.links'), x.links.map((l) => `<code style="overflow-wrap:anywhere;">${esc(l)}</code>`))}

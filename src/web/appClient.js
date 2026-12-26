@@ -47,6 +47,12 @@
   const fmt = (n, d = 2) => (n === null || n === undefined || Number.isNaN(Number(n))
     ? t('common.dash')
     : new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n)));
+  const priceDigits = (n) => { const size = Math.abs(Number(n)); return !(size > 0) || size >= 1 ? 2 : size >= 0.01 ? 4 : 6; };
+  const price = (n) => {
+    const value = Number(n); if (n === null || n === undefined || Number.isNaN(value)) return fmt(n);
+    let digits = 2; while (digits < (Math.abs(value) >= 1 ? 4 : 6) && Math.abs(value - Number(value.toFixed(digits))) > Math.abs(value) * 2e-6) digits += 1;
+    return fmt(value, digits);
+  };
   const perShare = (n) => fmt(n, Math.abs(Number(n) * 100 - Math.round(Number(n) * 100)) < 1e-6 ? 2 : 4);
   const storedText = (value) => (I18N[locale] || {})[`value.${value}`] ?? value ?? '';
   const storedLabel = (value) => esc(storedText(value));
@@ -151,7 +157,17 @@
     return async (...args) => { if (window.location.pathname === address) await draw(...args); };
   };
 
-  async function api(url, { background = false, ...opts } = {}) {
+  let lastAction = null; let repeated = false;
+  document.addEventListener('click', (e) => { if (e.detail) repeated = e.detail > 1; }, true);
+  document.addEventListener('keydown', (e) => { repeated = e.repeat; }, true);
+  function api(url, options = {}) {
+    const method = String(options.method || 'GET').toUpperCase(); if (method === 'GET' || method === 'HEAD') return request(url, options);
+    const key = `${method} ${url} ${options.body ?? ''}`; if (lastAction?.key === key && (lastAction.running || repeated)) return lastAction.answer;
+    const action = { key, running: true, answer: request(url, options) }; lastAction = action; const finished = () => { action.running = false; };
+    action.answer.then(finished, finished); return action.answer;
+  }
+
+  async function request(url, { background = false, ...opts } = {}) {
     const mine = navigationId;
     const method = String(opts.method || 'GET').toUpperCase();
     const headers = { ...(opts.headers || {}) };
@@ -185,6 +201,7 @@
     if (!res.ok && !unchanged) {
       const err = new Error(data.error ? storedSentence(String(data.error)) : t('common.apiError', { status: res.status }));
       err.status = res.status;
+      if (res.status === 401 && !background) refreshSessionBadge(); // the session has ended: the header still named it
       throw err;
     }
     return data;
@@ -643,6 +660,7 @@
     const fallback = host.querySelector('[data-chart-fallback]');
     if (!panel) return;
     const theme = chartTheme();
+    let digits = 2;
     const chart = LWC.createChart(panel, {
       autoSize: true,
       layout: { background: { type: 'solid', color: 'transparent' }, textColor: theme.text, fontFamily: theme.font, fontSize: 11, attributionLogo: true },
@@ -650,7 +668,7 @@
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.24 } },
       timeScale: { borderVisible: false, rightOffset: 6 },
       crosshair: { mode: LWC.CrosshairMode.Normal },
-      localization: { locale: locale === 'en' ? 'en-US' : 'fr-FR' },
+      localization: { locale: locale === 'en' ? 'en-US' : 'fr-FR', priceFormatter: (v) => fmt(v, digits) },
     });
     const candles = chart.addSeries(LWC.CandlestickSeries, { upColor: theme.up, downColor: theme.down, borderVisible: false, wickUpColor: theme.up, wickDownColor: theme.down, priceLineColor: theme.accent });
     const line = chart.addSeries(LWC.LineSeries, { color: theme.hi, lineWidth: 2, visible: false, priceLineColor: theme.accent });
@@ -666,7 +684,7 @@
     let barsByTime = new Map();
     let useLine = false;
 
-    const fmtNum = (v) => (v === null || v === undefined ? t('common.missing') : fmt(v));
+    const fmtNum = (v) => (v === null || v === undefined ? t('common.missing') : price(v));
     const setLegend = (bar) => {
       if (!legend) return;
       if (!bar) { legend.textContent = ''; return; }
@@ -698,6 +716,8 @@
       ma20.setData(sma(bars, 20));
       ma50.setData(sma(bars, 50));
       const last = bars[bars.length - 1];
+      digits = priceDigits(last.close);
+      for (const series of [candles, line, ma20, ma50, ...fcSeries]) series.applyOptions({ priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits } });
       const fcOk = fc && fc.target_date && fc.target_date > last.date && [fc.p10, fc.p50, fc.p90].every((v) => Number.isFinite(Number(v)));
       const fcDays = fcOk ? businessDaysBetween(last.date, fc.target_date) : [];
       ['p90', 'p50', 'p10'].forEach((k, i) => {
@@ -803,14 +823,14 @@
     const consider = (arr) => { for (const v of arr || []) if (typeof v === 'number' && Number.isFinite(v)) { if (v < minV) minV = v; if (v > maxV) maxV = v; } };
     if (showSma20) consider(ind.sma20);
     if (showSma50) consider(ind.sma50);
-    const padV = (maxV - minV) * 0.05 || Math.max(0.01, maxV * 0.01);
+    const padV = (maxV - minV) * 0.05 || maxV * 0.01 || 0.01;
     minV -= padV;
     maxV += padV;
     const sy = (v) => priceTop + ((maxV - v) / (maxV - minV)) * (priceBottom - priceTop);
     const slot = (W - pL - pR) / n;
     const cx = (i) => pL + slot * (i + 0.5);
     const bodyW = Math.max(2, Math.min(14, slot * 0.62));
-    const decimals = maxV >= 1000 ? 0 : maxV >= 100 ? 1 : 2;
+    const decimals = maxV >= 1000 ? 0 : maxV >= 100 ? 1 : priceDigits(maxV);
 
     let grid = '';
     for (let i = 0; i <= 4; i++) {
@@ -902,10 +922,10 @@
       if (!caption) return;
       caption.textContent = t('company.candlesCaption', {
         date: dateFr(c.date),
-        open: fmt(c.open),
-        high: fmt(c.high),
-        low: fmt(c.low),
-        close: fmt(c.close),
+        open: price(c.open),
+        high: price(c.high),
+        low: price(c.low),
+        close: price(c.close),
       });
     };
     const focus = (i) => {
@@ -1092,11 +1112,13 @@
   };
   const protectionLabel = (p) => (p ? t(`risk.protection.${p.state}`) : t('risk.protection.none'));
 
+  const againstLimit = (rule, observed, limit) => { const counted = rule === 'position_count' || rule === 'order_rate'; return `${val(observed, counted ? 0 : 1)} / ${fmt(limit, Number.isInteger(Number(limit)) ? 0 : Number.isInteger(Number(limit) * 10) ? 1 : 2)}`; };
+
   function limitBars(limits) {
     return `<ul class="c-bars">${limits.map((l) => barRow({
       label: t(`rule.${l.rule}`), value: num(l.usage_pct) ?? 0, max: 120, limit: 100,
       tone: l.breached ? 'var(--down)' : l.usage_pct >= 80 ? 'var(--warn)' : 'var(--cat-1)',
-      text: `${val(l.observed, 1)} / ${fmt(l.limit, 0)}`,
+      text: againstLimit(l.rule, l.observed, l.limit),
     })).join('')}</ul>`;
   }
 
@@ -1160,7 +1182,7 @@
     const locked = cc.portfolio_locked ? emptyState(t('cc.private'), '', `<a href="/admin" data-link class="c-btn c-btn--sm">${t('cc.loginToRead')}</a>`) : '';
     const r = regimePayload?.regime;
     const alertText = (a) => (a.code === 'stock_stopped' ? t('alert.stock_stopped', { ticker: esc(a.detail), date: dateFr(a.at) })
-      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${val(a.observed, 1)} / ${fmt(a.limit, 0)}` : jobLabel(a.detail)}` : ''}`);
+      : `${t(`alert.${a.code}`)}${a.detail ? `${t('common.colon')}${a.code === 'limit_breached' ? `${t(`rule.${a.detail}`)} ${againstLimit(a.detail, a.observed, a.limit)}` : jobLabel(a.detail)}` : ''}`);
     const alerts = cc.alerts.length ? `<ul class="c-list">${cc.alerts.map((a) => `<li class="c-list__row"><span class="c-status c-status--${a.level === 'critical' ? 'down' : a.level === 'warning' ? 'degraded' : 'info'}"><span class="c-status__dot"></span><span>${alertText(a)}</span></span><span class="t-micro">${a.at && a.code !== 'stock_stopped' ? dateTimeFr(a.at) : ''}</span></li>`).join('')}</ul>` : `<div class="c-empty"><p>${t('cc.noAlerts')}</p></div>`;
     return `
       ${strip([
@@ -1277,7 +1299,7 @@
     const f = d.facts;
     const weights = { model: 35, regime: 25, contradiction: 20, data: 20 };
     const scale = Math.max(5, ...d.scenarios.map((s) => Math.abs(num(s.net_pct) ?? 0)));
-    const facts = [['price', `${val(f.price)} ${esc(f.currency || '')}`], ['data_age_sessions', val(f.data_age_sessions, 0)], ['history_sessions', val(f.history_sessions, 0)], ['median_turnover', num(f.median_turnover) === null ? missingTag() : `${fmt(f.median_turnover / 1e6, 1)} M ${esc(f.currency || '')}`], ['annual_volatility_pct', val(f.annual_volatility_pct, 1, ' %')], ['last_move_pct', signed(f.last_move_pct, 2, ' %')]];
+    const facts = [['price', `${(num(f.price) === null ? missingTag() : price(f.price))} ${esc(f.currency || '')}`], ['data_age_sessions', val(f.data_age_sessions, 0)], ['history_sessions', val(f.history_sessions, 0)], ['median_turnover', num(f.median_turnover) === null ? missingTag() : `${fmt(f.median_turnover / 1e6, 1)} M ${esc(f.currency || '')}`], ['annual_volatility_pct', val(f.annual_volatility_pct, 1, ' %')], ['last_move_pct', signed(f.last_move_pct, 2, ' %')]];
     root.innerHTML = `<div class="l-stack">
       ${pageHeader(`<a href="/decisions" data-link>${t('decision.back')}</a> · ${t('cc.asOf', { date: dateFr(d.as_of) })}`, esc(d.ticker), `<a href="/analyses/${encodeURIComponent(d.ticker)}" data-link class="c-btn c-btn--ghost c-btn--sm">${t('decision.company')}</a>${d.state === 'simulation_candidate' ? `<a href="/simulation" data-link class="c-btn c-btn--primary c-btn--sm">${t('decision.simulate')}</a>` : ''}`)}
       ${strip([{ k: t('decisions.state'), v: stateChip(d.state), n: t(`stateHelp.${d.state}`), text: true }, { k: t('decisions.score'), v: signed(d.score) }, { k: t('decisions.uncertainty'), v: val(d.uncertainty * 100, 0, ' %') }, { k: t('decisions.confidence'), v: val(d.confidence * 100, 0, ' %') }, { k: t('decisions.coverage'), v: val(d.coverage * 100, 0, ' %') }, { k: t('decisions.contradiction'), v: val(d.contradiction * 100, 0, ' %') }])}
@@ -1287,7 +1309,7 @@
           ${panel(t('decision.evidence'), d.modules.map(moduleDetails).join(''), { flush: true, foot: t('decision.evidenceNote') })}
         </div>
         <div class="l-stack" style="gap:12px;">
-          ${panel(t('decision.scenarios'), d.scenarios.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('decision.scenarios')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col" class="is-num">${t('decision.price')}</th><th scope="col">${t('decision.net')}</th></tr></thead><tbody>${d.scenarios.map((s) => `<tr><th scope="row">${t(`decision.scenario.${s.id}`)}</th><td class="is-num">${val(s.price)}</td><td data-value="${s.net_pct ?? ''}" style="white-space:nowrap;">${divergingBar(s.net_pct, scale, { width: 80 })} <span class="t-num">${signed(s.net_pct, 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : emptyState(t('reason.no_open_forecast')), { flush: true, tag: kindTag(d.scenarios.length ? 'estimated' : 'missing'), foot: d.forecast ? t('decision.scenariosNote', { issued: dateFr(d.forecast.issued_at), target: dateFr(d.forecast.target_date), costs: val(d.costs.pct) }) + (d.forecast.split_ratio ? ` ${t('decision.splitNote')}` : '') + (d.costs.purchase_tax_pct > 0 ? ` ${t('decision.taxNote', { tax: val(d.costs.purchase_tax_pct) })}` : '') : '' })}
+          ${panel(t('decision.scenarios'), d.scenarios.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('decision.scenarios')}"><table class="c-table"><thead><tr><th scope="col">${t('risk.scenario')}</th><th scope="col" class="is-num">${t('decision.price')}</th><th scope="col">${t('decision.net')}</th></tr></thead><tbody>${d.scenarios.map((s) => `<tr><th scope="row">${t(`decision.scenario.${s.id}`)}</th><td class="is-num">${(num(s.price) === null ? missingTag() : price(s.price))}</td><td data-value="${s.net_pct ?? ''}" style="white-space:nowrap;">${divergingBar(s.net_pct, scale, { width: 80 })} <span class="t-num">${signed(s.net_pct, 1, ' %')}</span></td></tr>`).join('')}</tbody></table></div>` : emptyState(t('reason.no_open_forecast')), { flush: true, tag: kindTag(d.scenarios.length ? 'estimated' : 'missing'), foot: d.forecast ? t('decision.scenariosNote', { issued: dateFr(d.forecast.issued_at), target: dateFr(d.forecast.target_date), costs: val(d.costs.pct) }) + (d.forecast.split_ratio ? ` ${t('decision.splitNote')}` : '') + (d.costs.purchase_tax_pct > 0 ? ` ${t('decision.taxNote', { tax: val(d.costs.purchase_tax_pct) })}` : '') : '' })}
           ${panel(t('decision.uncertaintyParts'), `<ul class="c-bars">${Object.entries(d.uncertainty_parts).map(([k, v]) => barRow({ label: `${t(`decision.part.${k}`)} <span class="t-micro">${t('decision.partWeight', { w: weights[k] })}</span>`, value: num(v) ?? 0, max: 1, text: val(v * 100, 0, ' %') })).join('')}</ul>`)}
           ${panel(t('decision.riskCheck'), d.risk ? (d.risk.breaches.length ? `<ul class="c-list">${d.risk.breaches.map((b) => `<li class="c-list__row"><span>${t(`rule.${b.rule}`)}</span><span class="t-num">${val(b.observed)} / ${val(b.limit)}</span></li>`).join('')}</ul>` : `<p>${t('decision.riskOk')}</p>`) : `<p>${t('decision.riskNone')}</p>`, { link: seeLink('/risque'), flush: Boolean(d.risk?.breaches.length) })}
           ${panel(t('decision.facts'), `<dl class="c-kv">${facts.map(([k, v]) => `<dt>${t(`decision.f.${k}`)}</dt><dd>${v}</dd>`).join('')}</dl>`, { tag: f.source_ok ? sourceTag([d.modules.flatMap((m) => m.evidence).find((e) => e.id === 'median_turnover')?.source]) : kindTag('missing') })}
@@ -1365,7 +1387,7 @@
         ${panel(t('sim.curve'), equityPoints.length > 1 ? viz({ label: t('sim.curve'), height: 240, digits: 0, series: [{ name: t('sim.curve'), color: 'var(--info)', points: equityPoints, area: true }] }) : `<p>${t('sim.curveEmpty')}</p>`, { tag: kindTag('simulated') })}
         ${equityPoints.length > 1 ? panel(t('sim.drawdownCurve'), viz({ label: t('sim.drawdownCurve'), height: 240, digits: 2, unit: ' %', zero: true, series: [{ name: t('sim.drawdown'), color: 'var(--down)', points: pf.curve.map((p) => [p.date, -p.drawdown_pct]), area: true }] }), { tag: kindTag('simulated'), link: seeLink('/risque') }) : ''}
       </div>
-        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${val(p.price)}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
+        ${panel(t('sim.positions'), pf.positions.length ? `<div class="c-table-wrap" tabindex="0" role="region" aria-label="${t('sim.positions')}"><table class="c-table"><thead><tr><th scope="col">${t('decisions.ticker')}</th><th scope="col" class="is-num">${t('sim.quantity')}</th><th scope="col" class="is-num">${t('sim.costBasis')}</th><th scope="col" class="is-num">${t('sim.price')}</th><th scope="col" class="is-num">${t('sim.value')}</th><th scope="col" class="is-num">${t('sim.weight')}</th><th scope="col" class="is-num">${t('sim.pnl')}</th></tr></thead><tbody>${pf.positions.map((p) => `<tr><td><a href="/decisions/${encodeURIComponent(p.ticker)}" data-link class="t-mono" title="${esc(p.name || '')}">${esc(p.ticker)}</a></td><td class="is-num">${fmt(p.quantity, 0)}</td><td class="is-num">${val(p.cost_basis)}</td><td class="is-num" title="${esc(p.price_date || '')}">${(num(p.price) === null ? missingTag() : price(p.price))}</td><td class="is-num">${val(p.value)}</td><td class="is-num">${val(p.weight_pct, 1, ' %')}</td><td class="is-num ${signedClass(p.unrealized_pnl)}">${signed(p.unrealized_pnl)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="c-empty"><p>${t('sim.noPositions')}</p></div>`, { flush: true, link: seeLink('/portefeuille/exposition'), foot: splitNotes(pf) })}` : ''}
       ${view === 'exposure' ? `<div class="c-grid-2">
         ${sharePanel(t('sim.allocation'), [...pf.exposure.weights.map((w) => ({ label: w.ticker, pct: w.weight_pct })), { label: t('sim.cash'), pct: (pf.cash / pf.equity) * 100 }])}
         ${sharePanel(t('risk.exposure'), pf.exposure.sectors.map((x) => ({ label: x.sector ? storedText(x.sector) : t('risk.unknownSector'), pct: x.weight_pct })))}
@@ -1391,14 +1413,14 @@
     document.getElementById('sim-process').addEventListener('click', () => act(() => api('/api/v1/paper/process', { method: 'POST', body: '{}' }), (o) => `${t('sim.processed', { n: o.sessions })}${o.waiting_for?.length ? ` ${t('sim.waiting', { tickers: o.waiting_for.join(', ') })}` : ''}`));
     document.getElementById('sim-archive').addEventListener('click', () => { if (window.confirm(t('sim.archiveConfirm'))) act(() => api('/api/v1/paper/portfolio', { method: 'POST', body: JSON.stringify({ action: 'archive' }) }), () => t('sim.archive')); });
     const form = document.getElementById('sim-order');
-    const price = document.getElementById('so-price');
+    const priceField = document.getElementById('so-price');
     let key = orderKey();
-    form.addEventListener('change', () => { price.disabled = choiceValue(form, 'so-type') === 'market'; });
+    form.addEventListener('change', () => { priceField.disabled = choiceValue(form, 'so-type') === 'market'; });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const type = choiceValue(form, 'so-type');
       const body = { ticker: document.getElementById('so-ticker').value.trim().toUpperCase(), side: choiceValue(form, 'so-side'), type, quantity: Number(document.getElementById('so-qty').value), time_in_force: choiceValue(form, 'so-tif'), client_order_id: key };
-      if (type !== 'market') body[`${type}_price`] = Number(price.value);
+      if (type !== 'market') body[`${type}_price`] = Number(priceField.value);
       const result = document.getElementById('so-result');
       try {
         const { order, duplicate } = await api('/api/v1/paper/orders', { method: 'POST', body: JSON.stringify(body) });
@@ -1417,7 +1439,7 @@
       host.innerHTML = panel(`${esc(order.ticker)} · ${t(`sim.${order.side}`)} ${fmt(order.quantity, 0)}`, `<div class="c-grid-3">
         <div class="l-stack" style="gap:8px;"><h3>${t('sim.events')}</h3><ol class="c-timeline">${events.map((ev) => `<li><div>${orderChip(ev.to_status)}</div><span class="t-micro">${dateTimeFr(ev.at)}${ev.session_date ? ` · ${esc(ev.session_date)}` : ''}${ev.detail ? ` · ${orderReason(ev.detail)}` : ''}</span></li>`).join('')}</ol></div>
         <div class="l-stack" style="gap:8px;"><h3>${t('sim.checks')}</h3><dl class="c-kv">${checks.map((k) => `<dt>${t(`rule.${k.rule}`)}</dt><dd class="${k.ok ? '' : 't-down'}">${k.missing ? t('kind.missing') : num(k.observed) === null ? (k.ok ? t('models.pass') : t('models.fail')) : `${fmt(k.observed)}${num(k.limit) === null ? '' : ` / ${fmt(k.limit)}`}`}</dd>`).join('')}</dl></div>
-        <div class="l-stack" style="gap:8px;"><h3>${t('sim.fills')}</h3>${fills.length ? `<dl class="c-kv">${fills.map((x) => `<dt>${esc(x.session_date)} · ${fmt(x.quantity, 0)} × ${fmt(x.price)}</dt><dd>${t('sim.costs')} ${fmt(x.fee + (x.tax ?? 0) + x.slippage)}</dd>`).join('')}</dl>` : `<p>${t('common.dash')}</p>`}</div></div>`, { tag: kindTag('simulated') });
+        <div class="l-stack" style="gap:8px;"><h3>${t('sim.fills')}</h3>${fills.length ? `<dl class="c-kv">${fills.map((x) => `<dt>${esc(x.session_date)} · ${fmt(x.quantity, 0)} × ${price(x.price)}</dt><dd>${t('sim.costs')} ${fmt(x.fee + (x.tax ?? 0) + x.slippage)}</dd>`).join('')}</dl>` : `<p>${t('common.dash')}</p>`}</div></div>`, { tag: kindTag('simulated') });
       host.focus();
       host.scrollIntoView({ block: 'nearest' });
     } catch (err) { notify(err.message, 'error'); }
@@ -1565,8 +1587,8 @@
                 <td class="t-mono" data-label="${esc(t('dashboard.ticker'))}"><a href="/analyses/${encodeURIComponent(c.ticker)}" data-link style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(c.ticker)}</a></td>
                 <td data-label="${esc(t('dashboard.company'))}">${esc(c.name)}</td>
                 <td data-label="${esc(t('dashboard.sector'))}" style="color:var(--text-low);">${storedLabel(c.sector)}</td>
-                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${fmt(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
-                <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
+                <td class="is-num" data-label="${esc(t('dashboard.price'))}">${c.latest_close !== null ? `<span class="c-dash-price">${price(c.latest_close)} ${esc(c.currency)}</span><span class="t-micro c-dash-price__meta">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num t-accent" data-label="${esc(t('dashboard.targetP50'))}">${c.latest_p50 !== null ? `${price(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td data-label="${esc(t('dashboard.reco'))}">${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}${c.latest_review_flagged ? ` <span class="c-chip c-chip--warn">${t('common.review')}</span>` : ''}</td>
               </tr>`).join('')}
             </tbody>
@@ -1603,8 +1625,8 @@
                 <td>${esc(c.name)}<br><span class="t-micro">${esc(c.isin || t('analyses.isinMissing'))}</span></td>
                 <td style="color:var(--text-low);">${storedLabel(c.sector)}</td>
                 <td class="t-mono">${esc(c.country || t('common.dash'))}</td>
-                <td class="is-num">${c.latest_close !== null ? `${fmt(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
-                <td class="is-num t-accent">${c.latest_p50 !== null ? `${fmt(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
+                <td class="is-num">${c.latest_close !== null ? `${price(c.latest_close)} ${esc(c.currency)}<br><span class="t-micro">${esc(c.latest_date || t('common.dateUnknown'))} · ${sourceLabel(c.latest_source)} · ${c.latest_close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : t('common.missing')}</td>
+                <td class="is-num t-accent">${c.latest_p50 !== null ? `${price(c.latest_p50)} ${esc(c.currency)}` : t('common.missing')}</td>
                 <td>${c.latest_action ? `<span class="c-chip c-chip--estimation">${storedLabel(c.latest_action)}</span>` : t('common.missing')}</td>
                 <td>${c.latest_review_flagged ? `<span class="c-chip c-chip--warn">${t('common.review')}</span>` : `<span class="t-micro">${t('common.dash')}</span>`}</td>
                 <td class="is-num"><a class="c-btn c-btn--ghost c-btn--sm" href="/analyses/${encodeURIComponent(c.ticker)}" data-link>${t('analyses.open')}</a></td>
@@ -1662,7 +1684,7 @@
             <h1>${esc(c.ticker)} — ${esc(c.name)}</h1>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${fmt(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
+            <span><span class="t-num" style="font-size:1.5rem;font-weight:600;">${data.quotes[0] ? `${price(data.quotes[0].close)} ${esc(c.currency)}` : t('common.missing')}</span>${data.quotes[0] ? `<br><span class="t-micro">${esc(data.quotes[0].date)} · ${sourceLabel(data.quotes[0].source)} · ${data.quotes[0].close_verified ? t('common.closedVerified') : t('common.closedUnverified')}</span>` : ''}</span>
             ${rec ? `<span class="c-chip c-chip--estimation">${storedLabel(rec.action)} · ${fmt(rec.conviction)}</span>` : ''}
             <button type="button" class="c-btn c-btn--primary c-btn--sm" id="run-analysis-btn">${t('company.restart')}</button>
           </div>
@@ -1686,9 +1708,9 @@
               <div class="c-card__label">${t('company.forecastTitle')} ${reviewChip(fc)}</div>
               ${fc ? `
                 <div class="c-grid-3">
-                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${fmt(fc.p10)} ${esc(c.currency)}</div></div>
-                  <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${fmt(fc.p50)} ${esc(c.currency)}</div></div>
-                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${fmt(fc.p90)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p10')}</div><div class="t-num t-down">${price(fc.p10)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p50', { x: fmt(fc.expected_return_pct) })}</div><div class="t-num t-accent">${price(fc.p50)} ${esc(c.currency)}</div></div>
+                  <div><div class="t-micro">${t('company.p90')}</div><div class="t-num t-up">${price(fc.p90)} ${esc(c.currency)}</div></div>
                 </div>
                 ${shares === 1 ? '' : `<div class="t-micro" id="forecast-split">${t('company.beforeSplit', { n: fmt(shares, Number.isInteger(shares) ? 0 : 4) })}</div>`}
                 ${reviewReasons(fc).length ? `<div class="t-micro">${t('company.reviewWhy', { list: reviewReasons(fc).join(', ') })}</div>` : ''}
@@ -1910,8 +1932,8 @@
           <thead><tr><th>${t('registry.colTicker')}</th><th>${t('registry.colHorizon')}</th><th>${t('registry.colIssued')}</th><th class="is-num">P10</th><th class="is-num">P50</th><th class="is-num">P90</th><th class="is-num">${t('registry.colOutcome')}</th><th>${t('registry.colBand')}</th></tr></thead>
           <tbody>${live.recent.map((r) => `<tr><td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a></td><td>${esc(r.horizon)}</td>
             <td>${esc(dateFr(r.issued_at) || r.issued_at)}<br><span class="t-micro">→ ${esc(dateFr(r.outcome_date) || r.outcome_date || '')}</span></td>
-            <td class="is-num" data-value="${r.p10}">${fmt(r.p10, 2)}</td><td class="is-num" data-value="${r.p50}">${fmt(r.p50, 2)}</td><td class="is-num" data-value="${r.p90}">${fmt(r.p90, 2)}</td>
-            <td class="is-num" data-value="${r.outcome_price}">${fmt(r.outcome_price, 2)}</td>
+            <td class="is-num" data-value="${r.p10}">${price(r.p10)}</td><td class="is-num" data-value="${r.p50}">${price(r.p50)}</td><td class="is-num" data-value="${r.p90}">${price(r.p90)}</td>
+            <td class="is-num" data-value="${r.outcome_price}">${price(r.outcome_price)}</td>
             <td><span class="c-chip ${r.side === 'inside' ? 'c-chip--up' : 'c-chip--warn'}">${t(`registry.side.${r.side}`)}</span></td></tr>`).join('')}</tbody></table></div>
       </section>` : ''}
       <section class="c-card" aria-labelledby="registry-replay">
@@ -1951,10 +1973,10 @@
                 <td class="t-mono" style="white-space:nowrap;">${esc(String(f.issued_at).slice(0, 10))}</td>
                 <td class="t-mono"><a href="/analyses/${encodeURIComponent(f.ticker)}" data-link style="color:var(--accent);">${esc(f.ticker)}</a></td>
                 <td class="t-mono">${esc(f.horizon)}</td>
-                <td class="is-num">${fmt(f.reference_price)}</td>
-                <td class="is-num t-accent">${fmt(f.p50)}</td>
+                <td class="is-num">${price(f.reference_price)}</td>
+                <td class="is-num t-accent">${price(f.p50)}</td>
                 <td class="t-micro">${f.model ? `${esc(String(f.model.version || t('common.dash')))} · ν ${fmt(f.model.degrees_of_freedom, 1)} · ${calibrationText(f.model.calibration_scope)}` : t('common.dash')}</td>
-                <td class="is-num">${f.outcome_price !== null ? `${fmt(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : f.status === 'open' ? `<span class="t-micro">${t('forecasts.due', { date: dateFr(f.target_date) })}</span>` : t('common.missing')}</td>
+                <td class="is-num">${f.outcome_price !== null ? `${price(f.outcome_price)}<br><span class="t-micro">${f.outcome_verified ? t('forecasts.attested') : t('forecasts.unverified')}</span>` : f.status === 'open' ? `<span class="t-micro">${t('forecasts.due', { date: dateFr(f.target_date) })}</span>` : t('common.missing')}</td>
                 <td class="is-num">${f.error_pct !== null ? `${fmt(f.error_pct, 1)} %` : t('common.dash')}</td>
                 <td class="is-num">${f.outcome_verified && f.brier !== null ? fmt(f.brier, 3) : t('common.dash')}</td>
                 <td><span class="c-chip ${f.status === 'open' ? 'c-chip--estimation' : 'c-chip--fait'}">${storedLabel(f.status)}</span>${reviewChip(f)}</td>
@@ -2249,9 +2271,9 @@
       <h2>${t('signals.title')}</h2>
       <p class="t-micro" style="margin:0;">${t('signals.coverage', { evaluated: signals.coverage.evaluated, total: signals.coverage.companies, stale: signals.coverage.stale_or_missing })}</p>
       <div class="c-grid-tables">
-        ${signalTable(t('signals.highs'), signals.new_52w_highs, (r) => `+${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.highDetail', { close: fmt(r.close, 2), prev: fmt(r.previous_high, 2), n: r.observations }))}
-        ${signalTable(t('signals.lows'), signals.new_52w_lows, (r) => `−${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.lowDetail', { close: fmt(r.close, 2), prev: fmt(r.previous_low, 2), n: r.observations }))}
-        ${signalTable(t('signals.gaps'), signals.largest_gaps, (r) => `${fmt(r.gap_pct, 2)} %${detached(r)}`, (r) => t('signals.gapDetail', { open: fmt(r.open, 2), prev: fmt(r.previous_close, 2), date: esc(r.previous_date) }))}
+        ${signalTable(t('signals.highs'), signals.new_52w_highs, (r) => `+${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.highDetail', { close: price(r.close), prev: price(r.previous_high), n: r.observations }))}
+        ${signalTable(t('signals.lows'), signals.new_52w_lows, (r) => `−${fmt(r.beyond_pct, 2)} %`, (r) => t('signals.lowDetail', { close: price(r.close), prev: price(r.previous_low), n: r.observations }))}
+        ${signalTable(t('signals.gaps'), signals.largest_gaps, (r) => `${fmt(r.gap_pct, 2)} %${detached(r)}`, (r) => t('signals.gapDetail', { open: price(r.open), prev: price(r.previous_close), date: esc(r.previous_date) }))}
         ${signalTable(t('signals.relVolume'), signals.relative_volume, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.relVolumeDetail', { v: fmt(r.volume, 0), avg: fmt(r.average_20, 0) }))}
         ${signalTable(t('signals.volChange'), signals.volatility_change, (r) => `× ${fmt(r.ratio, 2)}`, (r) => t('signals.volDetail', { recent: fmt(r.recent_20_annualized_pct, 1), prior: fmt(r.prior_60_annualized_pct, 1) }))}
       </div>
@@ -2347,7 +2369,7 @@
           <tbody>${consensusRows.map((c) => `<tr>
             <td class="t-mono">${esc(c.ticker)}</td>
             <td>${esc(c.quote_date)}</td>
-            <td class="is-num">${fmt(c.consensus_close, 2)}</td>
+            <td class="is-num">${price(c.consensus_close)}</td>
             <td class="is-num">${fmt(c.spread_bps, 1)}</td>
             <td class="is-num">${c.valid_count}/${c.providers_count}</td>
             <td><span class="c-chip ${c.status === 'consensus' ? 'c-chip--up' : c.status === 'disputed' ? 'c-chip--down' : 'c-chip--warn'}">${t(`data.consensusStatus.${['consensus', 'single_source', 'disputed'].includes(c.status) ? c.status : 'single_source'}`)}</span></td>
@@ -2366,7 +2388,7 @@
             return `<tr>
               <td class="t-mono">${esc(d.ticker)}</td>
               <td class="is-num">${d.bars}<br><span class="t-micro">${d.first_date ? `${esc(d.first_date)} → ${esc(d.last_date)}` : t('common.dash')}</span></td>
-              <td class="is-num">${d.age_days !== null ? `${d.age_days} j` : t('common.dash')}</td>
+              <td class="is-num">${d.age_days !== null ? t('data.diagAge', { n: d.age_days }) : t('common.dash')}</td>
               <td>${flags.length ? flags.join(' ') : `<span class="c-chip c-chip--up">${t('data.diagOk')}</span>`}</td>
               <td class="is-num t-micro">${d.earnings_count} / ${d.dividends_count}</td>
               <td class="is-num"><span class="c-chip ${scoreChipClass(d.readiness_score)}">${d.readiness_score}/100</span></td>
@@ -2554,7 +2576,7 @@
         [t('assistant.import.importedAt'), `${esc(dateTimeFr(o.imported_at) || o.imported_at)} · ${esc(o.imported_by)}`],
         [t('assistant.import.link'), o.message_url ? discordLink(o.message_url) || esc(o.message_url) : t('common.missing')],
       ];
-      const levelText = (l) => `${t(`assistant.import.level.${l.kind}`)} ${fmt(l.value, 2)} <span class="t-micro">(${t('common.quoted', { text: esc(l.text) })})</span>`;
+      const levelText = (l) => `${t(`assistant.import.level.${l.kind}`)} ${price(l.value)} <span class="t-micro">(${t('common.quoted', { text: esc(l.text) })})</span>`;
       return `<section aria-labelledby="assistant-origin-title" style="display:grid;gap:10px;border:1px solid var(--line-base);border-radius:8px;padding:12px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
           <h3 id="assistant-origin-title" style="margin:0;font-size:15px;">${t('assistant.import.originTitle')}</h3>
@@ -2569,7 +2591,7 @@
         ${listBlock(t('assistant.import.exit'), x.exit_conditions.map(esc))}
         ${listBlock(t('assistant.import.contradictions'), x.contradictions.map(esc), true)}
         ${listBlock(t('assistant.import.promises'), x.unverifiable_promises.map((w) => t('common.quoted', { text: esc(w) })), true)}
-        ${listBlock(t('assistant.import.priceChecks'), x.price_checks.map((c) => t('assistant.import.priceCheck', { level: levelText(c), close: fmt(c.last_close, 2), date: esc(c.last_close_date), gap: fmt(c.gap_pct, 1) })), true)}
+        ${listBlock(t('assistant.import.priceChecks'), x.price_checks.map((c) => t('assistant.import.priceCheck', { level: levelText(c), close: price(c.last_close), date: esc(c.last_close_date), gap: fmt(c.gap_pct, 1) })), true)}
         ${listBlock(t('assistant.import.missing'), x.missing.map(esc))}
         ${listBlock(t('assistant.import.related'), x.related_strategies.map((r) => `${esc(r.name)} <span class="t-micro">${esc([...r.shared_sectors, ...r.mentioned_tickers].join(', '))}</span>`))}
         ${listBlock(t('assistant.import.links'), x.links.map((l) => `<code style="overflow-wrap:anywhere;">${esc(l)}</code>`))}
@@ -2683,7 +2705,7 @@
       if (r.kind === 'forecast_band_exit') return t('alerts.desc.band', { side: t(`alerts.side.${p.side}`), horizon: p.horizon ? esc(p.horizon) : t('alerts.anyHorizon') });
       if (r.kind === 'regulatory_publication') return t('alerts.desc.regulatory', { days: p.window_days, types: p.type_codes ? esc(p.type_codes.join(', ')) : t('alerts.allTypes') });
       if (r.kind === 'job_health') return t('alerts.desc.jobHealth', { jobs: p.jobs ? esc(p.jobs.join(', ')) : t('alerts.allJobs'), degraded: p.include_degraded ? t('alerts.withDegraded') : '' });
-      const level = (price) => fmt(price, Number.isInteger(price) ? 0 : price < 1 ? 4 : 2);
+      const level = (value) => (Number.isInteger(value) ? fmt(value, 0) : price(value));
       if (r.kind === 'price_change_pct') return t('alerts.desc.change', { pct: fmt(p.threshold_pct, 2), dir: t(`alerts.dir.${p.direction}`) });
       if (r.kind === 'volume_ratio') return t('alerts.desc.volume', { ratio: fmt(p.min_ratio, 2), n: p.lookback });
       if (r.kind === 'insider_filing') return t('alerts.desc.insiderFiling', { days: p.window_days, codes: p.codes ? esc(p.codes.join(', ')) : t('alerts.allCodes') });
@@ -2728,10 +2750,10 @@
     const measured = (e) => (e.kind === 'dividend_event' ? dividendAmount(e.details)
       : e.kind === 'regulatory_publication' ? t('alerts.publications', { n: e.measured_value })
       : e.kind === 'job_health' ? `<span class="c-chip ${e.details.status === 'failed' ? 'c-chip--down' : 'c-chip--warn'}">${t(`alerts.jobStatus.${e.details.status === 'failed' ? 'failed' : 'degraded'}`)}</span>`
-      : e.kind === 'forecast_band_exit' ? `${fmt(e.measured_value, 2)}<br><span class="t-micro">${t('alerts.bandRange', { p10: fmt(e.details.forecast.p10, 2), p90: fmt(e.details.forecast.p90, 2), horizon: esc(e.details.forecast.horizon) })}</span>`
+      : e.kind === 'forecast_band_exit' ? `${price(e.measured_value)}<br><span class="t-micro">${t('alerts.bandRange', { p10: price(e.details.forecast.p10), p90: price(e.details.forecast.p90), horizon: esc(e.details.forecast.horizon) })}</span>`
       : e.kind === 'political_transaction' ? t('alerts.filings', { n: e.measured_value })
         : e.kind === 'disclosure_delay' ? t('alerts.delay', { n: e.measured_value }) : e.kind === 'price_change_pct' ? `${fmt(e.measured_value, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.measured_value, 2)}`
-      : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : fmt(e.measured_value, 4)) + detached(e.details);
+      : e.kind === 'insider_filing' ? t('alerts.filings', { n: e.measured_value }) : e.kind === 'insider_cluster' ? t('alerts.owners', { n: e.measured_value }) : price(e.measured_value)) + detached(e.details);
     const secLink = (url) => externalLink(url, 'Form 4 ↗', { hosts: ['www.sec.gov'] });
     const observationCell = (e) => (isInsider(e.kind)
       ? `${t('alerts.filedOn')} ${esc(dateFr(e.details.filing_dates.from) || e.details.filing_dates.from)}${e.details.filing_dates.to !== e.details.filing_dates.from ? ` → ${esc(dateFr(e.details.filing_dates.to) || e.details.filing_dates.to)}` : ''}<br><span class="t-micro">${t('alerts.transactedOn')} ${esc(dateFr(e.details.transaction_dates.from) || e.details.transaction_dates.from)}${e.details.transaction_dates.to !== e.details.transaction_dates.from ? ` → ${esc(dateFr(e.details.transaction_dates.to) || e.details.transaction_dates.to)}` : ''}</span>${e.details.amendments ? `<br><span class="c-chip c-chip--warn">${t('alerts.amended')}</span>` : ''}`
@@ -2796,7 +2818,7 @@
           <tbody>${events.data.map((e) => `<tr>
             <td>${esc(e.rule_name)}<br><span class="t-micro">${kindLabel(e.kind)}</span></td>
             <td>${isJob(e.kind) ? esc(e.details.job) : `<a href="/analyses/${encodeURIComponent(e.ticker)}" data-link>${esc(e.ticker)}</a>`}</td>
-            <td class="is-num">${measured(e)}${isInsider(e.kind) || isDocument(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : fmt(e.threshold, 4)}</span>`}</td>
+            <td class="is-num">${measured(e)}${isInsider(e.kind) || isDocument(e.kind) ? '' : `<br><span class="t-micro">${t('alerts.threshold')} ${e.kind === 'price_change_pct' ? `${fmt(e.threshold, 2)} %` : e.kind === 'volume_ratio' ? `× ${fmt(e.threshold, 2)}` : price(e.threshold)}</span>`}</td>
             <td>${isDocument(e.kind) ? documentCells(e)[0] : observationCell(e)}</td>
             <td style="font-size:12px;">${isDocument(e.kind) ? documentCells(e)[1] : sourceCell(e)}</td>
             <td>${e.read_at ? `<span class="c-chip c-chip--fait">${t('alerts.read')}</span>` : `<button type="button" class="c-btn c-btn--ghost c-btn--sm" data-alert-read="${esc(e.id)}" aria-label="${t('alerts.markRead')} — ${esc(e.ticker)}">${t('alerts.markRead')}</button>`}</td>
@@ -2955,7 +2977,7 @@
     const yieldRows = yields.data.map((r) => {
       const c = r.calculation;
       const calc = r.yield_pct !== null
-        ? t('dividends.calcLine', { sum: fmt(c.trailing_sum, 4), cur: esc(r.listing_currency), n: c.payments_in_window.length, close: fmt(c.reference_price.close, 2), date: esc(dateFr(c.reference_price.date) || c.reference_price.date) })
+        ? t('dividends.calcLine', { sum: fmt(c.trailing_sum, 4), cur: esc(r.listing_currency), n: c.payments_in_window.length, close: price(c.reference_price.close), date: esc(dateFr(c.reference_price.date) || c.reference_price.date) })
         : `<span class="c-chip c-chip--missing">${reasonLabel(r.unavailable_reason)}</span>${r.unavailable_reason === 'divergent_sources' ? `<br><span style="font-size:12px;">${c.payments_in_window.filter((p) => p.divergent).map((p) => `${esc(p.ex_date)}${t('common.colon')}${p.sources.map((src) => `${fmt(src.amount, 4)} ${esc(src.currency)} (${sourceLabel(src.source)})`).join(' ≠ ')}`).join('<br>')}</span>` : ''}`;
       return `<tr>
         <td><a href="/analyses/${encodeURIComponent(r.ticker)}" data-link>${esc(r.ticker)}</a><br><span class="t-micro">${esc(r.name)} · ${esc(r.country)}</span></td>
@@ -3188,7 +3210,7 @@
             <div class="c-card__label">${t('discord.recentSignals')}</div>
             ${data.forecasts.slice(0, 8).map((f) => `<div style="font-size:13px;display:grid;gap:2px;">
               <span class="t-micro">${esc(dateTimeFr(f.posted_at))} · ${esc(f.author)}${f.source_slug ? ` · ${esc(f.source_slug)}` : ''}</span>
-              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${fmt(f.reference_price)}${f.target_price === null ? '' : ` · ${t('discord.target')} ${fmt(f.target_price)}`} · ${storedLabel(f.status)}</span>
+              <span>${esc(f.ticker || t('common.dash'))} ${storedLabel(f.direction)} · ${t('discord.reference')} ${price(f.reference_price)}${f.target_price === null ? '' : ` · ${t('discord.target')} ${price(f.target_price)}`} · ${storedLabel(f.status)}</span>
               <span class="t-micro" style="overflow-wrap:anywhere;">${t('discord.message', { text: `${esc([...f.raw_text].slice(0, 160).join(''))}${[...f.raw_text].length > 160 ? '…' : ''}` })}</span>
               <span class="t-micro">${f.not_counted ? t('discord.notCounted', { why: t(`discord.why.${f.not_counted}`) }) : t('discord.counted')}</span>
             </div>`).join('') || `<p style="font-size:13px;">${t('discord.noSignals')}</p>`}
@@ -5133,6 +5155,7 @@
     try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }
     syncDesktopLocale();
     applyStaticLabels();
+    refreshHealth(); refreshSessionBadge(); // the state of the service, its notice and the name of the session are written in the language too
     await navigate(window.location.pathname, false);
     notify(t('settings.languageSaved', { lang: t(normalized === 'en' ? 'common.english' : 'common.french') }), 'ok');
   }
@@ -5226,11 +5249,11 @@
   };
 
   function readCell(cell, cellText) {
-    if (cell.dataset && cell.dataset.value !== undefined) return cell.dataset.value;
+    const raw = cell.dataset?.value; if (raw !== undefined) return raw.trim() !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
     const copy = cell.cloneNode(true);
     copy.querySelectorAll('button, input, select, textarea, svg, .c-table-tools, [data-export-skip]').forEach((el) => el.remove());
     copy.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-    copy.querySelectorAll('p, div, li').forEach((el) => el.append('\n'));
+    copy.querySelectorAll('p, div, li, .c-dash-price').forEach((el) => el.append('\n'));
     return cellText(copy.textContent);
   }
 
@@ -5251,7 +5274,7 @@
     const width = Math.max(header.length, ...rows.map((r) => r.length), 0);
     const keep = [];
     for (let c = 0; c < width; c += 1) {
-      if ((header[c] || '') !== '' || rows.some((r) => (r[c] || '') !== '')) keep.push(c);
+      if ((header[c] || '') !== '' || rows.some((r) => (r[c] ?? '') !== '')) keep.push(c);
     }
     header = header.length ? keep.map((c) => header[c] || '') : [];
     return { header, rows: rows.map((r) => keep.map((c) => r[c] ?? '')) };
@@ -5553,6 +5576,13 @@
   });
 
   const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let known = null;
+  async function knownCompanies() {
+    if (known && Date.now() - known.at < 300_000) return known.list;
+    const list = []; for (let more = true; more && list.length < 5_000;) { const { companies, pagination } = await api(`/api/v1/companies?order=followed&limit=500&offset=${list.length}`, { background: true }); list.push(...companies); more = pagination.has_more && companies.length > 0; }
+    known = { at: Date.now(), list: list.map(({ ticker, name }) => ({ ticker, name, search: [plain(ticker), plain(name)] })) }; return known.list;
+  }
+  const rankOf = ({ search: [ticker, name] }, q) => (ticker === q || ticker.split('.')[0] === q ? 0 : name.startsWith(q) ? 1 : ticker.startsWith(q) ? 2 : name.includes(q) ? 3 : 4);
   function openFinder() {
     if (document.querySelector('.c-finder')) return;
     const pages = navGroups.flatMap((g) => [...g.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), label: a.textContent, group: navToggle(g).textContent })));
@@ -5562,12 +5592,13 @@
     dialog.innerHTML = `<input type="text" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="${t('nav.find')}" placeholder="${t('nav.findHint')}" autocomplete="off" spellcheck="false"><ul id="finder-list" role="listbox"></ul>`;
     document.body.appendChild(dialog);
     const input = dialog.querySelector('input'); const list = dialog.querySelector('ul');
-    let hits = []; let at = 0;
+    let hits = []; let at = 0; let companies = known?.list ?? [];
+    const ready = knownCompanies().then((list) => { companies = list; if (dialog.open) draw(); }).catch(() => { /* the pages are still found */ });
     const draw = () => {
       const q = plain(input.value).trim();
-      hits = pages.filter((p) => !q || plain(`${p.group} ${p.label}`).includes(q)).sort((a, b) => Number(plain(b.label).startsWith(q)) - Number(plain(a.label).startsWith(q)));
-      const ticker = /^[a-z0-9.^-]{1,12}$/i.test(input.value.trim()) && input.value.trim().toUpperCase();
-      if (ticker && q.length > 1) hits.push({ href: `/analyses/${encodeURIComponent(ticker)}`, label: ticker, group: t('nav.findTicker') });
+      const found = pages.filter((p) => !q || plain(`${p.group} ${p.label}`).includes(q)); const begins = (p) => plain(p.label).startsWith(q);
+      const stocks = q.length < 2 ? [] : companies.map((c) => ({ ...c, rank: rankOf(c, q) })).filter((c) => c.rank < 4).sort((a, b) => a.rank - b.rank).slice(0, 8).map((c) => ({ href: `/analyses/${encodeURIComponent(c.ticker)}`, label: `${c.ticker} — ${c.name}`, group: t('nav.findTicker') }));
+      hits = [...found.filter(begins), ...stocks, ...found.filter((p) => !begins(p))];
       at = 0; mark();
     };
     const mark = () => {
@@ -5579,7 +5610,7 @@
     input.addEventListener('input', draw);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length); mark(); }
-      if (e.key === 'Enter') { e.preventDefault(); go(hits[at]?.href); }
+      if (e.key === 'Enter') { e.preventDefault(); ready.then(() => go(hits[at]?.href)); }
     });
     dialog.addEventListener('click', (e) => { const li = e.target.closest('[data-href]'); if (li) go(li.dataset.href); else if (e.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => dialog.remove());

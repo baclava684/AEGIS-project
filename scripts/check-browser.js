@@ -30,6 +30,7 @@ const named = (c) => `${c.UI_LOCALE.slice(0, 2)} ${c.UI_THEME} ${c.UI_WIDTH}`;
 const CHECKS = [
   ...COMBINATIONS.map((c) => ({ name: `pages ${named(c)}`, file: 'aegis-pages.cjs', env: ({ base }) => ({ ...c, AEGIS_UI_PART: 'pages', AEGIS_UI_BASE_URL: base, AEGIS_UI_OWNER_KEY: owner }) })),
   ...COMBINATIONS.map((c) => ({ name: `journeys ${named(c)}`, file: 'main-journeys.cjs', env: ({ base }) => ({ ...c, UI_BASE_URL: base, UI_OWNER_KEY: owner }) })),
+  { name: 'everyday actions', file: 'everyday.cjs', env: ({ base }) => ({ EVERYDAY_UI_BASE_URL: base, EVERYDAY_UI_KEY: owner }) },
   { name: 'leaving a page', file: 'leaving.cjs', env: ({ base }) => ({ LEAVING_UI_BASE_URL: base, LEAVING_UI_KEY: owner }) },
   { name: 'answer fields', file: 'answer-fields.cjs', env: ({ base }) => ({ FIELDS_BASE_URL: base, FIELDS_OWNER_KEY: owner }) },
   { name: 'strategies', file: 'strategies-nav.cjs', env: ({ base }) => ({ NAV_UI_BASE_URL: base }) },
