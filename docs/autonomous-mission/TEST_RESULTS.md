@@ -242,6 +242,9 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `6ab0664` | frontend-assistant-lab | 1782 | 1781 | 1 | 0 |
 | `0421e74` | frontend-unused-texts | 1783 | 1782 | 1 | 0 |
 | `efab520` | data-mcp-real-client | 1779 | 1778 | 1 | 0 |
+| `f83a7fa` | data-french-accounts | 1799 | 1798 | 1 | 0 |
+| `6b23037` | frontend-company-accounts | 1801 | 1800 | 1 | 0 |
+| `a60dc57` | documentation-status-today | 1801 | 1800 | 1 | 0 |
 | `5a3bb79` | testing-windows, **Windows**, stopped at 40 min | 1166 seen | | | 48 |
 | `6dbc874` | testing-windows, **Windows**, 5 min 37 s | 1759 | 1744 | 8 | 7 |
 | `ea276e2` | testing-windows, **Windows**, 5 min 35 s | 1759 | 1750 | 9 | 0 |

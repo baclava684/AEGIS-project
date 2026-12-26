@@ -424,3 +424,7 @@
 - 10:03 Read on GitHub with the corrected version (run 51932071651): 25 companies of 27, two years each; the figures of 2024 known by heart are right. The first attempt had stopped at the second company because one file is too large: now said, and not asked for again.
 - 09:53 to 10:07 The page of a company: a table of its published accounts, and the price / earnings ratio, never shown before (`frontend-company-accounts`, test 317). A sector was in English inside French sentences.
 - 10:09 On a copy of the real installation: the information behind a decision goes from 55 to 80 % for the stocks whose accounts are read. Written at 10:08.
+- 10:11 PR 278 merged (`7cb305b`). 10:21 PR 279 merged (`23ff92a`). PR 280 open.
+- 10:10 to 10:28 **The pages in Firefox and in the engine of Safari**, for the first time, with the 37 browser checks (`improvement/testing-other-browsers`). The application needed no change; four checks did. WebKit: 37 of 37 (run 51933649305). Firefox: all but the reuse of files at a second visit, whose reason is not known. A check of the notes failed once on Windows, by counting readings too closely: corrected.
+- 10:09 `docs/STATUS.md` had three sentences that were no longer true; the roadmap now starts with the measure of what the accounts bring (`improvement/documentation-status-today`).
+- 10:13 Of the 525 companies of Paris with an identifier, 281 filed a report with tagged figures in fifteen months. Written at 10:29.
