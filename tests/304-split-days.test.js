@@ -43,3 +43,10 @@ test('Shares sold before the ex-dividend day, or bought on that day, receive not
   const columns = x.db.prepare('PRAGMA table_info(paper_fills)').all().map((c) => c.name); const fill = x.db.prepare('SELECT * FROM paper_fills').get();
   x.db.prepare('PRAGMA foreign_keys = OFF').run(); x.db.prepare(`INSERT INTO paper_fills (${columns.join()}) VALUES (${columns.map(() => '?').join()})`).run(...columns.map((c) => ({ ...fill, id: 'sold', order_id: 'sold', side: 'sell', session_date: '2026-06-10' })[c])); assert.deepEqual(x.due(), []);
 });
+
+test('One share is paid too, and a dividend already credited says nothing of the next one', (t) => {
+  const x = holding(t); x.pay('2026-06-10', '2026-06-10T19:00:00Z'); const add = x.db.prepare("INSERT INTO dividends (id, ticker, fiscal_year, label, amount, currency, ex_date, status, source, created, updated) VALUES (?, 'A.PA', 2026, ?, ?, 'EUR', '2026-06-11', 'unknown', ?, 'x', 'x')");
+  addBar(x.db, 'A.PA', '2026-06-10', { close: 100 }); processPortfolio(x.db, { now: new Date('2026-06-10T19:30:00Z') }); assert.equal(x.db.prepare('SELECT COUNT(*) AS n FROM paper_dividends').get().n, 1); assert.deepEqual(x.due(), []);
+  add.run('n1', 'x', 1, 'live:yahoo-dividends'); add.run('n2', 'y', 2, 'eodhd:dividends'); const [held] = dueDividends(x.db, x.db.prepare('SELECT * FROM paper_portfolios').get(), '2026-06-30'); assert.deepEqual([held.ex_date, held.reason, held.payments], ['2026-06-11', 'sources_disagree', []]);
+  x.db.prepare("DELETE FROM dividends WHERE id = 'n2'").run(); x.db.prepare('UPDATE paper_fills SET quantity = 1').run(); assert.deepEqual(x.due(), [[1, 1]]);
+});
