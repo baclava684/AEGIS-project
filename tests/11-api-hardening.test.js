@@ -70,7 +70,7 @@ test('API : en-têtes de sécurité, CSP à nonce, routes SPA connues et 404 ré
     const html = await page.text();
     assert.ok(html.includes(`<script nonce="${nonce}" src="/app.js" defer>`), 'le script doit porter le nonce de la réponse');
     assert.match(csp, /script-src 'self' 'nonce-/);
-    assert.equal((html.match(/<script/g) || []).length, 2, 'un seul script exécutable (configuration JSON + app.js)');
+    assert.equal((html.match(/<script/g) || []).length, 3, 'configuration JSON, texts.js et app.js : aucun autre script');
     assert.ok(html.includes('id="app-config"'));
 
     const appJs = await call(h.base, '/app.js');
