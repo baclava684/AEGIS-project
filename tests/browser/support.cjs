@@ -40,8 +40,13 @@ async function audit(page, { families = null } = {}) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 1) issues.push(`overflow ${overflow}px`);
   // On a phone, a table that does not fit becomes one card per row (92-table-export.js). Only the grids keep a sideways scroll: they are read in both directions.
-  const cut = await page.evaluate(() => (window.innerWidth > 640 ? [] : [...document.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table')].map((table) => table.parentElement).filter((wrap) => wrap.scrollWidth > wrap.clientWidth + 1)
-    .map((wrap) => wrap.getAttribute('aria-label') || 'table')));
+  // Closed sections are opened for the time of the measure: their tables are one touch away, and a browser does not measure what it does not show.
+  const cut = await page.evaluate(() => {
+    if (window.innerWidth > 640) return [];
+    const closed = [...document.querySelectorAll('details:not([open])')]; for (const section of closed) section.open = true;
+    const names = [...document.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table')].map((table) => table.parentElement).filter((wrap) => wrap.scrollWidth > wrap.clientWidth + 1).map((wrap) => `${wrap.getAttribute('aria-label') || 'table'} (${wrap.scrollWidth} in ${wrap.clientWidth})`);
+    for (const section of closed) section.open = false; return names;
+  });
   if (cut.length) issues.push(`tables cut on a phone: ${cut.join(', ')}`);
   const long = await page.evaluate(() => (innerWidth > 640 ? [] : [...document.querySelectorAll('table.c-table')].filter((table) => table.getBoundingClientRect().height > 2 * innerHeight
     && [...table.tBodies].flatMap((body) => [...body.rows]).filter((row) => row.checkVisibility()).length > 12).map((table) => table.closest('section, .c-card')?.querySelector('h1, h2, h3')?.textContent.trim() || 'table')));

@@ -3,7 +3,7 @@
 //   UI_BASE_URL, UI_OWNER_KEY, UI_LOCALE (en, fr-FR), UI_THEME (dark, light), UI_WIDTH, BROWSER_OUTPUT_DIR (optional)
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { launch, settled, texts, audit } = require('./support.cjs');
+const { BROWSER, launch, settled, texts, audit } = require('./support.cjs');
 
 const base = process.env.UI_BASE_URL; const ownerKey = process.env.UI_OWNER_KEY;
 if (!base || !ownerKey) throw new Error('UI_BASE_URL and UI_OWNER_KEY required (isolated instance).');
@@ -78,7 +78,7 @@ const lang = locale === 'en' ? 'en' : 'fr'; const narrow = width < 900;
     const weigh = async () => { await second.goto(`${base}/methode`); await settled(second); return second.evaluate(() => ['navigation', 'resource'].flatMap((kind) => performance.getEntriesByType(kind)).filter((e) => e.entryType === 'navigation' || /\/(?:app|texts)\.js$/.test(e.name)).map((e) => [e.transferSize, e.decodedBodySize])); };
     const read = () => second.evaluate(() => [document.querySelector('#app-main h1').textContent, document.getElementById('app-config').textContent.length, document.styleSheets.length]);
     const visit1 = await weigh(); const page1 = await read(); const visit2 = await weigh(); assert.deepEqual(await read(), page1, 'the page kept is complete'); await visitor.close();
-    for (const i of [0, 1, 2]) { assert.ok(visit1[i][0] < visit1[i][1] / 3, `compressed: ${visit1[i]}`); assert.ok(visit2[i][0] < 2000, `reused: ${visit2[i]}`); }
+    for (const i of [0, 1, 2]) { assert.ok(visit1[i][0] < visit1[i][1] / 3, `compressed: ${visit1[i]}`); if (i || BROWSER === 'chromium') assert.ok(visit2[i][0] < 2000, `reused: ${visit2[i]}`); } // driven by Playwright, Firefox and WebKit take the 12 KB of the page again, not its texts nor its program
     assert.deepEqual(refused, [], 'nothing refused by the security policy'); step('second visit without a new download');
 
     assert.deepEqual(errors, [], 'no JavaScript error'); console.log(JSON.stringify({ ok: true, locale, theme, width, journeys: done.length }));
