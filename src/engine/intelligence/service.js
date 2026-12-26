@@ -19,6 +19,9 @@ function runWorker(dbPath, task, args, timeoutMs) {
   });
 }
 
+/** The latest first. A decision found again after another one of the same day counts from that moment: a portfolio opened then archived left its restriction on the page. */
+const LATEST_FIRST = (row) => `${row}.as_of DESC, COALESCE(${row}.confirmed_at, ${row}.created) DESC, ${row}.rowid DESC`;
+
 export function persistIntelligence(db, result, { now = new Date() } = {}) {
   const at = now.toISOString();
   const { index, basket, ...regime } = result.regime;
@@ -29,10 +32,13 @@ export function persistIntelligence(db, result, { now = new Date() } = {}) {
       .run(regime.as_of, regime.engine_version, regime.regime, regime.volatility_state, regime.liquidity_state, regime.uncertainty,
         JSON.stringify({ metrics: regime.metrics, votes: regime.votes, basket, index: index.slice(-504).map((p) => [p.date, Number(p.level.toFixed(3))]) }), at);
     let inserted = 0;
+    const foundAgain = db.prepare(`UPDATE decision_records SET confirmed_at = ? WHERE ticker = ? AND as_of = ? AND input_hash = ?
+      AND rowid <> (SELECT x.rowid FROM decision_records x WHERE x.ticker = decision_records.ticker AND x.as_of = decision_records.as_of ORDER BY ${LATEST_FIRST('x')} LIMIT 1)`);
     for (const d of result.decisions) {
-      inserted += Number(db.prepare(`INSERT INTO decision_records (id, ticker, as_of, engine_version, state, score, confidence, uncertainty, net_edge_pct, input_hash, record_json, created)
+      const added = Number(db.prepare(`INSERT INTO decision_records (id, ticker, as_of, engine_version, state, score, confidence, uncertainty, net_edge_pct, input_hash, record_json, created)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ticker, as_of, input_hash) DO NOTHING`)
         .run(`dec_${crypto.randomBytes(9).toString('hex')}`, d.ticker, d.as_of, d.engine_version, d.state, d.score, d.confidence, d.uncertainty, d.net_edge_pct, d.input_hash, JSON.stringify(d), at).changes);
+      if (added) inserted += added; else foundAgain.run(at, d.ticker, d.as_of, d.input_hash);
     }
     return { as_of: result.as_of, regime: regime.regime, decisions: result.decisions.length, new_records: inserted };
   });
@@ -82,7 +88,7 @@ export function regimeHistory(db, limit = 250) {
  */
 export const LATEST_DECISIONS = `(SELECT ticker FROM companies WHERE watchlist = 1
     UNION SELECT p.ticker FROM paper_positions p JOIN paper_portfolios f ON f.id = p.portfolio_id WHERE f.archived_at IS NULL) t CROSS JOIN decision_records d
-    ON d.rowid = (SELECT x.rowid FROM decision_records x WHERE x.ticker = t.ticker ORDER BY x.as_of DESC, x.created DESC, x.rowid DESC LIMIT 1)`;
+    ON d.rowid = (SELECT x.rowid FROM decision_records x WHERE x.ticker = t.ticker ORDER BY ${LATEST_FIRST('x')} LIMIT 1)`;
 
 /** Dernière décision de chaque titre, sans le détail des modules. */
 export function latestDecisions(db, { state = null } = {}) {
@@ -95,7 +101,7 @@ export function latestDecisions(db, { state = null } = {}) {
 }
 
 export function decisionDetail(db, ticker, { history = 60 } = {}) {
-  const rows = db.prepare('SELECT * FROM decision_records WHERE ticker = ? ORDER BY as_of DESC, created DESC, rowid DESC LIMIT ?').all(ticker, history);
+  const rows = db.prepare(`SELECT d.* FROM decision_records d WHERE d.ticker = ? ORDER BY ${LATEST_FIRST('d')} LIMIT ?`).all(ticker, history);
   if (!rows.length) return null;
   return { id: rows[0].id, created: rows[0].created, name: db.prepare('SELECT name FROM companies WHERE ticker = ?').get(ticker)?.name ?? null, ...parse(rows[0].record_json, {}), history: rows.map((r) => ({ id: r.id, as_of: r.as_of, state: r.state, score: r.score, uncertainty: r.uncertainty, engine_version: r.engine_version, created: r.created })) };
 }
