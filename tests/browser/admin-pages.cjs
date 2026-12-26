@@ -1,7 +1,7 @@
 // What an owner does on the administration pages: `ADMIN_UI_BASE_URL=http://127.0.0.1:3097 ADMIN_UI_KEY=… node tests/browser/admin-pages.cjs` (isolated demo instance).
 // A key shown only once was erased by the next action; a request was rejected and a model retired in one click; the journal stopped at twenty articles; two tabs undid each other's settings.
 const assert = require('node:assert/strict');
-const { launch, settled } = require('./support.cjs');
+const { BROWSER, launch, settled } = require('./support.cjs');
 
 const base = process.env.ADMIN_UI_BASE_URL; const key = process.env.ADMIN_UI_KEY; if (!base || !key) throw new Error('ADMIN_UI_BASE_URL and ADMIN_UI_KEY required (isolated instance).');
 
@@ -26,7 +26,7 @@ const base = process.env.ADMIN_UI_BASE_URL; const key = process.env.ADMIN_UI_KEY
 
     // A key made from the form at the bottom of the page is brought into view.
     await page.getByLabel('New key').fill('Seen at once'); await page.locator('#adm-key-form button[type="submit"]').click(); await card.locator('code').waitFor(); const box = await card.locator('code').boundingBox(); assert.ok(box.y >= 0 && box.y + box.height <= 900, `key at ${Math.round(box.y)} px`);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }).catch(() => {}); await page.locator('[data-key-copy]').first().click(); await page.locator('#app-toast').filter({ hasText: /copied|Ctrl\+C/ }).waitFor(); // A second one does not replace the first; each is hidden by itself.
+    if (BROWSER === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }); // the others have no such permission await page.locator('[data-key-copy]').first().click(); await page.locator('#app-toast').filter({ hasText: /copied|Ctrl\+C/ }).waitFor(); // A second one does not replace the first; each is hidden by itself.
     await page.getByLabel('New key').fill('Second one'); await page.locator('#adm-key-form button[type="submit"]').click(); await page.waitForFunction(() => document.querySelectorAll('#adm-issued-key code').length === 2); const two = await card.locator('code').allInnerTexts(); assert.equal(new Set(two).size, 2);
     await page.locator('[data-key-done]').first().click(); assert.deepEqual(await card.locator('code').allInnerTexts(), [two[1]]); await page.locator('[data-key-done]').click(); assert.equal(await card.innerText(), '');
 

@@ -87,6 +87,6 @@ There is no complete point-in-time history: the database knows when a row was st
 - One server, one scheduler and one writer. Leases and write fences protect the database, not effects outside it.
 - The database is not encrypted on the disk.
 - Nothing is deleted automatically, except old backups. `npm run db:retention-report` only measures.
-- No outside audit was made: neither security, nor legal, nor accessibility with a real screen reader. The browser checks use Chromium only.
+- No outside audit was made: neither security, nor legal, nor accessibility with a real screen reader. The browser checks run in Chromium for every change, and every week in Firefox and in WebKit, the engine of Safari.
 
 Closed: TD-015 (the repository has an MIT licence), TD-A1 (every link to another site goes through `externalLink()`), TD-A4 (the features of a small universe are ranked by their measure, [ADR-052](adr/052-small-universe-features.md)).

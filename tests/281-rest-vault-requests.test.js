@@ -141,9 +141,9 @@ test('A note renamed while the vault is being read is not created a second time'
 });
 
 test('A file listed but never readable stops nothing', async (t) => {
-  const v = await start(t, 5); fs.mkdirSync(path.join(v.remote, '09_Actualites'), { recursive: true }); fs.writeFileSync(path.join(v.remote, '09_Actualites/broken.md'), 'x'); const { storage } = v.vault; const read = storage.read.bind(storage); let asked = 0;
+  const v = await start(t, 30); fs.mkdirSync(path.join(v.remote, '09_Actualites'), { recursive: true }); fs.writeFileSync(path.join(v.remote, '09_Actualites/broken.md'), 'x'); const { storage } = v.vault; const read = storage.read.bind(storage); let asked = 0;
   storage.read = async (rel) => { if (rel.endsWith('broken.md')) { asked += 1; return null; } return read(rel); };
-  const { errors, written } = await v.sync(); assert.deepEqual(errors, []); assert.ok(written >= 5); assert.ok(asked <= 4, `${asked} times`);
+  const { errors, written } = await v.sync(); assert.deepEqual(errors, []); assert.ok(written >= 30); assert.ok(asked <= 10, `${asked} times`); // four, or five on a slow computer: never once per note
 });
 
 test('A file absent, empty or cut at the moment it is read may be the note: no second one is created', async (t) => {

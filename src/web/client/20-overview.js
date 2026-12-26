@@ -237,7 +237,7 @@
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(([e], observer) => {
         if (!e.target.isConnected) observer.disconnect();
-        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) paintCandles();
+        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) requestAnimationFrame(paintCandles);
       }).observe(document.getElementById('candle-chart'));
     }
     const bindCandleToggle = (id, key) => {

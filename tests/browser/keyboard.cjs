@@ -19,10 +19,12 @@ const PAGES = ['/', '/movers', '/analyses', '/decisions', '/recommandations', '/
       const free = [box.top + 2, box.top + box.height / 2, box.bottom - 2].some((y) => { const at = y >= 0 && y < innerHeight ? document.elementFromPoint(x, y) : null; return at && (e.contains(at) || at.contains(e)); });
       return { name: `${e.tagName.toLowerCase()} "${(e.getAttribute('aria-label') || e.textContent || e.name || '').trim().slice(0, 40)}"`, free, box: [box.left, box.top, box.right, box.bottom].map(Math.round) };
     });
+    /** WebKit moves the page to what holds the keyboard at its next drawing, a moment after the key. */
+    const seen = async () => { let at = await mark(); for (let i = 0; at && !at.free && i < 10; i += 1) { await page.waitForTimeout(50); at = await mark(); } return at; };
     let stops = 0;
     for (const route of PAGES) {
       await page.goto(base + route); await settled(page);
-      for (let i = 0; i < 90; i += 1) { await page.keyboard.press('Tab'); const at = await mark(); if (!at) break; stops += 1; assert.ok(at.free, `${route}: ${at.name} is reached and not seen ${JSON.stringify(at.box)}`); }
+      for (let i = 0; i < 90; i += 1) { await page.keyboard.press('Tab'); const at = await seen(); if (!at) break; stops += 1; assert.ok(at.free, `${route}: ${at.name} is reached and not seen ${JSON.stringify(at.box)}`); }
     }
     console.log(`ok - ${stops} stops on ${PAGES.length} pages, all of them seen (${width}px)`);
 

@@ -1073,7 +1073,7 @@
     nodes.forEach(drawViz);
     if (typeof ResizeObserver !== 'function' || !nodes.length) return;
     const widths = new Map(nodes.map((n) => [n, n.clientWidth]));
-    vizObserver = new ResizeObserver((entries) => entries.forEach(({ target }) => { if (Math.abs(target.clientWidth - widths.get(target)) > 1) { widths.set(target, target.clientWidth); drawViz(target); } }));
+    vizObserver = new ResizeObserver((entries) => requestAnimationFrame(() => entries.forEach(({ target }) => { if (target.isConnected && Math.abs(target.clientWidth - widths.get(target)) > 1) { widths.set(target, target.clientWidth); drawViz(target); } }))); // drawn at the next image: drawing now would change the size that is being told
     nodes.forEach((n) => vizObserver.observe(n));
   }
 
@@ -1811,7 +1811,7 @@
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(([e], observer) => {
         if (!e.target.isConnected) observer.disconnect();
-        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) paintCandles();
+        else if (Math.abs(e.contentRect.width - candleOpts.width) > 24) requestAnimationFrame(paintCandles);
       }).observe(document.getElementById('candle-chart'));
     }
     const bindCandleToggle = (id, key) => {

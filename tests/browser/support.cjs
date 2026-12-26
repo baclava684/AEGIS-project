@@ -3,11 +3,20 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
+const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright-core'); const { chromium } = playwright;
+/** BROWSER_NAME: `firefox`, or `webkit`, the engine of Safari, on a Mac and on every iPhone. Chromium otherwise. */
+const BROWSER = process.env.BROWSER_NAME || 'chromium';
 
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 /** BROWSER_EXECUTABLE: a Chromium already on this machine, instead of the one installed by Playwright. */
-const launch = () => chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined });
+const launch = async () => { const browser = await playwright[BROWSER].launch({ executablePath: process.env.BROWSER_EXECUTABLE || undefined }); return BROWSER === 'webkit' ? withoutNotice(browser) : browser; };
+/** WebKit reports as an error that a change of size is handled at its next drawing, which is what a chart that follows its box asks for. It is not one (Resize Observer, "deliver resize loop error"). */
+function withoutNotice(browser) {
+  const quiet = (page) => { const on = page.on.bind(page); page.on = (name, then) => on(name, name === 'pageerror' ? (err) => { if (!/^ResizeObserver loop/.test(err.message)) then(err); } : then); return page; };
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => { const context = await newContext(options); context.setDefaultTimeout(90_000); /* one page of administration takes two minutes in it on the machines of GitHub */ const newPage = context.newPage.bind(context); context.newPage = async () => quiet(await newPage()); return context; };
+  return browser;
+}
 /** Fields of the API that a text names on purpose. */
 const API_FIELDS = new Set(['data.excluded']);
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -38,8 +47,13 @@ async function audit(page, { families = null } = {}) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 1) issues.push(`overflow ${overflow}px`);
   // On a phone, a table that does not fit becomes one card per row (92-table-export.js). Only the grids keep a sideways scroll: they are read in both directions.
-  const cut = await page.evaluate(() => (window.innerWidth > 640 ? [] : [...document.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table')].map((table) => table.parentElement).filter((wrap) => wrap.scrollWidth > wrap.clientWidth + 1)
-    .map((wrap) => wrap.getAttribute('aria-label') || 'table')));
+  // Closed sections are opened for the time of the measure: their tables are one touch away, and a browser does not measure what it does not show.
+  const cut = await page.evaluate(() => {
+    if (window.innerWidth > 640) return [];
+    const closed = [...document.querySelectorAll('details:not([open])')]; for (const section of closed) section.open = true;
+    const names = [...document.querySelectorAll('.c-table-wrap:not(.c-month-grid) > table.c-table')].map((table) => table.parentElement).filter((wrap) => wrap.scrollWidth > wrap.clientWidth + 1).map((wrap) => `${wrap.getAttribute('aria-label') || 'table'} (${wrap.scrollWidth} in ${wrap.clientWidth})`);
+    for (const section of closed) section.open = false; return names;
+  });
   if (cut.length) issues.push(`tables cut on a phone: ${cut.join(', ')}`);
   const long = await page.evaluate(() => (innerWidth > 640 ? [] : [...document.querySelectorAll('table.c-table')].filter((table) => table.getBoundingClientRect().height > 2 * innerHeight
     && [...table.tBodies].flatMap((body) => [...body.rows]).filter((row) => row.checkVisibility()).length > 12).map((table) => table.closest('section, .c-card')?.querySelector('h1, h2, h3')?.textContent.trim() || 'table')));
@@ -56,4 +70,4 @@ async function audit(page, { families = null } = {}) {
   return issues;
 }
 
-module.exports = { chromium, launch, axeSource, loadAxe, settled, texts, audit, WCAG };
+module.exports = { BROWSER, chromium, launch, axeSource, loadAxe, settled, texts, audit, WCAG };
