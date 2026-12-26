@@ -13,7 +13,7 @@
  *   critiques) sont reprises de `statsmodels/tsa/adfvalues.py`
  *   (**BSD-3-Clause**, MacKinnon 1994/2010) — tables académiques publiées,
  *   attribution ici ;
- * - les tableaux pandas → tableaux JS ; `smoothed_probabilities` est un
+ * - les tableaux pandas → tableaux JS ; `filtered_probabilities` est un
  *   tableau `{regime_k: p}[]` indexé sur les positions d'observation.
  */
 
@@ -478,6 +478,25 @@ function nelderMead(objective, start, { iterations = 600, tolerance = 1e-10 } = 
 }
 
 /**
+ * The best of several fits. One search from one place stopped in a hollow on one real stock out of five, up to 19 points of likelihood away from the best fit; each search is also
+ * started again from where it stopped, as long as it gains something (the simplex collapses against the limit alpha + beta < 1).
+ */
+const GARCH_STARTS = [[0.05, 0.9], [0.1, 0.8], [0.2, 0.5], [0.3, 0.1], [0.02, 0.97]];
+function bestGarchFit(objective, { center, sampleVar }) {
+  let best = null;
+  for (const [alpha, beta] of GARCH_STARTS) {
+    let found = nelderMead(objective, [center, Math.log(Math.max(sampleVar * (1 - alpha - beta), 1e-12)), Math.log(alpha), Math.log(beta)]);
+    for (let round = 0; round < 8; round += 1) {
+      const again = nelderMead(objective, found.point); const gain = found.value - again.value;
+      if (gain > 0) found = again;
+      if (gain < 1e-6) break;
+    }
+    if (!best || found.value < best.value) best = found;
+  }
+  return best;
+}
+
+/**
  * Ajustement GARCH(1,1) : `r_t = μ + ε_t`, `σ²_t = ω + α ε²_{t-1} + β σ²_{t-1}`.
  * `α + β` est la persistance (0,95–0,99 typique sur actions). MLE gaussien
  * par Nelder-Mead sur (μ, ω, α, β) avec contraintes ω > 0, α, β ≥ 0,
@@ -508,8 +527,7 @@ export function fitGarch(returns, horizon = 5) {
     }
     return logLik;
   };
-  const start = [mean(r), Math.log(Math.max(sampleVar * 0.1, 1e-8)), Math.log(0.05), Math.log(0.9)];
-  const { point } = nelderMead(objective, start);
+  const { point } = bestGarchFit(objective, { center: mean(r), sampleVar });
   const mu = point[0];
   const omega = Math.exp(point[1]);
   const alpha = Math.exp(point[2]);
@@ -550,13 +568,35 @@ export function fitGarch(returns, horizon = 5) {
 }
 
 /**
+ * Probability of each regime on each day. `filtered`: with what was known that day. `smoothed`: with the whole series, by a backward pass; the future of a day is used, never to be
+ * taken for what was known then. The two are the same on the last day.
+ */
+function regimeProbabilities(r, { means, vols, transition }) {
+  const share = (row) => { const total = Math.max(row.reduce((a, b) => a + b, 0), 1e-300); return row.map((value) => value / total); };
+  // Only the ratio of the densities counts: a move of forty times the usual one was zero in every regime, and so was every day after it.
+  const emissions = r.map((value) => { const logs = means.map((mu, regime) => -Math.log(vols[regime]) - 0.5 * ((value - mu) / vols[regime]) ** 2); const largest = Math.max(...logs); return logs.map((log) => Math.exp(log - largest)); });
+  const filtered = []; let state = means.map(() => 1 / means.length);
+  for (const [t, emission] of emissions.entries()) {
+    const expected = t === 0 ? state : means.map((_, j) => state.reduce((sum, p, i) => sum + p * transition[i][j], 0));
+    state = share(expected.map((p, regime) => p * emission[regime])); filtered.push(state);
+  }
+  const smoothed = filtered.slice(); let after = means.map(() => 1);
+  for (let t = r.length - 2; t >= 0; t -= 1) {
+    after = share(transition.map((row) => row.reduce((sum, p, j) => sum + p * emissions[t + 1][j] * after[j], 0)));
+    smoothed[t] = share(filtered[t].map((p, regime) => p * after[regime]));
+  }
+  const named = (rows) => rows.map((row) => Object.fromEntries(row.map((value, regime) => [`regime_${regime}`, value])));
+  return { filtered: named(filtered), smoothed: named(smoothed) };
+}
+
+/**
  * Modèle de Markov à régimes (moyennes et variances commutantes) ajusté par
  * EM. Choix d'implémentation repris du module amont : les régimes sont
  * **reétiquetés par volatilité croissante** (régime 0 = toujours le plus calme)
  * pour rendre le résultat reproductible (problème classique du
  * « label switching »), et la matrice de transition est retournée
  * **stochastique par lignes** : `transition[i][j] = P(régime j demain | régime i aujourd'hui)`.
- * `smoothed_probabilities` est un tableau d'objets `{regime_0: p, regime_1: p}`.
+ * `filtered_probabilities` (known on the day) and `smoothed_probabilities` (with the whole series) are arrays of `{regime_0: p, regime_1: p}`; they are the same on the last day.
  */
 export function fitMarkovRegime(returns, nRegimes = 2, switchingVariance = true) {
   if (nRegimes < 2) throw new RangeError(`fitMarkovRegime: nRegimes >= 2, received ${nRegimes}`);
@@ -689,30 +729,8 @@ export function fitMarkovRegime(returns, nRegimes = 2, switchingVariance = true)
   const permutedTransition = order.map((from) => order.map((to) => transition[from][to]));
   const diagonal = permutedTransition.map((row, index) => Math.min(Math.max(row[index], 0), 1 - 1e-12));
   const expectedDurations = diagonal.map((value) => 1 / (1 - value));
-  // Probabilités lissées recalculées avec la dynamique permutée.
-  const smoothed = [];
-  let state = permutedTransition.map(() => 1 / k);
-  for (let t = 0; t < n; t += 1) {
-    const emission = permutedMeans.map((mu, regime) => {
-      const variance = switchingVariance ? permutedVols[regime] ** 2 : permutedVols[0] ** 2;
-      return Math.exp(-0.5 * (Math.log(2 * Math.PI * variance) + ((r[t] - mu) ** 2) / variance));
-    });
-    if (t === 0) {
-      state = emission.map((value, regime) => value / k);
-    } else {
-      const predicted = new Array(k).fill(0);
-      for (let j = 0; j < k; j += 1) {
-        for (let i = 0; i < k; i += 1) predicted[j] += state[i] * permutedTransition[i][j];
-      }
-      state = predicted.map((value, regime) => value * emission[regime]);
-    }
-    const total = state.reduce((a, b) => a + b, 0);
-    state = state.map((value) => value / Math.max(total, 1e-300));
-    const row = {};
-    permutedMeans.forEach((_, regime) => { row[`regime_${regime}`] = state[regime]; });
-    smoothed.push(row);
-  }
-  const lastRow = smoothed[smoothed.length - 1];
+  const { filtered, smoothed } = regimeProbabilities(r, { means: permutedMeans, vols: switchingVariance ? permutedVols : permutedVols.map(() => permutedVols[0]), transition: permutedTransition });
+  const lastRow = filtered.at(-1);
   let currentRegime = 0;
   for (let regime = 1; regime < k; regime += 1) {
     if (lastRow[`regime_${regime}`] > lastRow[`regime_${currentRegime}`]) currentRegime = regime;
@@ -724,6 +742,7 @@ export function fitMarkovRegime(returns, nRegimes = 2, switchingVariance = true)
     regime_vols: permutedVols,
     transition_matrix: permutedTransition,
     expected_durations: expectedDurations,
+    filtered_probabilities: filtered,
     smoothed_probabilities: smoothed,
     current_regime: currentRegime,
     current_regime_probability: lastRow[`regime_${currentRegime}`],
