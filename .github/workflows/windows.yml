@@ -19,7 +19,7 @@ jobs:
   tests:
     name: Tests on Windows
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,7 +30,8 @@ jobs:
       - name: Install the tools of the tests
         run: npm ci --ignore-scripts
       - name: Run the tests
-        run: npm test
+        # Three minutes on Linux. A file that never ends is stopped and named, instead of holding back all those that follow.
+        run: node --import ./tests/helpers/test-env.js --test --test-timeout=300000 tests/*.test.js
       - name: Start the application
         if: always()
         run: npm run smoke

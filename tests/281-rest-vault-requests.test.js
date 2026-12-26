@@ -22,7 +22,7 @@ async function start(t, news) {
   const fake = await startFakeObsidianRest(remote, { apiKey: 'k'.repeat(24) });
   t.after(async () => { await fake.stop(); db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   addCompany(db, 'AIR.PA');
-  const add = (from, to) => { const row = db.prepare("INSERT INTO news (id, date, title, source, summary, sentiment, tickers_json, sectors_json, impact, regulation, created, updated) VALUES (?, ?, ?, 'x', 'y', 0, '[\"AIR.PA\"]', '[]', 'faible', 0, 'x', 'x')"); for (let i = from; i < to; i += 1) row.run(`n${i}`, new Date(Date.parse('2026-12-24T09:00:00Z') - i * 3_600_000).toISOString(), `Title number ${i}`); };
+  const add = (from, to) => { const row = db.prepare("INSERT INTO news (id, date, title, source, summary, sentiment, tickers_json, sectors_json, impact, regulation, created, updated) VALUES (?, ?, ?, 'x', 'y', 0, '[\"AIR.PA\"]', '[]', 'faible', 0, 'x', 'x')"); for (let i = from; i < to; i += 1) row.run(`n${i}`, new Date(Date.parse('2026-12-24T09:00:00Z') - i * 3_600_000).toISOString().replaceAll(':', '-'), `Title number ${i}`); };
   add(0, news);
   const another = () => new ObsidianVaultClient({ db, vaultMode: 'rest', restUrl: fake.baseUrl, restKey: fake.apiKey, vaultPath: path.join(dir, 'unused'), logger: quiet }); const vault = another();
   const files = () => fs.readdirSync(remote, { recursive: true }).map(String).filter((f) => f.endsWith('.md') && !f.startsWith('13_Templates'));

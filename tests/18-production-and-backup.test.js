@@ -93,7 +93,7 @@ test('SQLite WAL : sauvegarde cohérente pendant écriture, permissions, corrupt
     db.exec("INSERT INTO item VALUES (2, 'après sauvegarde');");
     const second = await backupDatabase(db, path.join(tmp, 'backups'));
     assert.notEqual(first.path, second.path);
-    assert.equal(fs.statSync(first.path).mode & 0o777, 0o600);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(first.path).mode & 0o777, 0o600); // Windows: the rights of the folder of the person
     const snap = openDatabase(first.path);
     assert.equal(snap.prepare('SELECT COUNT(*) AS n FROM item').get().n, 1);
     assert.equal(snap.prepare('SELECT value FROM item WHERE id=1').get().value, 'avant sauvegarde');
@@ -104,7 +104,7 @@ test('SQLite WAL : sauvegarde cohérente pendant écriture, permissions, corrupt
     closeDatabase(db); db = null;
     const restored = restoreDatabase(first.path, active, { overwrite: true });
     assert.ok(restored.previous && fs.existsSync(restored.previous));
-    assert.equal(fs.statSync(restored.previous).mode & 0o777, 0o600);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(restored.previous).mode & 0o777, 0o600); // Windows: the rights of the folder of the person
     const check = openDatabase(active);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM item').get().n, 1);
     closeDatabase(check);

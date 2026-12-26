@@ -1,0 +1,15 @@
+# The same bytes on every computer. Git for Windows changes the ends of lines when it copies the files, and AEGIS then refused to serve
+# its chart library, whose fingerprint no longer matched: no price chart for whoever installed it with "git clone".
+* text=auto eol=lf
+
+# Read by programs of Windows.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Answers of the sources, kept as they were received.
+tests/fixtures/** -text
+
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary

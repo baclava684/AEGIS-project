@@ -418,7 +418,7 @@ test('MCP stdio : sans AEGIS_API_KEY → code 2 ; avec clé → initialize + too
   while (lines.length < 3 && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 50));
   }
-  withKey.kill();
+  const ended = new Promise((resolve) => { withKey.once('exit', resolve); }); withKey.kill(); await ended; // Windows removes no file that is still open
   fs.rmSync(tmp, { recursive: true, force: true });
 
   const parsed = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);

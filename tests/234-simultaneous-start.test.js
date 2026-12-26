@@ -10,7 +10,8 @@ import { listMigrationVersions, migrateUp } from '../src/db/migrator.js';
 
 const run = promisify(execFile);
 const module = (file) => JSON.stringify(new URL(`../src/${file}`, import.meta.url).href);
-const temporary = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-together-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
+/** Removed with the folder of the run (tests/helpers/test-env.js), once every database is closed: Windows removes no file that is still open. */
+const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-together-'));
 
 /** Several programs that all wait for the same instant, then run `work`. */
 async function together(count, work) {

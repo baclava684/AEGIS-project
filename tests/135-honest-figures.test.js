@@ -18,7 +18,7 @@ async function start(t, { demoShowcase = false } = {}) {
     configOverrides: { dbPath: path.join(dir, 'db.sqlite'), vaultPath: path.join(dir, 'vault'), vaultBackupDir: path.join(dir, 'bk'), enableLiveFetch: false, seedDemoData: true, demoShowcase } });
   const server = createHttpServer(ctx);
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
-  t.after(async () => { await new Promise((r) => { server.close(r); }); await ctx.shutdown?.(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { await new Promise((r) => { server.close(r); }); await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const get = async (url) => (await fetch(`http://127.0.0.1:${server.address().port}/api/v1${url}`)).json();
   return { db: ctx.db, pipeline: ctx.pipeline, get };
 }
