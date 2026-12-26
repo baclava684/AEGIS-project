@@ -124,23 +124,19 @@
     form.addEventListener('submit', (e) => e.preventDefault());
     form.addEventListener('change', (e) => {
       if (!e.target || e.target.type !== 'radio') return;
-      const next = { ...prefs };
-      for (const field of Object.keys(PREF_CHOICES)) {
-        const v = choiceValue(form, field);
-        if (v) next[field] = v;
-      }
-      savePrefs(next);
+      if (!Object.hasOwn(PREF_CHOICES, e.target.name)) return;
+      savePrefs({ [e.target.name]: e.target.value });
       showContrast();
       if (e.target.name === 'theme') renderSettings();
     });
     root.querySelectorAll('[data-accent]').forEach((btn) => btn.addEventListener('click', () => {
-      savePrefs({ ...prefs, accent: btn.dataset.accent });
+      savePrefs({ accent: btn.dataset.accent });
       syncSwatches();
       showContrast();
     }));
     root.querySelector('#pref-accent-custom').addEventListener('input', (e) => {
       if (!HEX_RE.test(e.target.value)) return;
-      savePrefs({ ...prefs, accent: e.target.value.toUpperCase() });
+      savePrefs({ accent: e.target.value.toUpperCase() });
       syncSwatches();
       showContrast();
     });
@@ -192,6 +188,7 @@
     try { localStorage.setItem('aegis_locale', normalized); } catch { /* stockage indisponible */ }
     syncDesktopLocale();
     applyStaticLabels();
+    refreshHealth(); refreshSessionBadge(); // the state of the service, its notice and the name of the session are written in the language too
     await navigate(window.location.pathname, false);
     notify(t('settings.languageSaved', { lang: t(normalized === 'en' ? 'common.english' : 'common.french') }), 'ok');
   }

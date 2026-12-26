@@ -74,6 +74,7 @@
     const fallback = host.querySelector('[data-chart-fallback]');
     if (!panel) return;
     const theme = chartTheme();
+    let digits = 2;
     const chart = LWC.createChart(panel, {
       autoSize: true,
       layout: { background: { type: 'solid', color: 'transparent' }, textColor: theme.text, fontFamily: theme.font, fontSize: 11, attributionLogo: true },
@@ -81,7 +82,7 @@
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.24 } },
       timeScale: { borderVisible: false, rightOffset: 6 },
       crosshair: { mode: LWC.CrosshairMode.Normal },
-      localization: { locale: locale === 'en' ? 'en-US' : 'fr-FR' },
+      localization: { locale: locale === 'en' ? 'en-US' : 'fr-FR', priceFormatter: (v) => fmt(v, digits) },
     });
     const candles = chart.addSeries(LWC.CandlestickSeries, { upColor: theme.up, downColor: theme.down, borderVisible: false, wickUpColor: theme.up, wickDownColor: theme.down, priceLineColor: theme.accent });
     const line = chart.addSeries(LWC.LineSeries, { color: theme.hi, lineWidth: 2, visible: false, priceLineColor: theme.accent });
@@ -97,7 +98,7 @@
     let barsByTime = new Map();
     let useLine = false;
 
-    const fmtNum = (v) => (v === null || v === undefined ? t('common.missing') : fmt(v));
+    const fmtNum = (v) => (v === null || v === undefined ? t('common.missing') : price(v));
     const setLegend = (bar) => {
       if (!legend) return;
       if (!bar) { legend.textContent = ''; return; }
@@ -130,6 +131,8 @@
       ma20.setData(sma(bars, 20));
       ma50.setData(sma(bars, 50));
       const last = bars[bars.length - 1];
+      digits = priceDigits(last.close);
+      for (const series of [candles, line, ma20, ma50, ...fcSeries]) series.applyOptions({ priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits } });
       const fcOk = fc && fc.target_date && fc.target_date > last.date && [fc.p10, fc.p50, fc.p90].every((v) => Number.isFinite(Number(v)));
       // L'axe du graphique est indexé par séance : l'éventail est échantillonné sur chaque jour ouvré
       // jusqu'à l'échéance (interpolation linéaire affichée, pas une trajectoire prévue).
@@ -246,14 +249,14 @@
     const consider = (arr) => { for (const v of arr || []) if (typeof v === 'number' && Number.isFinite(v)) { if (v < minV) minV = v; if (v > maxV) maxV = v; } };
     if (showSma20) consider(ind.sma20);
     if (showSma50) consider(ind.sma50);
-    const padV = (maxV - minV) * 0.05 || Math.max(0.01, maxV * 0.01);
+    const padV = (maxV - minV) * 0.05 || maxV * 0.01 || 0.01;
     minV -= padV;
     maxV += padV;
     const sy = (v) => priceTop + ((maxV - v) / (maxV - minV)) * (priceBottom - priceTop);
     const slot = (W - pL - pR) / n;
     const cx = (i) => pL + slot * (i + 0.5);
     const bodyW = Math.max(2, Math.min(14, slot * 0.62));
-    const decimals = maxV >= 1000 ? 0 : maxV >= 100 ? 1 : 2;
+    const decimals = maxV >= 1000 ? 0 : maxV >= 100 ? 1 : priceDigits(maxV);
 
     let grid = '';
     for (let i = 0; i <= 4; i++) {
@@ -346,10 +349,10 @@
       if (!caption) return;
       caption.textContent = t('company.candlesCaption', {
         date: dateFr(c.date),
-        open: fmt(c.open),
-        high: fmt(c.high),
-        low: fmt(c.low),
-        close: fmt(c.close),
+        open: price(c.open),
+        high: price(c.high),
+        low: price(c.low),
+        close: price(c.close),
       });
     };
     const focus = (i) => {

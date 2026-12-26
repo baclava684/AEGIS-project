@@ -149,6 +149,15 @@
 
   // --- Accès direct (Ctrl+K) : toutes les pages, y compris celles des catégories repliées ---
   const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  /** Companies of the database, for the direct access. Read once in five minutes, at the first opening. */
+  let known = null;
+  async function knownCompanies() {
+    if (known && Date.now() - known.at < 300_000) return known.list;
+    const list = []; for (let more = true; more && list.length < 5_000;) { const { companies, pagination } = await api(`/api/v1/companies?order=followed&limit=500&offset=${list.length}`, { background: true }); list.push(...companies); more = pagination.has_more && companies.length > 0; }
+    known = { at: Date.now(), list: list.map(({ ticker, name }) => ({ ticker, name, search: [plain(ticker), plain(name)] })) }; return known.list;
+  }
+  /** The ticker first (“air” is AIR.PA), then the names that begin so, then the others. */
+  const rankOf = ({ search: [ticker, name] }, q) => (ticker === q || ticker.split('.')[0] === q ? 0 : name.startsWith(q) ? 1 : ticker.startsWith(q) ? 2 : name.includes(q) ? 3 : 4);
   function openFinder() {
     if (document.querySelector('.c-finder')) return;
     const pages = navGroups.flatMap((g) => [...g.querySelectorAll('a')].map((a) => ({ href: a.getAttribute('href'), label: a.textContent, group: navToggle(g).textContent })));
@@ -158,12 +167,14 @@
     dialog.innerHTML = `<input type="text" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="${t('nav.find')}" placeholder="${t('nav.findHint')}" autocomplete="off" spellcheck="false"><ul id="finder-list" role="listbox"></ul>`;
     document.body.appendChild(dialog);
     const input = dialog.querySelector('input'); const list = dialog.querySelector('ul');
-    let hits = []; let at = 0;
+    let hits = []; let at = 0; let companies = known?.list ?? [];
+    const ready = knownCompanies().then((list) => { companies = list; if (dialog.open) draw(); }).catch(() => { /* the pages are still found */ });
     const draw = () => {
       const q = plain(input.value).trim();
-      hits = pages.filter((p) => !q || plain(`${p.group} ${p.label}`).includes(q)).sort((a, b) => Number(plain(b.label).startsWith(q)) - Number(plain(a.label).startsWith(q)));
-      const ticker = /^[a-z0-9.^-]{1,12}$/i.test(input.value.trim()) && input.value.trim().toUpperCase();
-      if (ticker && q.length > 1) hits.push({ href: `/analyses/${encodeURIComponent(ticker)}`, label: ticker, group: t('nav.findTicker') });
+      const found = pages.filter((p) => !q || plain(`${p.group} ${p.label}`).includes(q)); const begins = (p) => plain(p.label).startsWith(q);
+      // Only companies that exist: “airbus” led to an error page.
+      const stocks = q.length < 2 ? [] : companies.map((c) => ({ ...c, rank: rankOf(c, q) })).filter((c) => c.rank < 4).sort((a, b) => a.rank - b.rank).slice(0, 8).map((c) => ({ href: `/analyses/${encodeURIComponent(c.ticker)}`, label: `${c.ticker} — ${c.name}`, group: t('nav.findTicker') }));
+      hits = [...found.filter(begins), ...stocks, ...found.filter((p) => !begins(p))];
       at = 0; mark();
     };
     const mark = () => {
@@ -175,7 +186,7 @@
     input.addEventListener('input', draw);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % Math.max(1, hits.length); mark(); }
-      if (e.key === 'Enter') { e.preventDefault(); go(hits[at]?.href); }
+      if (e.key === 'Enter') { e.preventDefault(); ready.then(() => go(hits[at]?.href)); }
     });
     dialog.addEventListener('click', (e) => { const li = e.target.closest('[data-href]'); if (li) go(li.dataset.href); else if (e.target === dialog) dialog.close(); });
     dialog.addEventListener('close', () => dialog.remove());

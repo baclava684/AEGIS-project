@@ -180,11 +180,24 @@ test('beyond its limit, the memory of compressed files drops the oldest', () => 
 function clientApi(answer) {
   const source = fs.readFileSync('src/web/client/00-core.js', 'utf8');
   const code = source.slice(source.indexOf('/** Appels API'), source.indexOf('let toastTimer'));
-  const asked = [];
-  const context = vm.createContext({ asked, t: (key) => key, notify() {}, setTimeout, fetch: async (url, { method, headers }) => { asked.push([method, url, headers['If-None-Match'] ?? null]); return answer(url, headers['If-None-Match'], method); } });
+  const asked = []; const listeners = {}; let badge = 0; const document = { addEventListener: (type, fn) => { listeners[type] = fn; } };
+  const context = vm.createContext({ asked, document, refreshSessionBadge() { badge += 1; }, t: (key) => key, storedSentence: (text) => text, notify() {}, setTimeout, fetch: async (url, { method, headers }) => { asked.push([method, url, headers['If-None-Match'] ?? null]); return answer(url, headers['If-None-Match'], method); } });
   vm.runInContext(`${code}\nglobalThis.api = api;`, context);
-  return { api: context.api, asked };
+  return { api: context.api, asked, click: (detail) => listeners.click({ detail }), key: (repeat) => listeners.keydown({ repeat }), badge: () => badge };
 }
+
+test('a double click is one action, and the same action asked again on purpose is a new one', async () => {
+  let n = 0; let refused = false; const { api, asked, click, key, badge } = clientApi(() => { n += 1; return refused ? new Response('{"error":"no"}', { status: 401 }) : new Response(`{"n":${n}}`); });
+  const post = (url = '/a', body = '{"x":1}') => api(url, { method: 'POST', body }); const times = async (list) => { const from = asked.length; for (const step of list) await step(); return asked.length - from; };
+  assert.equal(await times([() => click(1), post, () => click(2), post]), 1, 'the second click of a double click'); assert.equal((await post()).n, 1, 'gets the answer of the first');
+  assert.equal(await times([() => click(1), post, () => click(1), post]), 2, 'two clicks apart are two actions');
+  assert.equal(await times([() => click(1), post, () => click(2), () => post('/a', '{"x":2}'), () => post('/b')]), 3, 'another content or another address is another action');
+  assert.equal(await times([() => click(2), () => click(0), () => post('/c'), () => post('/c')]), 1, 'a click made by the program changes nothing'); assert.equal(await times([() => key(false), () => post('/d'), () => key(true), () => post('/d'), () => key(false), () => post('/d')]), 2, 'a key held down');
+  click(1); const from = asked.length; const both = await Promise.all([post('/slow'), post('/slow')]); assert.equal(asked.length - from, 1, 'asked again while it is running'); assert.equal(both[0], both[1]);
+  assert.equal(await times([() => click(2), () => api('/read'), () => api('/read')]), 2, 'readings are never held back');
+  refused = true; click(1); await assert.rejects(() => post('/no'), { message: 'no' }); assert.equal(badge(), 1, 'the session has ended: the header is read again'); await assert.rejects(() => api('/me', { background: true }), { message: 'no' }); assert.equal(badge(), 1, 'not from the header itself');
+  refused = false; assert.equal(await times([() => click(1), () => post('/no')]), 1, 'after a refusal, the same words are sent again');
+});
 
 test('the interface reuses an unchanged answer from its memory, and forgets everything at the first write', async () => {
   let content = '{"list":[2,1]}'; let status = 200;
@@ -198,7 +211,7 @@ test('the interface reuses an unchanged answer from its memory, and forgets ever
   assert.notEqual(asked[1][2], null); assert.equal(asked[0][2], null);
   content = '{"list":[7]}'; assert.deepEqual([...(await api('/a')).list], [7], 'a change is seen at once');
   await api('/small'); await api('/small'); assert.equal(asked.at(-1)[2], null, 'nothing is kept without an ETag');
-  status = 401; await assert.rejects(() => api('/a'), /no/); status = 200;
+  status = 401; await assert.rejects(() => api('/a'), { message: 'no' }); status = 200;
   await api('/api/v1/auth/logout', { method: 'POST' }); await api('/a');
   assert.equal(asked.at(-1)[2], null, 'signing out empties the memory');
   let release; const slow = new Promise((resolve) => { release = resolve; }); const late = clientApi(async (url) => { if (url === '/late') await slow; return new Response('{}', { headers: { ETag: 'W/"x"' } }); });
