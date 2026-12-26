@@ -1,6 +1,6 @@
 # Next actions of the mission
 
-1. A queue runs by itself since 12:43: `queue18.tsv` (complete runs) and `queue19.tsv` (pull requests), until 14:43 UTC at the latest. Merging stopped at 13:21: start `tools/open4.sh` again once run 51953449421 is green on `performance-one-language` (PR 291), which goes first. Then, in this order: `data-week-of-prices`, `documentation-readme-today`, `frontend-home-changes`, `quant-garch-zero-mean` (reviewed), `testing-webkit-patience`, `frontend-company-page-words`, `frontend-names-and-ranges`. Financial or statistical code goes to the queue only **after** its independent review.
+1. A queue runs by itself: `queue18.tsv` (complete runs, `run4.sh`, stopped by its time limit at about 14:43 UTC: start it again with the lines that are left) and `queue20.tsv` (pull requests, `open4.sh`, until 15:29 UTC). Order: readme (293), homechanges, garchscale, webkit2, companywords, namesranges, moversnames, strategydetail, insiders, refusals, portfoliomarket, risknames, decisiontable. Each branch is built on the one before.
 2. After them, start `systems.yml` on `main` and read Windows and macOS.
 3. Follow other paths to their end, as a person does: this is what found the most today (laboratory, assistant). Not followed yet: the MCP server with a real client, a weekly report to its note, a paper order to its dividend on a real installation.
 4. From 18:00 UTC: final measures against the first ones (`eebdd56`), last look at the open pull requests, final report (sections A to I) after 21:39 UTC.

@@ -189,3 +189,7 @@
 | Research | The best GARCH fit; smoothed regime probabilities | 6 fits of 32 far from the best → 0; GARCH rejected again, with a wider margin | 289 |
 | Interface | The weekly report can be read in French, the past ones too | English for everybody before | 290 |
 | Performance | One language of texts, and files kept by the browser | Slow network: first visit 2,554 → 2,364 ms, next ones 1,178 → 1,016 ms | 291 |
+| Reports | The weekly report says what each followed stock did over the week | Absent before | 292 |
+| Interface | A refused simulated order says by how much, and which quantity would pass | "Order size" was the whole answer; 0 wrong quantity in 55,000 drawn orders | in the queue |
+| Interface | The simulated portfolio beside the market over the same days | +0.35 % alone before; the basket did +6.28 % | in the queue |
+| Interface | No table cut on a laptop | 8 at 1,280 px → 0; 30 at 1,024 px → 8 | in the queue |

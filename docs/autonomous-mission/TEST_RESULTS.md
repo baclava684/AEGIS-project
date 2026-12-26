@@ -266,3 +266,19 @@ Same real database for both (527 stocks, 1.2 million sessions, 48,682 replayed f
 | `22db42f` | testing-windows, **macOS**, 3 min 41 s | 1759 | 1755 | 2 | 2 (corrected since) |
 
 Discovery study, final version (`scripts/benchmark-null-fpr.js`, 180 studies, 26 December 03:37): without a signal 0 of 60 and 0 of 60 validate something; with a signal 24 of 30 and 26 of 30. Version of the morning: 2, 1, 21 and 22.
+Complete runs of 26 December, 13:00 to 13:49 (Node 22.16, one skipped test each, no failure):
+
+| Commit | Branch | Tests | Pass |
+|---|---|---|---|
+| `b597ad7` | testing-webkit-patience, first version | 1821 | 1820 |
+| `22f48e7` | quant-garch-zero-mean | 1818 | 1817 |
+| `1b54b5f` | frontend-company-page-words | 1821 | 1820 |
+| `c01da34` | frontend-names-and-ranges | 1821 | 1820 |
+| `be0c361` | testing-webkit-patience | 1821 | 1820 |
+| `22043c8` | performance-one-language | 1818 | 1817 |
+| `55f1a34` | frontend-movers-names | 1822 | 1821 |
+| `936a2cd` | frontend-strategy-composition | 1822 | 1821 |
+| `1f0446c` | frontend-insiders-france-first | 1822 | 1821 |
+| `f33ac84` | frontend-order-refusals | 1825 | 1824 |
+
+Tables cut by the window, French, copy of a real installation: 8 at 1,280 pixels and 30 at 1,024 before; 0 and 8 after (`frontend-decision-table`).
